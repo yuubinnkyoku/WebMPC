@@ -208,7 +208,9 @@ export function SequencerPanel({ project, pads, samples }: Props) {
                 return (
                   <div key={pad.id} className="sequence-row" role="row" aria-rowindex={row + 2}>
                     <span className="sequence-pad-label" role="rowheader" title={sampleName ?? t("sequencer.noSample")}>
-                      {pad.padIndex + 1} {sampleName ?? t("sequencer.empty")}
+                      <span className="sequence-pad-label-text">
+                        {pad.padIndex + 1} {sampleName ?? t("sequencer.empty")}
+                      </span>
                     </span>
                     {steps.map((step) => {
                       const event = findSequenceEvent(snapshot.events, pad.id, step);

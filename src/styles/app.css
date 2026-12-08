@@ -145,7 +145,7 @@ m3e-button-segment {
 .error-region {
   position: sticky;
   z-index: 4;
-  top: calc(72px + env(safe-area-inset-top));
+  top: calc(65px + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -384,7 +384,8 @@ m3e-button-segment {
 /* On a short laptop screen, keep the whole pad surface reachable by page scroll.
    A nested scroller would slice a row in half and hide half the instrument. */
 @media (max-height: 820px) and (min-width: 981px) {
-  .pad-grid {
+  .pad-grid,
+  #pad-grid-hint {
     max-width: 600px;
   }
 }
@@ -458,6 +459,7 @@ m3e-button-segment {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex: 0 0 auto;
   font-family: var(--md-sys-typescale-label-large-font);
   font-size: var(--md-sys-typescale-label-large-size);
   font-weight: var(--md-sys-typescale-label-large-weight);
@@ -482,6 +484,9 @@ m3e-button-segment {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
+  /* Without this the flex column shrinks the name below one line and the glyphs
+     are cut even at the default text size. */
+  flex: 0 0 auto;
   overflow-wrap: anywhere;
   font-family: var(--md-sys-typescale-body-medium-font);
   font-size: var(--md-sys-typescale-body-medium-size);
@@ -564,6 +569,7 @@ m3e-button-segment {
   position: sticky;
   left: 0;
   z-index: 1;
+  align-self: stretch;
   background: var(--md-sys-color-surface);
 }
 
@@ -571,13 +577,19 @@ m3e-button-segment {
   position: sticky;
   left: 0;
   z-index: 1;
+  display: flex;
+  align-items: center;
+  align-self: stretch;
   padding-inline: 2px 6px;
   background: var(--md-sys-color-surface);
-  overflow: hidden;
   color: var(--md-sys-color-on-surface-variant);
   font-family: var(--md-sys-typescale-label-medium-font);
   font-size: var(--md-sys-typescale-label-medium-size);
   line-height: var(--md-sys-typescale-label-medium-line-height);
+}
+
+.sequence-pad-label-text {
+  overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
