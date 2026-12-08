@@ -22,7 +22,9 @@ Open the printed local URL in Chrome. Use `bun run typecheck`, `bun run build`, 
 
 ## Basic Flow
 
-1. Click `Start Audio`. Chrome requires AudioContext startup from a user gesture, and WebMPC does not create one before this action.
+The default interface is Japanese. These steps name the English labels so the list still reads after switching languages; the Japanese UI shows the equivalent labels.
+
+1. Click `Start audio` (`オーディオを開始`). Chrome requires AudioContext startup from a user gesture, and WebMPC does not create one before this action.
 2. Create a project.
 3. Edit the project name or BPM from the project header when needed.
 4. Import a WAV, MP3, or OGG sample.
@@ -36,10 +38,26 @@ Open the printed local URL in Chrome. Use `bun run typecheck`, `bun run build`, 
 12. Use MIDI Learn on a selected pad if your controller sends different notes.
 13. Delete an assigned sample when you want to remove its IndexedDB blob and clear any pads that reference it.
 14. Delete a local project when you want to remove its pads, samples, sample blobs, and sync metadata.
+15. Program a pattern in the Sequence panel by clicking step cells for the visible bank.
+16. Click `Play` to loop the 16-step pattern at the project BPM.
+17. Arm `Record` while the transport is playing to capture pad, keyboard, and MIDI hits; hits snap to the nearest 16th-note step.
+18. Click `Clear` to remove every step from the project pattern.
+
+## UI And Design System
+
+The interface uses Material 3 components from `@m3e/web` with the token palette in `src/styles/material-tokens.css`. The page follows the system light or dark scheme, uses the Material type scale and shape scale, and keeps a 390 x 844 layout free of document-level horizontal overflow. The pad surface and the step matrix stay native buttons because the component suite has no data-grid primitive; both use the same tokens, state layers, and focus rings as the rest of the page.
+
+### Language
+
+The interface ships in Japanese and can be switched to English from `Settings` → `言語` (`Language`). The default, `自動（ブラウザ）` (`Auto (browser)`), selects Japanese when the browser reports a `ja` locale and English otherwise. The choice is stored with the other user settings in browser localStorage, and `<html lang>` follows it so line breaking, screen readers, and Japanese typography rules match the visible text.
+
+All user-facing copy, including validation and import/export errors, comes from `src/i18n/messages.ts`. English is the source of the key set; `src/i18n/translate.test.ts` fails when a Japanese message is missing or when placeholders drift between locales.
+
+`DESIGN.md` records the color, component, navigation, typography, and structure decisions for later changes. Icons are bundled SVG modules from `@m3e/icons`, so the app does not fetch a font or an icon CDN at runtime. The step matrix uses roving tab focus with arrow keys, `Home`, and `End`; the page also provides a skip link to the main workspace.
 
 ## Local Storage
 
-Dexie stores projects, pads, sample metadata, sample blobs, MIDI mappings, and sync metadata in IndexedDB. Large audio blobs are not stored in React or Zustand state. Reloading the page keeps project, pad, MIDI mapping, and sample data available locally. User settings such as master gain are stored separately in browser localStorage. Sample duration is recorded when the browser audio engine has decoded the local file. Deleting a sample removes its metadata and blob, then clears pad assignments that referenced it. Deleting a project removes its local pads, samples, sample blobs, and sync metadata.
+Dexie stores projects, pads, sample metadata, sample blobs, MIDI mappings, sequence patterns, sequence events, and sync metadata in IndexedDB. Large audio blobs are not stored in React or Zustand state. Reloading the page keeps project, pad, MIDI mapping, sequence, and sample data available locally. User settings such as master gain and the interface language are stored separately in browser localStorage. Sample duration is recorded when the browser audio engine has decoded the local file. Deleting a sample removes its metadata and blob, then clears pad assignments that referenced it. Deleting a project removes its local pads, samples, sample blobs, sequence patterns, sequence events, and sync metadata.
 
 ## PocketBase Sync
 
@@ -51,7 +69,7 @@ VITE_POCKETBASE_URL=http://127.0.0.1:8090
 
 The app remains usable when PocketBase is not configured or unavailable. Manual sync sends project metadata, pad mappings, sample metadata, and sample files to PocketBase collections named `webmpc_projects` and `webmpc_samples`. Sync also attempts to prune remote sample-file records that no longer exist locally when the PocketBase Delete rule allows it. `Load remote` lists synced projects and `Restore` imports a remote project as a new local project without deleting existing local data. Local IndexedDB remains the playback source of truth. Docker Compose builds the frontend with the same-origin `/pb` endpoint and nginx proxies it to the PocketBase container, avoiding client-local `127.0.0.1` URLs and HTTPS mixed content on Tailnet devices.
 
-Successful sync and restore operations update local sync metadata with the remote record ID, last synced time, and remote updated timestamp.
+Successful sync and restore operations update local sync metadata with the remote record ID, last synced time, and remote updated timestamp. Sequence patterns and events stay local and are not uploaded to PocketBase; use export/import to move a sequence between browsers or devices.
 
 If the remote project timestamp is newer than the current local project, WebMPC does not overwrite it during `Sync now`. Use `Load remote` and `Restore` to import the newer remote copy as a separate local project.
 
@@ -59,7 +77,7 @@ See [docs/pocketbase.md](docs/pocketbase.md) for concrete collection fields and 
 
 ## Import And Export
 
-Use the Import / Export panel to download a `.webmpc.json` project bundle. The export includes project metadata, pad mappings, sample metadata, MIDI mappings, and sample files as data URLs. If local sample file data is missing, export fails instead of writing an incomplete bundle.
+Use the Import / Export panel to download a `.webmpc.json` project bundle. The export includes project metadata, pad mappings, sample metadata, MIDI mappings, sequence patterns and events, and sample files as data URLs. If local sample file data is missing, export fails instead of writing an incomplete bundle.
 
 The project bundle path is covered by Vitest with fake IndexedDB so project creation, pad defaults, sample blob persistence, and export/import round trips are checked without a browser.
 
@@ -119,7 +137,9 @@ The app includes a PWA manifest and service worker setup through Vite PWA. The m
 - AudioWorklet is used when Chrome can load it; AudioBufferSourceNode remains as a compatibility fallback.
 - PocketBase conflict resolution is basic and manual-sync-first.
 - Export is JSON with embedded data URLs rather than a zip archive.
-- Sequencing and recording are not implemented; WebMPC is currently a playable sampler surface.
+- Sequencing is a single 16-step, 16th-note pattern per project.
+- Recording quantizes pad, keyboard, and MIDI hits to the nearest step; note-off length and unquantized capture are not implemented, and there is no metronome.
+- Sequence data is stored locally and included in export/import, but is not uploaded to PocketBase.
 
 ## Troubleshooting
 

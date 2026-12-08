@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { LocalizedMessage, LanguagePreference } from "../i18n/translate";
 import type { AudioEngineState } from "../services/audio";
 import type { Bank, MidiMessage } from "../types/models";
 import { prependMidiMessage } from "../utils/midiHistory";
@@ -9,7 +10,7 @@ type SyncViewState = {
   configured: boolean;
   signedIn: boolean;
   syncing: boolean;
-  message: string;
+  message: LocalizedMessage;
 };
 
 type SettingsState = UserSettings;
@@ -27,6 +28,7 @@ type AppState = {
   settings: SettingsState;
   triggeredPads: Record<string, number>;
   error?: string;
+  notice?: LocalizedMessage;
   setCurrentProjectId: (id?: string) => void;
   setSelectedBank: (bank: Bank) => void;
   setSelectedPadIndex: (index: number) => void;
@@ -36,8 +38,11 @@ type AppState = {
   setAudio: (audio: AudioEngineState) => void;
   setSync: (sync: SyncViewState) => void;
   setMasterGain: (masterGain: number) => void;
+  setLanguage: (language: LanguagePreference) => void;
   flashPad: (bank: Bank, padIndex: number) => void;
   setError: (error?: string) => void;
+  showNotice: (notice: LocalizedMessage) => void;
+  dismissNotice: () => void;
 };
 
 type PersistedAppState = Pick<AppState, "settings">;
@@ -49,8 +54,8 @@ export const useAppStore = create<AppState>()(
   midiEnabled: false,
   midiInputs: [],
   midiMessages: [],
-  audio: { ready: false, usingWorklet: false, message: "Audio stopped" },
-  sync: { configured: false, signedIn: false, syncing: false, message: "PocketBase is not configured" },
+  audio: { ready: false, usingWorklet: false, message: { key: "audio.status.stopped" } },
+  sync: { configured: false, signedIn: false, syncing: false, message: { key: "sync.status.notConfigured" } },
   settings: defaultUserSettings,
   triggeredPads: {},
   setCurrentProjectId: (id) => set({ currentProjectId: id }),
@@ -62,7 +67,10 @@ export const useAppStore = create<AppState>()(
   setLearningPad: (pad) => set({ learningPad: pad }),
   setAudio: (audio) => set({ audio }),
   setSync: (sync) => set({ sync }),
-  setMasterGain: (masterGain) => set({ settings: { masterGain: normalizeMasterGain(masterGain) } }),
+  setMasterGain: (masterGain) =>
+    set((state) => ({ settings: { ...state.settings, masterGain: normalizeMasterGain(masterGain) } })),
+  setLanguage: (language) =>
+    set((state) => ({ settings: { ...state.settings, language } })),
   flashPad: (bank, padIndex) => {
     const key = `${bank}:${padIndex}`;
     const triggeredAt = Date.now();
@@ -76,7 +84,9 @@ export const useAppStore = create<AppState>()(
       });
     }, 180);
   },
-  setError: (error) => set({ error })
+  setError: (error) => set({ error }),
+  showNotice: (notice) => set({ notice }),
+  dismissNotice: () => set({ notice: undefined })
 }), {
   name: "webmpc-settings",
   partialize: (state) => ({ settings: state.settings }),

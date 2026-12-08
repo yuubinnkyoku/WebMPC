@@ -40,6 +40,7 @@ export function PadButton({ pad, sample, selected, active, shortcut, onSelect, o
     <button
       type="button"
       aria-label={formatPadAriaLabel(pad, sample, shortcut)}
+      aria-pressed={selected}
       className={`pad ${selected ? "selected" : ""} ${active ? "active" : ""}`}
       onClick={(event) => {
         if (event.detail === 0) {

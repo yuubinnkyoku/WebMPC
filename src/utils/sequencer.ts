@@ -1,0 +1,147 @@
+import type { Pad, SequenceEvent } from "../types/models";
+
+export const SEQUENCER_STEP_COUNT = 16;
+export const SEQUENCER_STEPS_PER_BEAT = 4;
+export const SEQUENCER_LOOKAHEAD_SECONDS = 0.1;
+export const SEQUENCER_TICK_MS = 25;
+export const SEQUENCER_START_DELAY_SECONDS = 0.06;
+export const SEQUENCER_MAX_STEPS_PER_TICK = 32;
+
+export type PlannedSequenceStep = {
+  absoluteStep: number;
+  patternStep: number;
+  time: number;
+};
+
+export type StepPlan = {
+  steps: PlannedSequenceStep[];
+  nextStep: number;
+};
+
+export function getStepDurationSeconds(bpm: number): number {
+  const tempo = Number.isFinite(bpm) && bpm > 0 ? Math.min(300, Math.max(20, bpm)) : 120;
+  return 60 / tempo / SEQUENCER_STEPS_PER_BEAT;
+}
+
+export function normalizeStepCount(value: number): number {
+  if (!Number.isInteger(value) || value < 1) return SEQUENCER_STEP_COUNT;
+  return Math.min(32, value);
+}
+
+export function normalizeSequenceVelocity(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  return Math.max(0.05, Math.min(1, value));
+}
+
+export function normalizeLengthSteps(value: number, stepCount = SEQUENCER_STEP_COUNT): number {
+  const steps = normalizeStepCount(stepCount);
+  if (!Number.isInteger(value) || value < 1) return 1;
+  return Math.min(steps, value);
+}
+
+/**
+ * Schedules every step whose playback time is not later than `horizon`.
+ * `nextStep` is an absolute step counter; the pattern position wraps with `patternStep`.
+ *
+ * If the caller fell more than one full pattern behind (background tab throttling,
+ * a long main-thread task), the plan skips ahead instead of firing a burst of
+ * stale notes, and realigns the cursor to the grid.
+ */
+export function planSequenceSteps(input: {
+  startTime: number;
+  nextStep: number;
+  horizon: number;
+  stepDuration: number;
+  stepCount?: number;
+  maxSteps?: number;
+}): StepPlan {
+  const stepCount = normalizeStepCount(input.stepCount ?? SEQUENCER_STEP_COUNT);
+  const stepDuration = input.stepDuration;
+  if (!Number.isFinite(stepDuration) || stepDuration <= 0 || !Number.isFinite(input.horizon) || !Number.isFinite(input.startTime)) {
+    return { steps: [], nextStep: Math.max(0, input.nextStep) };
+  }
+
+  let nextStep = Math.max(0, Math.floor(input.nextStep));
+  const earliestUseful = input.horizon - stepCount * stepDuration;
+  if (input.startTime + nextStep * stepDuration < earliestUseful) {
+    nextStep = Math.max(0, Math.ceil((earliestUseful - input.startTime) / stepDuration));
+  }
+
+  const maxSteps = Math.max(1, Math.floor(input.maxSteps ?? SEQUENCER_MAX_STEPS_PER_TICK));
+  const steps: PlannedSequenceStep[] = [];
+  while (steps.length < maxSteps) {
+    const time = input.startTime + nextStep * stepDuration;
+    if (time > input.horizon) break;
+    steps.push({
+      absoluteStep: nextStep,
+      patternStep: ((nextStep % stepCount) + stepCount) % stepCount,
+      time
+    });
+    nextStep += 1;
+  }
+  return { steps, nextStep };
+}
+
+/** Nearest pattern step for a hit recorded `elapsedSeconds` after the transport start. */
+export function quantizeSequenceStep(
+  elapsedSeconds: number,
+  stepDuration: number,
+  stepCount = SEQUENCER_STEP_COUNT
+): number {
+  const steps = normalizeStepCount(stepCount);
+  if (!Number.isFinite(stepDuration) || stepDuration <= 0 || !Number.isFinite(elapsedSeconds)) return 0;
+  const step = Math.round(elapsedSeconds / stepDuration);
+  return ((step % steps) + steps) % steps;
+}
+
+/** Pattern position that should be highlighted while playing. */
+export function getPlayheadStep(elapsedSeconds: number, stepDuration: number, stepCount = SEQUENCER_STEP_COUNT): number {
+  const steps = normalizeStepCount(stepCount);
+  if (!Number.isFinite(stepDuration) || stepDuration <= 0 || !Number.isFinite(elapsedSeconds) || elapsedSeconds < 0) return 0;
+  return Math.floor(elapsedSeconds / stepDuration) % steps;
+}
+
+export function getSequenceEventKey(padId: string, step: number): string {
+  return `${padId}:${step}`;
+}
+
+/** Replaces any event that already occupies the same pad and step. */
+export function upsertSequenceEvent(events: SequenceEvent[], event: SequenceEvent): SequenceEvent[] {
+  const key = getSequenceEventKey(event.padId, event.step);
+  return [...events.filter((candidate) => getSequenceEventKey(candidate.padId, candidate.step) !== key), event];
+}
+
+export function removeSequenceEvent(events: SequenceEvent[], padId: string, step: number): SequenceEvent[] {
+  const key = getSequenceEventKey(padId, step);
+  return events.filter((candidate) => getSequenceEventKey(candidate.padId, candidate.step) !== key);
+}
+
+export function findSequenceEvent(events: SequenceEvent[], padId: string, step: number): SequenceEvent | undefined {
+  const key = getSequenceEventKey(padId, step);
+  return events.find((candidate) => getSequenceEventKey(candidate.padId, candidate.step) === key);
+}
+
+export function groupSequenceEventsByStep(events: SequenceEvent[], stepCount = SEQUENCER_STEP_COUNT): Map<number, SequenceEvent[]> {
+  const steps = normalizeStepCount(stepCount);
+  const grouped = new Map<number, SequenceEvent[]>();
+  for (const event of events) {
+    if (event.step < 0 || event.step >= steps) continue;
+    const bucket = grouped.get(event.step) ?? [];
+    bucket.push(event);
+    grouped.set(event.step, bucket);
+  }
+  return grouped;
+}
+
+export function getSequenceGateSeconds(event: Pick<SequenceEvent, "lengthSteps">, stepDuration: number): number {
+  const length = Math.max(1, Math.floor(event.lengthSteps));
+  return length * stepDuration;
+}
+
+export function isSequencePadPlayable(pad: Pad | undefined): pad is Pad {
+  return Boolean(pad?.sampleId);
+}
+
+export function getSequenceEventVelocity(event: SequenceEvent): number {
+  return normalizeSequenceVelocity(event.velocity);
+}

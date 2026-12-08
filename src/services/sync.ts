@@ -1,3 +1,5 @@
+import { t, type LocalizedMessage } from "../i18n/translate";
+import type { SampleFailureKind } from "../utils/sampleLoadMessage";
 import PocketBase, { type RecordModel } from "pocketbase";
 import type { Pad, Project, Sample } from "../types/models";
 import { makeId } from "../utils/id";
@@ -16,7 +18,7 @@ export type SyncState = {
   configured: boolean;
   signedIn: boolean;
   syncing: boolean;
-  message: string;
+  message: LocalizedMessage;
 };
 
 export type RemoteProjectSummary = {
@@ -46,29 +48,29 @@ export function getSyncState(): SyncState {
     configured: Boolean(pb),
     signedIn: Boolean(pb?.authStore.isValid),
     syncing: false,
-    message: pb ? "PocketBase configured" : "PocketBase is not configured"
+    message: { key: pb ? "sync.status.configured" : "sync.status.notConfigured" }
   };
 }
 
 export async function signIn(email: string, password: string): Promise<SyncState> {
-  if (!pb) throw new Error("PocketBase URL is not configured.");
+  if (!pb) throw new Error(t("error.sync.notConfigured"));
   await pb.collection("users").authWithPassword(email, password);
-  return { ...getSyncState(), message: "Signed in" };
+  return { ...getSyncState(), message: { key: "sync.status.signedIn" } };
 }
 
 export function signOut(): SyncState {
   pb?.authStore.clear();
-  return { ...getSyncState(), message: "Signed out" };
+  return { ...getSyncState(), message: { key: "sync.status.signedOut" } };
 }
 
 export async function syncProject(projectId: string): Promise<SyncState> {
-  if (!pb) return { ...getSyncState(), message: "PocketBase is not configured" };
-  if (!pb.authStore.isValid) return { ...getSyncState(), message: "Sign in before syncing" };
+  if (!pb) return { ...getSyncState(), message: { key: "sync.status.notConfigured" } };
+  if (!pb.authStore.isValid) return { ...getSyncState(), message: { key: "sync.status.signInFirst" } };
   const project = await db.projects.get(projectId);
-  if (!project) throw new Error("Project not found.");
+  if (!project) throw new Error(t("error.project.notFound"));
   const pads = await getPads(projectId);
   const samples = await getSamples(projectId);
-  const sampleBlobs = await getRequiredSampleBlobs(samples, "Unable to upload missing sample file data for");
+  const sampleBlobs = await getRequiredSampleBlobs(samples, "upload");
   const payload = toRemoteSyncPayload(project, pads, samples);
   let remoteId = project.remoteId;
   if (remoteId) {
@@ -84,7 +86,7 @@ export async function syncProject(projectId: string): Promise<SyncState> {
           remoteId,
           remoteUpdatedAt
         });
-        return { ...getSyncState(), message: conflict.message ?? "Remote project is newer." };
+        return { ...getSyncState(), message: conflict.message ?? { key: "sync.conflict.remoteNewer" } };
       }
     }
   }
@@ -101,7 +103,7 @@ export async function syncProject(projectId: string): Promise<SyncState> {
     lastSyncedAt: syncedAt,
     remoteUpdatedAt: parsePocketBaseUpdatedAt(record.updated)
   });
-  return { ...getSyncState(), message: `Synced ${project.name}` };
+  return { ...getSyncState(), message: { key: "sync.status.synced", params: { name: project.name } } };
 }
 
 async function getRemoteProject(remoteId: string): Promise<RemoteProjectRecord | undefined> {
@@ -119,8 +121,8 @@ function isNotFoundResponse(error: unknown): boolean {
 }
 
 export async function listRemoteProjects(): Promise<RemoteProjectSummary[]> {
-  if (!pb) throw new Error("PocketBase URL is not configured.");
-  if (!pb.authStore.isValid) throw new Error("Sign in before listing remote projects.");
+  if (!pb) throw new Error(t("error.sync.notConfigured"));
+  if (!pb.authStore.isValid) throw new Error(t("error.sync.signInToList"));
   const records = await pb.collection<RemoteProjectRecord>("webmpc_projects").getFullList({
     sort: "-updated"
   });
@@ -128,17 +130,17 @@ export async function listRemoteProjects(): Promise<RemoteProjectSummary[]> {
 }
 
 export async function restoreRemoteProject(remoteId: string): Promise<Project> {
-  if (!pb) throw new Error("PocketBase URL is not configured.");
-  if (!pb.authStore.isValid) throw new Error("Sign in before restoring remote projects.");
+  if (!pb) throw new Error(t("error.sync.notConfigured"));
+  if (!pb.authStore.isValid) throw new Error(t("error.sync.signInToRestore"));
   const record = await pb.collection<RemoteProjectRecord>("webmpc_projects").getOne(remoteId);
   if (!record.project || !Array.isArray(record.pads) || !Array.isArray(record.samples)) {
-    throw new Error("Remote project is missing required WebMPC fields.");
+    throw new Error(t("error.sync.remoteFields"));
   }
   try {
     validateProjectBundlePayload({ project: record.project, pads: record.pads, samples: record.samples, midiMappings: [] });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Remote project contains invalid WebMPC data.";
-    throw new Error(`Remote project contains invalid WebMPC data: ${message}`);
+    throw new Error(t("error.sync.remoteInvalid", { detail: message }));
   }
 
   const now = Date.now();
@@ -159,7 +161,7 @@ export async function restoreRemoteProject(remoteId: string): Promise<Project> {
     samples.map(({ blob }) => (blob ? { blob } : undefined))
   );
   if (missingBlobNames.length > 0) {
-    throw new Error(formatSampleLoadFailureMessage("Unable to restore missing remote sample file data for", missingBlobNames) ?? "Unable to restore missing remote sample file data.");
+    throw new Error(formatSampleLoadFailureMessage("restore", missingBlobNames) ?? t("error.samples.missing"));
   }
 
   await replaceProjectBundle(restoredBundle.project, restoredBundle.pads, samples, []);
@@ -172,11 +174,11 @@ export async function restoreRemoteProject(remoteId: string): Promise<Project> {
   return restoredBundle.project;
 }
 
-async function getRequiredSampleBlobs(samples: Sample[], errorPrefix: string): Promise<Blob[]> {
+async function getRequiredSampleBlobs(samples: Sample[], kind: SampleFailureKind): Promise<Blob[]> {
   const records = await db.sampleBlobs.bulkGet(samples.map((sample) => sample.id));
   const missingBlobNames = findMissingSampleBlobNames(samples, records);
   if (missingBlobNames.length > 0) {
-    throw new Error(formatSampleLoadFailureMessage(errorPrefix, missingBlobNames) ?? "Missing sample file data.");
+    throw new Error(formatSampleLoadFailureMessage(kind, missingBlobNames) ?? t("error.samples.missing"));
   }
   return records.map((record) => record?.blob as Blob);
 }
@@ -198,7 +200,7 @@ async function uploadSampleFiles(remoteProjectId: string, samples: Sample[], blo
           await pb.collection("webmpc_samples").create(data);
         }
       } catch {
-        throw new Error(`Unable to upload sample file ${formatSampleName(sample.name)}.`);
+        throw new Error(t("error.sync.upload", { name: formatSampleName(sample.name) }));
       }
     })
   );
@@ -266,7 +268,7 @@ export function assignRemoteProjectId(project: Project, remoteId: string): Proje
 
 async function persistRemoteProjectId(projectId: string, remoteId: string): Promise<void> {
   const updated = await db.projects.update(projectId, { remoteId });
-  if (updated === 0) throw new Error("Project not found.");
+  if (updated === 0) throw new Error(t("error.project.notFound"));
 }
 
 export function toRestoredProjectBundle(

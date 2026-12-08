@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
+import { useT } from "../i18n/useT";
+import { TextField } from "../m3e/controls";
 import { getSyncMetadata } from "../services/storage";
 import { getSyncState, listRemoteProjects, restoreRemoteProject, signIn, signOut, syncProject, type RemoteProjectSummary } from "../services/sync";
 import { useAppStore } from "../store/useAppStore";
 import { formatTimestamp } from "../utils/format";
+import { PanelHeader } from "./PanelHeader";
 
 type Props = {
   projectId?: string;
@@ -10,12 +13,14 @@ type Props = {
 };
 
 export function SyncPanel({ projectId, onRefresh }: Props) {
+  const t = useT();
   const sync = useAppStore((state) => state.sync);
   const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [remoteProjects, setRemoteProjects] = useState<RemoteProjectSummary[]>([]);
+  const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | undefined>();
 
   const refreshLastSyncedAt = useCallback(async (nextProjectId = projectId) => {
@@ -35,80 +40,108 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
     try {
       setSync(await signIn(email, password));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to sign in.");
+      setError(error instanceof Error ? error.message : t("error.sync.signIn"));
     }
   }
 
   async function syncNow() {
     if (!projectId) return;
     try {
-      setSync({ ...getSyncState(), syncing: true, message: "Syncing..." });
+      setSync({ ...getSyncState(), syncing: true, message: { key: "sync.status.syncing" } });
       setSync(await syncProject(projectId));
       await refreshLastSyncedAt(projectId);
       await onRefresh();
     } catch (error) {
-      setSync({ ...getSyncState(), message: "Sync failed" });
-      setError(error instanceof Error ? error.message : "Unable to sync.");
+      setSync({ ...getSyncState(), message: { key: "sync.status.syncFailed" } });
+      setError(error instanceof Error ? error.message : t("error.sync.sync"));
     }
   }
 
   async function loadRemoteProjects() {
     try {
-      setSync({ ...getSyncState(), syncing: true, message: "Loading remote projects..." });
+      setSync({ ...getSyncState(), syncing: true, message: { key: "sync.status.loadingRemote" } });
       const projects = await listRemoteProjects();
       setRemoteProjects(projects);
-      setSync({ ...getSyncState(), message: `Loaded ${projects.length} remote project${projects.length === 1 ? "" : "s"}` });
+      setRemoteLoaded(true);
+      setSync({ ...getSyncState(), message: { key: "sync.status.loaded", params: { count: projects.length } } });
     } catch (error) {
-      setSync({ ...getSyncState(), message: "Remote list failed" });
-      setError(error instanceof Error ? error.message : "Unable to list remote projects.");
+      setSync({ ...getSyncState(), message: { key: "sync.status.remoteListFailed" } });
+      setError(error instanceof Error ? error.message : t("error.sync.listRemote"));
     }
   }
 
   async function restore(remoteId: string) {
     try {
-      setSync({ ...getSyncState(), syncing: true, message: "Restoring project..." });
+      setSync({ ...getSyncState(), syncing: true, message: { key: "sync.status.restoring" } });
       const project = await restoreRemoteProject(remoteId);
       await onRefresh(project.id);
       await refreshLastSyncedAt(project.id);
-      setSync({ ...getSyncState(), message: `Restored ${project.name}` });
+      setSync({ ...getSyncState(), message: { key: "sync.status.restored", params: { name: project.name } } });
     } catch (error) {
-      setSync({ ...getSyncState(), message: "Restore failed" });
-      setError(error instanceof Error ? error.message : "Unable to restore project.");
+      setSync({ ...getSyncState(), message: { key: "sync.status.restoreFailed" } });
+      setError(error instanceof Error ? error.message : t("error.sync.restore"));
     }
   }
 
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <h2>Sync</h2>
-        <div className="button-row">
-          <button disabled={!projectId || !sync.configured || !sync.signedIn || sync.syncing} onClick={() => void syncNow()}>Sync now</button>
-          <button disabled={!sync.configured || !sync.signedIn || sync.syncing} onClick={() => void loadRemoteProjects()}>Load remote</button>
-        </div>
-      </div>
-      <p>{sync.message}</p>
-      <p>{lastSyncedAt !== undefined ? `Last synced ${formatTimestamp(lastSyncedAt)}` : "Not synced yet"}</p>
-      {sync.configured && !sync.signedIn ? (
-        <div className="inline-form">
-          <input aria-label="PocketBase email" placeholder="email" value={email} onChange={(event) => setEmail(event.target.value)} />
-          <input aria-label="PocketBase password" placeholder="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
-          <button onClick={() => void login()}>Sign in</button>
-        </div>
-      ) : null}
-      {sync.signedIn ? <button onClick={() => setSync(signOut())}>Sign out</button> : null}
-      {remoteProjects.length > 0 ? (
-        <div className="remote-list">
-          {remoteProjects.map((project) => (
-            <div className="remote-row" key={project.id}>
-              <div>
-                <strong>{project.name}</strong>
-                <small>{project.sampleCount} samples · {formatTimestamp(project.updatedAt, "Updated unknown")}</small>
-              </div>
-              <button aria-label={`Restore ${project.name}`} disabled={sync.syncing} onClick={() => void restore(project.id)}>Restore</button>
+    <m3e-card variant="outlined" className="panel">
+      <PanelHeader title={t("sync.title")}>
+        <m3e-button variant="filled" disabled={!projectId || !sync.configured || !sync.signedIn || sync.syncing} onClick={() => void syncNow()}>
+          <m3e-icon slot="icon" name="cloud_sync"></m3e-icon>
+          {t("sync.now")}
+        </m3e-button>
+        <m3e-button variant="outlined" disabled={!sync.configured || !sync.signedIn || sync.syncing} onClick={() => void loadRemoteProjects()}>
+          <m3e-icon slot="icon" name="refresh"></m3e-icon>
+          {t("sync.loadRemote")}
+        </m3e-button>
+      </PanelHeader>
+      <div slot="content" className="panel-stack">
+        <p aria-live="polite">{t(sync.message.key, sync.message.params)}</p>
+        <p className="supporting-text">{lastSyncedAt !== undefined ? t("sync.lastSynced", { time: formatTimestamp(lastSyncedAt) }) : t("sync.notSynced")}</p>
+        {sync.configured && !sync.signedIn ? (
+          <div className="panel-stack">
+            <TextField label={t("sync.email")} type="email" autoComplete="username" value={email} onChange={setEmail} />
+            <TextField label={t("sync.password")} type="password" autoComplete="current-password" value={password} onChange={setPassword} />
+            <div className="button-row">
+              <m3e-button variant="filled" onClick={() => void login()}>
+                {t("sync.signIn")}
+              </m3e-button>
             </div>
-          ))}
-        </div>
-      ) : null}
-    </section>
+          </div>
+        ) : null}
+        {sync.signedIn ? (
+          <div className="button-row">
+            <m3e-button
+              variant="text"
+              onClick={() => {
+                setSync(signOut());
+                setRemoteProjects([]);
+                setRemoteLoaded(false);
+              }}
+            >
+              {t("sync.signOut")}
+            </m3e-button>
+          </div>
+        ) : null}
+        {remoteProjects.length > 0 ? (
+          <m3e-list>
+            {remoteProjects.map((project) => (
+              <m3e-list-item key={project.id}>
+                {project.name}
+                <span slot="supporting-text">
+                  {t("sync.sampleCount", { count: project.sampleCount })} · {formatTimestamp(project.updatedAt, t("format.updatedUnknown"))}
+                </span>
+                <m3e-button slot="trailing" variant="text" aria-label={t("sync.restoreAria", { name: project.name })} disabled={sync.syncing} onClick={() => void restore(project.id)}>
+                  {t("sync.restore")}
+                </m3e-button>
+              </m3e-list-item>
+            ))}
+          </m3e-list>
+        ) : null}
+        {remoteLoaded && remoteProjects.length === 0 ? (
+          <p className="supporting-text">{t("sync.emptyRemote")}</p>
+        ) : null}
+      </div>
+    </m3e-card>
   );
 }

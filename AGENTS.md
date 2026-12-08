@@ -13,7 +13,8 @@ The core experience is:
 3. import WAV, MP3, or OGG samples;
 4. assign samples to 4x4 visible pads in the selected bank;
 5. play from click, touch, keyboard shortcuts, or MIDI;
-6. keep project, pad, MIDI, setting, and sample data available after reload.
+6. program and record 16-step patterns in the selected bank;
+7. keep project, pad, MIDI, setting, sequence, and sample data available after reload.
 
 Do not turn the app into a server-dependent sampler. Local IndexedDB data must remain the playback source of truth.
 
@@ -61,10 +62,16 @@ Important paths:
 
 - `src/App.tsx`: app shell composition.
 - `src/components/`: UI panels and pad surface.
+- `src/m3e/`: `@m3e/web` module imports, icon registration, and controlled form/dialog wrappers.
+- `src/i18n/`: English/Japanese message dictionaries, locale resolution, and the React `useT` binding.
+- `src/styles/material-tokens.css`: Material 3 `--md-sys-*` tokens; `src/styles/app.css` holds layout and token-based surfaces.
+- `DESIGN.md`: recorded Material color, component, navigation, typography, and structure decisions.
 - `src/store/useAppStore.ts`: session/UI state only.
-- `src/services/storage.ts`: Dexie schema, transactions, local persistence, project/sample/pad operations.
-- `src/services/audio.ts`: AudioContext, sample decode/cache, Worklet/fallback playback.
+- `src/services/storage.ts`: Dexie schema, transactions, local persistence, project/sample/pad/sequence operations.
+- `src/services/audio.ts`: AudioContext, sample decode/cache, Worklet/fallback playback, scheduled start and gate times.
 - `public/sample-worklet.js`: AudioWorklet processor.
+- `src/services/sequencer.ts`: pattern transport, lookahead scheduling, recording quantization.
+- `src/utils/sequencer.ts`: pure step planning, quantization, and sequence-event helpers.
 - `src/services/midi.ts`: Web MIDI access, input refresh, event conversion.
 - `src/services/sync.ts`: optional PocketBase sync/restore logic.
 - `src/services/exportImport.ts`: `.webmpc.json` export/import.
@@ -81,7 +88,7 @@ Do not store large audio blobs, decoded buffers, active voices, MIDI access obje
 
 Use IndexedDB through `src/services/storage.ts` for durable app data. Project creation should seed four banks. The visible selected bank should have 16 pads. Bank A defaults to MPD218-style notes 36 through 51.
 
-When deleting a project or sample, keep cleanup transactional where possible. Deleting a sample must remove its metadata and blob and clear pad assignments that referenced it. Deleting a project must remove the project, pads, samples, sample blobs, MIDI mappings, and sync metadata for that local project.
+When deleting a project or sample, keep cleanup transactional where possible. Deleting a sample must remove its metadata and blob and clear pad assignments that referenced it. Deleting a project must remove the project, pads, samples, sample blobs, MIDI mappings, sequence patterns, sequence events, and sync metadata for that local project.
 
 When importing or restoring a project bundle, validate IDs and references carefully. Do not allow cross-project sample assignment, broken pad references, stale sync-owned IDs, or partial writes on invalid input. Restored/imported projects should get fresh local IDs and must not overwrite existing local projects unexpectedly.
 
@@ -108,6 +115,17 @@ Preserve project-wide MIDI note uniqueness unless a task explicitly changes the 
 
 The MPD218 default mapping for bank A is notes 36 through 51. `Apply MPD218` should restore that preset without creating unnecessary writes when the mapping is already current.
 
+## Sequencer Rules
+
+The sequencer is one 16-step, 16th-note pattern per project, stored in `sequencePatterns` and `sequenceEvents`. Keep it local-first: the pattern must persist in IndexedDB and survive reload without a server.
+
+- Schedule steps from `AudioContext.currentTime` with a bounded lookahead in `src/services/sequencer.ts` and `planSequenceSteps` in `src/utils/sequencer.ts`. Do not drive playback with one `setTimeout` per note.
+- Keep both audio paths working for scheduled playback: pass `when` and `gateSeconds` to `audioEngine.playPad` and preserve the Worklet delay and gate frames.
+- Return non-one-shot sequenced notes at their step gate, and release still-sounding gated voices when the transport stops.
+- Record live pad, keyboard, and MIDI hits only while the transport is playing and Record is armed, quantized to the nearest step. Allow one event per pattern, pad, and step.
+- Sequence data is local-only. Do not add it to the PocketBase payload unless the collection schema is updated and documented. Keep it in `.webmpc.json` export/import with fresh IDs and remapped pad references.
+- Do not break the 390 x 844 layout: the step grid may scroll horizontally inside its panel, but the document must not overflow.
+
 ## UI Rules
 
 Keep the pad surface usable on desktop and Android Chrome. The 390 x 844 viewport is an important smoke-check size.
@@ -122,6 +140,18 @@ Preserve keyboard shortcuts for the visible bank:
 Do not let global pad shortcuts fire while the user is typing in form fields.
 
 Prefer clear status text and recoverable error banners over silent failures. Avoid `Invalid Date` in the UI; use formatter helpers and fallbacks.
+
+Use `@m3e/web` components and the `--md-sys-*` tokens from `src/styles/material-tokens.css` for UI work. Do not hard-code hex colors, font sizes, corner radii, or durations in component code. Follow `DESIGN.md` when adding or changing a screen. Native buttons remain appropriate for the pad surface and the step matrix; keep their token styling, focus rings, and roving step-grid focus behaviour.
+
+## Localization Rules
+
+The interface ships in Japanese with English available from `Settings` → `言語`. Keep both working.
+
+- Route every user-facing string through `src/i18n`: `useT()` in components, `t()` in services, utilities, and formatters. Do not hard-code English or Japanese copy in components or services.
+- `en` defines the key set and `ja` is typed as a complete record. Add both entries in the same change, keep `{placeholder}` names identical, and run the dictionary parity test.
+- Store message keys, not translated strings, in session or persisted state so language changes re-render existing banners. Use `src/utils/format.ts` for dates and durations so they follow the active locale.
+- Keep `document.documentElement.lang` in sync with the active locale. Japanese typography depends on the `html[lang="ja"]` overrides in `src/styles/app.css` and the Japanese fallback stack in `src/styles/material-tokens.css`.
+- Unit tests run with English forced by `src/test/setup.ts`; assert Japanese copy explicitly when the behaviour matters.
 
 ## PocketBase Sync Rules
 
@@ -164,6 +194,9 @@ Useful test areas include:
 - Project/sample deletion cleanup.
 - Import/export round trips and malformed bundle rejection.
 - Audio trim, pitch, gain, pan, choke, stop/release timing, and Worklet sample rendering.
+- Sequence lookahead planning, pattern wrap, stale-backlog skipping, quantization, event upsert, and gate length.
+- Scheduled playback in both audio paths, recording arm behavior, and transport start guards.
+- Sequence persistence, project deletion cleanup, and export/import ID remapping.
 - Settings normalization and timestamp formatting fallbacks.
 - PocketBase unconfigured behavior, conflict decisions, restore ID remapping, and failed sample upload handling.
 
@@ -172,6 +205,7 @@ Useful test areas include:
 Be honest about these. Automated tests and browser smoke checks do not fully replace them.
 
 - Audible playback through speakers or headphones.
+- Audible sequencer timing, gate release, and quantized recording from a physical MPD218 pad.
 - Physical MPD218 note-on and note-off behavior.
 - Real Android Chrome USB MIDI behavior.
 - Browser file picker upload and download capture in restricted automation surfaces.

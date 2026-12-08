@@ -1,11 +1,13 @@
+import { t } from "../i18n/translate";
 import Dexie, { type Table } from "dexie";
-import type { Bank, MidiMapping, Pad, Project, Sample, SampleBlob, SyncMetadata } from "../types/models";
+import type { Bank, MidiMapping, Pad, Project, Sample, SampleBlob, SequenceEvent, SequencePattern, SyncMetadata } from "../types/models";
 import { BANKS } from "../utils/banks";
 import { isAudioFile } from "../utils/file";
 import { makeId } from "../utils/id";
 import { sha256Blob } from "../utils/hash";
 import { createMpd218Mappings, getMpd218NoteForPad, MPD218_DEVICE_NAME, MPD218_MAPPING_NAME, MPD218_NOTES } from "../utils/mpd218";
 import { normalizeProjectName } from "../utils/projectName";
+import { normalizeLengthSteps, normalizeSequenceVelocity, SEQUENCER_STEP_COUNT } from "../utils/sequencer";
 
 class WebMpcDatabase extends Dexie {
   projects!: Table<Project, string>;
@@ -14,6 +16,8 @@ class WebMpcDatabase extends Dexie {
   sampleBlobs!: Table<SampleBlob, string>;
   midiMappings!: Table<MidiMapping, string>;
   syncMetadata!: Table<SyncMetadata, string>;
+  sequencePatterns!: Table<SequencePattern, string>;
+  sequenceEvents!: Table<SequenceEvent, string>;
 
   constructor() {
     super("webmpc");
@@ -24,6 +28,16 @@ class WebMpcDatabase extends Dexie {
       sampleBlobs: "sampleId, projectId, updatedAt",
       midiMappings: "id, name, updatedAt",
       syncMetadata: "id, projectId, remoteId, updatedAt"
+    });
+    this.version(2).stores({
+      projects: "id, updatedAt",
+      pads: "id, [projectId+bank+padIndex], projectId, sampleId, midiNote, updatedAt",
+      samples: "id, projectId, hash, updatedAt",
+      sampleBlobs: "sampleId, projectId, updatedAt",
+      midiMappings: "id, name, updatedAt",
+      syncMetadata: "id, projectId, remoteId, updatedAt",
+      sequencePatterns: "id, projectId, updatedAt",
+      sequenceEvents: "id, projectId, patternId, [patternId+padId+step], padId, step, updatedAt"
     });
   }
 }
@@ -81,7 +95,7 @@ export async function updateProject(project: Project): Promise<void> {
   await db.transaction("rw", db.projects, async () => {
     const existing = await db.projects.get(project.id);
     if (!existing) {
-      throw new Error("Project not found.");
+      throw new Error(t("error.project.notFound"));
     }
     const name = normalizeProjectName(project.name);
     const bpm = clampFinite(project.bpm, 20, 300, 120);
@@ -97,13 +111,19 @@ export async function updateProject(project: Project): Promise<void> {
 }
 
 export async function deleteProject(projectId: string): Promise<void> {
-  await db.transaction("rw", [db.projects, db.pads, db.samples, db.sampleBlobs, db.syncMetadata], async () => {
-    await db.projects.delete(projectId);
-    await db.pads.where("projectId").equals(projectId).delete();
-    await db.samples.where("projectId").equals(projectId).delete();
-    await db.sampleBlobs.where("projectId").equals(projectId).delete();
-    await db.syncMetadata.where("projectId").equals(projectId).delete();
-  });
+  await db.transaction(
+    "rw",
+    [db.projects, db.pads, db.samples, db.sampleBlobs, db.syncMetadata, db.sequencePatterns, db.sequenceEvents],
+    async () => {
+      await db.projects.delete(projectId);
+      await db.pads.where("projectId").equals(projectId).delete();
+      await db.samples.where("projectId").equals(projectId).delete();
+      await db.sampleBlobs.where("projectId").equals(projectId).delete();
+      await db.syncMetadata.where("projectId").equals(projectId).delete();
+      await db.sequenceEvents.where("projectId").equals(projectId).delete();
+      await db.sequencePatterns.where("projectId").equals(projectId).delete();
+    }
+  );
 }
 
 export async function getPads(projectId: string): Promise<Pad[]> {
@@ -116,22 +136,22 @@ export async function savePad(pad: Pad): Promise<void> {
     const normalizedPad = normalizePad(pad);
     const existing = await db.pads.get(pad.id);
     if (!existing) {
-      throw new Error("Pad not found.");
+      throw new Error(t("error.pad.notFound"));
     }
     if (
       existing.projectId !== normalizedPad.projectId ||
       existing.bank !== normalizedPad.bank ||
       existing.padIndex !== normalizedPad.padIndex
     ) {
-      throw new Error("Pad identity cannot be changed.");
+      throw new Error(t("error.pad.identity"));
     }
     if (!(await db.projects.get(normalizedPad.projectId))) {
-      throw new Error("Pad project does not exist.");
+      throw new Error(t("error.pad.projectMissing"));
     }
     if (normalizedPad.sampleId) {
       const sample = await db.samples.get(normalizedPad.sampleId);
       if (!sample || sample.projectId !== normalizedPad.projectId) {
-        throw new Error("Assigned sample does not belong to this project.");
+        throw new Error(t("error.pad.sampleCrossProject"));
       }
     }
     const duplicateMidiPads =
@@ -156,10 +176,10 @@ export async function getSamples(projectId: string): Promise<Sample[]> {
 
 export async function importSample(projectId: string, file: File, durationMs?: number): Promise<Sample> {
   if (!isAudioFile(file)) {
-    throw new Error("Sample file must be an audio file.");
+    throw new Error(t("error.sample.notAudio"));
   }
   if (file.size <= 0) {
-    throw new Error("Sample file must not be empty.");
+    throw new Error(t("error.sample.empty"));
   }
   const now = Date.now();
   const hash = await sha256Blob(file);
@@ -176,7 +196,7 @@ export async function importSample(projectId: string, file: File, durationMs?: n
   };
   await db.transaction("rw", db.samples, db.sampleBlobs, db.projects, async () => {
     if (!(await db.projects.get(projectId))) {
-      throw new Error("Project not found.");
+      throw new Error(t("error.project.notFound"));
     }
     await db.samples.add(sample);
     await db.sampleBlobs.add({ sampleId: sample.id, projectId, blob: file, updatedAt: now });
@@ -216,6 +236,99 @@ export async function updateSampleDuration(sampleId: string, durationMs: number)
   });
 }
 
+export async function getSequencePattern(projectId: string): Promise<SequencePattern | undefined> {
+  return db.sequencePatterns.where("projectId").equals(projectId).first();
+}
+
+export async function ensureSequencePattern(projectId: string): Promise<SequencePattern> {
+  const existing = await getSequencePattern(projectId);
+  if (existing) return existing;
+  const now = Date.now();
+  const pattern: SequencePattern = {
+    id: makeId("pattern"),
+    projectId,
+    name: "Pattern 1",
+    stepCount: SEQUENCER_STEP_COUNT,
+    createdAt: now,
+    updatedAt: now
+  };
+  await db.transaction("rw", db.sequencePatterns, db.projects, async () => {
+    if (!(await db.projects.get(projectId))) {
+      throw new Error(t("error.project.notFound"));
+    }
+    const current = await db.sequencePatterns.where("projectId").equals(projectId).first();
+    if (current) return;
+    await db.sequencePatterns.add(pattern);
+  });
+  return (await getSequencePattern(projectId)) ?? pattern;
+}
+
+export async function getSequenceEvents(projectId: string): Promise<SequenceEvent[]> {
+  const events = await db.sequenceEvents.where("projectId").equals(projectId).toArray();
+  return events.sort((left, right) => left.step - right.step);
+}
+
+export type SequenceEventInput = {
+  projectId: string;
+  patternId: string;
+  padId: string;
+  step: number;
+  velocity: number;
+  lengthSteps: number;
+};
+
+export async function saveSequenceEvent(input: SequenceEventInput): Promise<SequenceEvent> {
+  const now = Date.now();
+  return db.transaction("rw", db.sequenceEvents, db.sequencePatterns, db.pads, db.projects, async () => {
+    const [pattern, pad] = await Promise.all([db.sequencePatterns.get(input.patternId), db.pads.get(input.padId)]);
+    if (!pattern || pattern.projectId !== input.projectId) {
+      throw new Error(t("error.sequence.patternMismatch"));
+    }
+    if (!pad || pad.projectId !== input.projectId) {
+      throw new Error(t("error.pad.projectMismatch"));
+    }
+    const step = Math.floor(input.step);
+    if (!isIntegerInRange(step, 0, pattern.stepCount - 1)) {
+      throw new Error(t("error.sequence.stepRange"));
+    }
+    const existing = await db.sequenceEvents
+      .where("[patternId+padId+step]")
+      .equals([pattern.id, pad.id, step])
+      .first();
+    const event: SequenceEvent = {
+      id: existing?.id ?? makeId("event"),
+      projectId: input.projectId,
+      patternId: pattern.id,
+      padId: pad.id,
+      step,
+      velocity: normalizeSequenceVelocity(input.velocity),
+      lengthSteps: normalizeLengthSteps(input.lengthSteps, pattern.stepCount),
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    };
+    await db.sequenceEvents.put(event);
+    await touchProjectRecord(input.projectId, now);
+    return event;
+  });
+}
+
+export async function deleteSequenceEvent(eventId: string): Promise<void> {
+  await db.transaction("rw", db.sequenceEvents, db.projects, async () => {
+    const event = await db.sequenceEvents.get(eventId);
+    if (!event) return;
+    await db.sequenceEvents.delete(eventId);
+    await touchProjectRecord(event.projectId);
+  });
+}
+
+export async function clearSequenceEvents(projectId: string): Promise<void> {
+  await db.transaction("rw", db.sequenceEvents, db.projects, async () => {
+    const removed = await db.sequenceEvents.where("projectId").equals(projectId).delete();
+    if (removed === 0) return;
+    await touchProjectRecord(projectId);
+  });
+}
+
 export async function getMidiMappings(): Promise<MidiMapping[]> {
   return db.midiMappings.toArray();
 }
@@ -228,7 +341,7 @@ export async function saveMidiMapping(mapping: MidiMapping): Promise<void> {
       db.midiMappings.where("name").equals(normalized.name).first()
     ]);
     if (existingByName && existingByName.id !== normalized.id) {
-      throw new Error(`MIDI mapping "${normalized.name}" already exists.`);
+      throw new Error(t("error.midi.mappingExists", { name: normalized.name }));
     }
     if (existingById && areMidiMappingsEquivalent(existingById, normalized)) return;
     await db.midiMappings.put({ ...normalized, updatedAt: Date.now() });
@@ -237,11 +350,11 @@ export async function saveMidiMapping(mapping: MidiMapping): Promise<void> {
 
 export async function applyMidiMapping(projectId: string, mappingName = MPD218_MAPPING_NAME): Promise<void> {
   if (!(await db.projects.get(projectId))) {
-    throw new Error("Project not found.");
+    throw new Error(t("error.project.notFound"));
   }
   const mapping = await db.midiMappings.where("name").equals(mappingName).first();
   if (!mapping) {
-    throw new Error(`MIDI mapping "${mappingName}" was not found.`);
+    throw new Error(t("error.midi.mappingMissing", { name: mappingName }));
   }
   const pads = await getPads(projectId);
   const padsByPosition = new Map(pads.map((pad) => [`${pad.bank}:${pad.padIndex}`, pad]));
@@ -284,7 +397,7 @@ function normalizePad(pad: Pad): Pad {
 function normalizeMidiMapping(mapping: MidiMapping): MidiMapping {
   const name = mapping.name.trim();
   if (!mapping.id || !name) {
-    throw new Error("MIDI mapping requires an ID and name.");
+    throw new Error(t("error.midi.mappingRequired"));
   }
   const targets = new Set<string>();
   for (const [note, target] of Object.entries(mapping.mappings)) {
@@ -297,7 +410,7 @@ function normalizeMidiMapping(mapping: MidiMapping): MidiMapping {
       !isIntegerInRange(target.padIndex, 0, 15) ||
       targets.has(targetKey)
     ) {
-      throw new Error("MIDI mapping contains an invalid or duplicate target.");
+      throw new Error(t("error.midi.mappingDuplicateTarget"));
     }
     targets.add(targetKey);
   }
@@ -375,7 +488,7 @@ export async function getSyncMetadata(projectId: string): Promise<SyncMetadata |
 export async function saveSyncMetadata(metadata: Omit<SyncMetadata, "id" | "updatedAt">): Promise<SyncMetadata> {
   return db.transaction("rw", db.syncMetadata, db.projects, async () => {
     if (!(await db.projects.get(metadata.projectId))) {
-      throw new Error("Project not found.");
+      throw new Error(t("error.project.notFound"));
     }
     const existing = await getSyncMetadata(metadata.projectId);
     const now = Date.now();
@@ -403,7 +516,16 @@ function normalizeOptionalTimestamp(value: number | undefined): number | undefin
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 }
 
-export async function ensureDefaultMapping(): Promise<MidiMapping> {
+let defaultMappingPending: Promise<MidiMapping> | undefined;
+
+export function ensureDefaultMapping(): Promise<MidiMapping> {
+  defaultMappingPending ??= createDefaultMapping().finally(() => {
+    defaultMappingPending = undefined;
+  });
+  return defaultMappingPending;
+}
+
+async function createDefaultMapping(): Promise<MidiMapping> {
   const existing = await db.midiMappings.where("name").equals(MPD218_MAPPING_NAME).first();
   if (existing) return existing;
   const mapping: MidiMapping = {
@@ -413,7 +535,13 @@ export async function ensureDefaultMapping(): Promise<MidiMapping> {
     mappings: createMpd218Mappings(),
     updatedAt: Date.now()
   };
-  await saveMidiMapping(mapping);
+  try {
+    await saveMidiMapping(mapping);
+  } catch (error) {
+    const concurrent = await db.midiMappings.where("name").equals(MPD218_MAPPING_NAME).first();
+    if (concurrent) return concurrent;
+    throw error;
+  }
   return mapping;
 }
 
@@ -428,62 +556,147 @@ async function touchProjectRecord(projectId: string, updatedAt = Date.now()): Pr
   }
 }
 
-export async function replaceProjectBundle(project: Project, pads: Pad[], samples: Array<{ sample: Sample; blob?: Blob }>, mappings: MidiMapping[]): Promise<void> {
+export type ProjectSequenceBundle = {
+  patterns: SequencePattern[];
+  events: SequenceEvent[];
+};
+
+export async function replaceProjectBundle(
+  project: Project,
+  pads: Pad[],
+  samples: Array<{ sample: Sample; blob?: Blob }>,
+  mappings: MidiMapping[],
+  sequence: ProjectSequenceBundle = { patterns: [], events: [] }
+): Promise<void> {
   const normalizedProject = normalizeProject(project);
   const normalizedPads = pads.map(normalizePad);
   const normalizedSamples = samples.map(({ sample, blob }) => ({ sample: normalizeSample(sample), blob }));
   await validateReplacementBundle(normalizedProject, normalizedPads, normalizedSamples, mappings);
-  await db.transaction("rw", [db.projects, db.pads, db.samples, db.sampleBlobs, db.midiMappings, db.syncMetadata], async () => {
-    await validateReplacementRecordOwnership(normalizedProject.id, normalizedPads, normalizedSamples);
-    await validateReplacementMappingOwnership(mappings);
-    await db.projects.put(normalizedProject);
-    await db.pads.where("projectId").equals(project.id).delete();
-    await db.samples.where("projectId").equals(project.id).delete();
-    await db.sampleBlobs.where("projectId").equals(project.id).delete();
-    await db.syncMetadata.where("projectId").equals(project.id).delete();
-    await db.pads.bulkPut(normalizedPads);
-    if (normalizedSamples.length > 0) {
-      await db.samples.bulkPut(normalizedSamples.map(({ sample }) => sample));
-      await db.sampleBlobs.bulkPut(
-        normalizedSamples.map(({ sample, blob }) => ({
-          sampleId: sample.id,
-          projectId: sample.projectId,
-          blob: blob as Blob,
-          updatedAt: Date.now()
-        }))
-      );
+  validateReplacementSequence(normalizedProject, normalizedPads, sequence);
+  await db.transaction(
+    "rw",
+    [db.projects, db.pads, db.samples, db.sampleBlobs, db.midiMappings, db.syncMetadata, db.sequencePatterns, db.sequenceEvents],
+    async () => {
+      await validateReplacementRecordOwnership(normalizedProject.id, normalizedPads, normalizedSamples, sequence);
+      await validateReplacementMappingOwnership(mappings);
+      await db.projects.put(normalizedProject);
+      await db.pads.where("projectId").equals(project.id).delete();
+      await db.samples.where("projectId").equals(project.id).delete();
+      await db.sampleBlobs.where("projectId").equals(project.id).delete();
+      await db.syncMetadata.where("projectId").equals(project.id).delete();
+      await db.sequenceEvents.where("projectId").equals(project.id).delete();
+      await db.sequencePatterns.where("projectId").equals(project.id).delete();
+      await db.pads.bulkPut(normalizedPads);
+      if (normalizedSamples.length > 0) {
+        await db.samples.bulkPut(normalizedSamples.map(({ sample }) => sample));
+        await db.sampleBlobs.bulkPut(
+          normalizedSamples.map(({ sample, blob }) => ({
+            sampleId: sample.id,
+            projectId: sample.projectId,
+            blob: blob as Blob,
+            updatedAt: Date.now()
+          }))
+        );
+      }
+      if (mappings.length > 0) {
+        const mappingsToSave = await Promise.all(
+          mappings.map(async (mapping) => {
+            const existing = await db.midiMappings.where("name").equals(mapping.name).first();
+            return existing ? { ...mapping, id: existing.id } : mapping;
+          })
+        );
+        await db.midiMappings.bulkPut(mappingsToSave);
+      }
+      if (sequence.patterns.length > 0) {
+        await db.sequencePatterns.bulkPut(sequence.patterns);
+      }
+      if (sequence.events.length > 0) {
+        await db.sequenceEvents.bulkPut(sequence.events);
+      }
     }
-    if (mappings.length > 0) {
-      const mappingsToSave = await Promise.all(
-        mappings.map(async (mapping) => {
-          const existing = await db.midiMappings.where("name").equals(mapping.name).first();
-          return existing ? { ...mapping, id: existing.id } : mapping;
-        })
-      );
-      await db.midiMappings.bulkPut(mappingsToSave);
+  );
+}
+
+function validateReplacementSequence(project: Project, pads: Pad[], sequence: ProjectSequenceBundle): void {
+  const padIds = new Set(pads.map((pad) => pad.id));
+  const patternIds = new Set<string>();
+  const stepCountByPattern = new Map<string, number>();
+  for (const pattern of sequence.patterns) {
+    if (
+      !pattern.id ||
+      pattern.projectId !== project.id ||
+      patternIds.has(pattern.id) ||
+      !pattern.name ||
+      !Number.isInteger(pattern.stepCount) ||
+      pattern.stepCount < 1 ||
+      pattern.stepCount > 32 ||
+      !Number.isFinite(pattern.createdAt) ||
+      pattern.createdAt < 0 ||
+      !Number.isFinite(pattern.updatedAt) ||
+      pattern.updatedAt < 0
+    ) {
+      throw new Error(t("error.bundle.invalidPatterns"));
     }
-  });
+    patternIds.add(pattern.id);
+    stepCountByPattern.set(pattern.id, pattern.stepCount);
+  }
+  const eventIds = new Set<string>();
+  const occupied = new Set<string>();
+  for (const event of sequence.events) {
+    const stepCount = stepCountByPattern.get(event.patternId);
+    const key = `${event.patternId}:${event.padId}:${event.step}`;
+    if (
+      !event.id ||
+      event.projectId !== project.id ||
+      eventIds.has(event.id) ||
+      stepCount === undefined ||
+      !padIds.has(event.padId) ||
+      !Number.isInteger(event.step) ||
+      event.step < 0 ||
+      event.step >= stepCount ||
+      !Number.isFinite(event.velocity) ||
+      event.velocity < 0 ||
+      event.velocity > 1 ||
+      !Number.isInteger(event.lengthSteps) ||
+      event.lengthSteps < 1 ||
+      event.lengthSteps > stepCount ||
+      occupied.has(key) ||
+      !Number.isFinite(event.createdAt) ||
+      event.createdAt < 0 ||
+      !Number.isFinite(event.updatedAt) ||
+      event.updatedAt < 0
+    ) {
+      throw new Error(t("error.bundle.invalidEvents"));
+    }
+    eventIds.add(event.id);
+    occupied.add(key);
+  }
 }
 
 async function validateReplacementRecordOwnership(
   projectId: string,
   pads: Pad[],
-  samples: Array<{ sample: Sample }>
+  samples: Array<{ sample: Sample }>,
+  sequence: ProjectSequenceBundle
 ): Promise<void> {
   const existingPads = await db.pads.bulkGet(pads.map((pad) => pad.id));
   if (existingPads.some((pad) => pad && pad.projectId !== projectId)) {
-    throw new Error("Project bundle contains a pad ID owned by another project.");
+    throw new Error(t("error.bundle.padOwnedByOther"));
   }
   const existingSamples = await db.samples.bulkGet(samples.map(({ sample }) => sample.id));
   if (existingSamples.some((sample) => sample && sample.projectId !== projectId)) {
-    throw new Error("Project bundle contains a sample ID owned by another project.");
+    throw new Error(t("error.bundle.sampleOwnedByOther"));
+  }
+  const existingPatterns = await db.sequencePatterns.bulkGet(sequence.patterns.map((pattern) => pattern.id));
+  if (existingPatterns.some((pattern) => pattern && pattern.projectId !== projectId)) {
+    throw new Error(t("error.bundle.patternOwnedByOther"));
   }
 }
 
 async function validateReplacementMappingOwnership(mappings: MidiMapping[]): Promise<void> {
   const existingMappings = await db.midiMappings.bulkGet(mappings.map((mapping) => mapping.id));
   if (existingMappings.some((existing, index) => existing && existing.name !== mappings[index]?.name)) {
-    throw new Error("Project bundle contains a MIDI mapping ID owned by another mapping.");
+    throw new Error(t("error.bundle.mappingOwnedByOther"));
   }
 }
 
@@ -502,10 +715,10 @@ async function validateReplacementBundle(
     !Number.isInteger(project.version) ||
     project.version < 1
   ) {
-    throw new Error("Project bundle contains invalid project metadata.");
+    throw new Error(t("error.bundle.invalidProjectMeta"));
   }
   if (pads.length !== BANKS.length * 16) {
-    throw new Error("Project bundle must contain one pad for each bank position.");
+    throw new Error(t("error.bundle.missingPads"));
   }
   const padIds = new Set<string>();
   const positions = new Set<string>();
@@ -520,10 +733,10 @@ async function validateReplacementBundle(
       padIds.has(pad.id) ||
       positions.has(position)
     ) {
-      throw new Error("Project bundle contains invalid or duplicate pad data.");
+      throw new Error(t("error.bundle.duplicatePads"));
     }
     if (pad.midiNote !== undefined && midiNotes.has(pad.midiNote)) {
-      throw new Error("Project bundle contains duplicate MIDI note assignments.");
+      throw new Error(t("error.bundle.duplicateNotes"));
     }
     padIds.add(pad.id);
     positions.add(position);
@@ -545,21 +758,21 @@ async function validateReplacementBundle(
       !Number.isFinite(sample.updatedAt) ||
       sample.updatedAt < 0
     ) {
-      throw new Error("Project bundle contains invalid or duplicate sample data.");
+      throw new Error(t("error.bundle.duplicateSamples"));
     }
     if (!blob || blob.size <= 0) {
-      throw new Error(`Project bundle is missing sample file data for ${sample.name || "unnamed sample"}.`);
+      throw new Error(t("error.bundle.missingSampleFile", { name: sample.name || t("format.unnamedSample") }));
     }
     if (blob.size !== sample.size) {
-      throw new Error(`Project bundle sample file size does not match metadata for ${sample.name}.`);
+      throw new Error(t("error.bundle.sampleSizeMismatch", { name: sample.name }));
     }
     if ((await sha256Blob(blob)).toLowerCase() !== sample.hash.toLowerCase()) {
-      throw new Error(`Project bundle sample file hash does not match metadata for ${sample.name}.`);
+      throw new Error(t("error.bundle.sampleHashMismatch", { name: sample.name }));
     }
     sampleIds.add(sample.id);
   }
   if (pads.some((pad) => pad.sampleId && !sampleIds.has(pad.sampleId))) {
-    throw new Error("Project bundle contains pad sample references that do not exist.");
+    throw new Error(t("error.bundle.missingSampleRefs"));
   }
   const mappingIds = new Set<string>();
   const mappingNames = new Set<string>();
@@ -585,7 +798,7 @@ async function validateReplacementBundle(
         return invalid;
       })
     ) {
-      throw new Error("Project bundle contains invalid MIDI mapping data.");
+      throw new Error(t("error.bundle.invalidMidiMappings"));
     }
     mappingIds.add(mapping.id);
     mappingNames.add(mapping.name);

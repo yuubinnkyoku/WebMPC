@@ -7,7 +7,7 @@ describe("sync service without PocketBase configuration", () => {
       configured: false,
       signedIn: false,
       syncing: false,
-      message: "PocketBase is not configured"
+      message: { key: "sync.status.notConfigured" }
     });
   });
 
@@ -15,7 +15,7 @@ describe("sync service without PocketBase configuration", () => {
     await expect(syncProject("project_missing")).resolves.toMatchObject({
       configured: false,
       signedIn: false,
-      message: "PocketBase is not configured"
+      message: { key: "sync.status.notConfigured" }
     });
   });
 

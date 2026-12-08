@@ -104,7 +104,7 @@ describe("configured sync retries", () => {
     expect((await getSyncMetadata(project.id))?.lastSyncedAt).toBeUndefined();
 
     pocketBaseMock.sampleCreate.mockResolvedValueOnce({ id: "remote-sample-1" });
-    await expect(syncProject(project.id)).resolves.toMatchObject({ message: "Synced Retry sync" });
+    await expect(syncProject(project.id)).resolves.toMatchObject({ message: { key: "sync.status.synced", params: { name: "Retry sync" } } });
 
     expect(pocketBaseMock.projectCreate).toHaveBeenCalledTimes(1);
     expect(pocketBaseMock.projectUpdate).toHaveBeenCalledTimes(1);
@@ -131,7 +131,7 @@ describe("configured sync retries", () => {
       updated: "2026-06-18 00:00:00.000Z"
     });
 
-    await expect(syncPromise).resolves.toMatchObject({ message: "Synced Edit during sync" });
+    await expect(syncPromise).resolves.toMatchObject({ message: { key: "sync.status.synced", params: { name: "Edit during sync" } } });
     await expect(getProject(project.id)).resolves.toMatchObject({
       name: "Edited while syncing",
       remoteId: "remote-project-1"
@@ -149,7 +149,7 @@ describe("configured sync retries", () => {
       updated: "2026-06-18 00:00:02.000Z"
     });
 
-    await expect(syncProject(project.id)).resolves.toMatchObject({ message: "Synced Recreate remote" });
+    await expect(syncProject(project.id)).resolves.toMatchObject({ message: { key: "sync.status.synced", params: { name: "Recreate remote" } } });
 
     expect(pocketBaseMock.projectUpdate).not.toHaveBeenCalled();
     expect(pocketBaseMock.projectCreate).toHaveBeenCalledTimes(1);
@@ -182,14 +182,14 @@ describe("configured sync retries", () => {
     await expect(signIn("user@example.com", "secret")).resolves.toMatchObject({
       configured: true,
       signedIn: true,
-      message: "Signed in"
+      message: { key: "sync.status.signedIn" }
     });
     expect(pocketBaseMock.authWithPassword).toHaveBeenCalledWith("user@example.com", "secret");
 
     expect(signOut()).toMatchObject({
       configured: true,
       signedIn: false,
-      message: "Signed out"
+      message: { key: "sync.status.signedOut" }
     });
     expect(pocketBaseMock.authClear).toHaveBeenCalledTimes(1);
   });

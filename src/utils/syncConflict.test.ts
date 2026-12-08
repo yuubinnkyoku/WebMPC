@@ -14,6 +14,6 @@ describe("sync conflict decisions", () => {
   it("stops sync when remote is newer", () => {
     const decision = decideSyncConflict(1000, 1100);
     expect(decision.remoteIsNewer).toBe(true);
-    expect(decision.message).toContain("Remote project is newer");
+    expect(decision.message).toEqual({ key: "sync.conflict.remoteNewer" });
   });
 });

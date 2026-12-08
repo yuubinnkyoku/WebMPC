@@ -1,7 +1,11 @@
-import { downloadProject, importProjectFile } from "../services/exportImport";
+import { useRef } from "react";
+import { useT } from "../i18n/useT";
+import type { LanguagePreference } from "../i18n/translate";
+import { SelectField, SliderField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
+import { downloadProject, importProjectFile } from "../services/exportImport";
 import { useAppStore } from "../store/useAppStore";
-import { useState } from "react";
+import { PanelHeader } from "./PanelHeader";
 
 type Props = {
   projectId?: string;
@@ -9,20 +13,23 @@ type Props = {
 };
 
 export function SettingsPanel({ projectId, onRefresh }: Props) {
+  const t = useT();
   const masterGain = useAppStore((state) => state.settings.masterGain);
+  const language = useAppStore((state) => state.settings.language);
   const setMasterGain = useAppStore((state) => state.setMasterGain);
+  const setLanguage = useAppStore((state) => state.setLanguage);
   const setError = useAppStore((state) => state.setError);
-  const [toolStatus, setToolStatus] = useState("Ready");
+  const showNotice = useAppStore((state) => state.showNotice);
+  const fileInput = useRef<HTMLInputElement>(null);
 
   async function importFile(file?: File) {
     if (!file) return;
     try {
       const project = await importProjectFile(file);
       await onRefresh(project.id);
-      setToolStatus(`Imported ${project.name}`);
+      showNotice({ key: "snackbar.projectImported", params: { name: project.name } });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to import project.");
-      setToolStatus("Import failed");
+      setError(error instanceof Error ? error.message : t("error.project.import"));
     }
   }
 
@@ -30,50 +37,71 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
     if (!projectId) return;
     try {
       await downloadProject(projectId);
-      setToolStatus("Export created");
+      showNotice({ key: "snackbar.projectExported" });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to export project.");
-      setToolStatus("Export failed");
+      setError(error instanceof Error ? error.message : t("error.project.export"));
     }
   }
 
   return (
-    <section className="panel">
-      <h2>Settings</h2>
-      <label className="field">
-        Master gain
-        <input
-          type="range"
-          min={0}
-          max={1}
-          step={0.01}
-          value={masterGain}
-          onChange={(event) => {
-            const value = Number(event.target.value);
-            setMasterGain(value);
-            audioEngine.setMasterGain(value);
-          }}
-        />
-      </label>
-      <p>{Math.round(masterGain * 100)}%</p>
-      <h2 className="subheading">Import / Export</h2>
-      <div className="button-row">
-        <button disabled={!projectId} onClick={() => void exportCurrent()} aria-label="Export current project">Export project</button>
-        <label className="file-button">
-          Import project
+    <m3e-card variant="outlined" className="panel">
+      <PanelHeader title={t("settings.title")} />
+      <div slot="content" className="panel-stack">
+        <div className="setting-block">
+          <SelectField
+            label={t("settings.language")}
+            value={language}
+            options={[
+              { value: "auto", label: t("settings.language.auto") },
+              { value: "ja", label: t("settings.language.ja") },
+              { value: "en", label: t("settings.language.en") }
+            ]}
+            onChange={(value) => setLanguage(value as LanguagePreference)}
+          />
+        </div>
+        <m3e-divider></m3e-divider>
+        <div className="setting-block">
+          <span className="setting-label">{t("settings.masterGain")}</span>
+          <SliderField
+            label={t("settings.masterGain")}
+            value={masterGain}
+            min={0}
+            max={1}
+            step={0.01}
+            onInput={(value) => {
+              setMasterGain(value);
+              audioEngine.setMasterGain(value);
+            }}
+          />
+          <span className="supporting-text">{Math.round(masterGain * 100)}%</span>
+        </div>
+        <m3e-divider></m3e-divider>
+        <m3e-heading variant="title" size="small" level={3}>
+          {t("settings.importExport")}
+        </m3e-heading>
+        <div className="button-row">
+          <m3e-button variant="outlined" disabled={!projectId} aria-label={t("settings.exportAria")} onClick={() => void exportCurrent()}>
+            <m3e-icon slot="icon" name="download"></m3e-icon>
+            {t("settings.export")}
+          </m3e-button>
+          <m3e-button variant="outlined" onClick={() => fileInput.current?.click()}>
+            <m3e-icon slot="icon" name="upload"></m3e-icon>
+            {t("settings.import")}
+          </m3e-button>
           <input
-            aria-label="Import project bundle"
+            ref={fileInput}
+            hidden
             type="file"
             accept=".json,.webmpc.json,application/json"
+            aria-label={t("settings.importAria")}
             onChange={(event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
               void importFile(file);
             }}
           />
-        </label>
+        </div>
       </div>
-      <p aria-live="polite">{toolStatus}</p>
-    </section>
+    </m3e-card>
   );
 }

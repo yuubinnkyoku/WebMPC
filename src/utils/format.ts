@@ -1,3 +1,5 @@
+import { getActiveLocale, t } from "../i18n/translate";
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "0 B";
   if (bytes < 1024) return `${bytes} B`;
@@ -12,7 +14,7 @@ export function formatBytes(bytes: number): string {
 }
 
 export function formatDurationMs(durationMs?: number): string {
-  if (!durationMs || durationMs < 0) return "Unknown duration";
+  if (!durationMs || durationMs < 0) return t("format.unknownDuration");
   const totalSeconds = durationMs / 1000;
   if (totalSeconds < 60) return `${totalSeconds.toFixed(2)}s`;
   const minutes = Math.floor(totalSeconds / 60);
@@ -20,12 +22,20 @@ export function formatDurationMs(durationMs?: number): string {
   return `${minutes}:${seconds.toString().padStart(2, "0")}`;
 }
 
-export function formatTimestamp(timestamp: number | undefined, fallback = "Unknown time"): string {
-  if (timestamp === undefined || !Number.isFinite(timestamp) || timestamp < 0) return fallback;
-  return new Date(timestamp).toLocaleString();
+export function formatTimestamp(timestamp: number | undefined, fallback?: string): string {
+  if (timestamp === undefined || !Number.isFinite(timestamp) || timestamp < 0) {
+    return fallback ?? t("format.unknownTime");
+  }
+  return new Date(timestamp).toLocaleString(localeTag());
 }
 
-export function formatTimeOfDay(timestamp: number | undefined, fallback = "Unknown time"): string {
-  if (timestamp === undefined || !Number.isFinite(timestamp) || timestamp < 0) return fallback;
-  return new Date(timestamp).toLocaleTimeString();
+export function formatTimeOfDay(timestamp: number | undefined, fallback?: string): string {
+  if (timestamp === undefined || !Number.isFinite(timestamp) || timestamp < 0) {
+    return fallback ?? t("format.unknownTime");
+  }
+  return new Date(timestamp).toLocaleTimeString(localeTag());
+}
+
+function localeTag(): string {
+  return getActiveLocale() === "ja" ? "ja-JP" : "en-US";
 }

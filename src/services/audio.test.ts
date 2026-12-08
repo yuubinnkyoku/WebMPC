@@ -75,7 +75,7 @@ describe("audio project lifecycle", () => {
 
     const engine = new AudioEngine();
     const state = await engine.start();
-    expect(state).toMatchObject({ ready: true, usingWorklet: false, message: "Audio ready with buffer fallback" });
+    expect(state).toMatchObject({ ready: true, usingWorklet: false, message: { key: "audio.status.buffer" } });
 
     await engine.activateProject(project.id, [sample]);
     await engine.playPad({ ...pad!, sampleId: sample.id, startMs: 100, endMs: 600, pitch: 12 }, 0.5);
@@ -88,6 +88,126 @@ describe("audio project lifecycle", () => {
     engine.stopPad(pad!);
     expect(gains[1]?.cancelScheduledValues).toHaveBeenCalledWith(2);
     expect(sources[0]?.stop).toHaveBeenCalledWith(2.015);
+  });
+
+  it("schedules fallback playback at the requested time and gates the voice", async () => {
+    await db.delete();
+    await db.open();
+    const project = await createProject("Scheduled fallback");
+    const sample = await importSample(
+      project.id,
+      new File([new Uint8Array([1, 2, 3, 4])], "scheduled.wav", { type: "audio/wav" })
+    );
+    const pad = (await getPads(project.id))[0];
+    expect(pad).toBeDefined();
+
+    const sources: Array<{ start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; onended?: () => void }> = [];
+    const gains: Array<{ setValueAtTime: ReturnType<typeof vi.fn> }> = [];
+    const decodedBuffer = {
+      duration: 1,
+      numberOfChannels: 1,
+      sampleRate: 48_000,
+      getChannelData: () => new Float32Array(48_000)
+    } as unknown as AudioBuffer;
+    class ScheduledAudioContext {
+      state = "running";
+      destination = {};
+      currentTime = 2;
+      createGain() {
+        const gain = {
+          value: 0,
+          cancelScheduledValues: vi.fn(),
+          setValueAtTime: vi.fn(),
+          exponentialRampToValueAtTime: vi.fn()
+        };
+        gains.push(gain);
+        return { gain, connect: vi.fn() };
+      }
+      createStereoPanner() {
+        return { pan: { value: 0 }, connect: vi.fn() };
+      }
+      createBufferSource() {
+        const source = {
+          buffer: undefined as AudioBuffer | undefined,
+          playbackRate: { value: 1 },
+          connect: vi.fn(),
+          start: vi.fn(),
+          stop: vi.fn(),
+          onended: undefined as (() => void) | undefined
+        };
+        sources.push(source);
+        return source;
+      }
+      decodeAudioData() {
+        return Promise.resolve(decodedBuffer);
+      }
+    }
+    vi.stubGlobal("window", { setTimeout });
+    vi.stubGlobal("AudioContext", ScheduledAudioContext);
+
+    const engine = new AudioEngine();
+    await engine.start();
+    await engine.activateProject(project.id, [sample]);
+    await engine.playPad({ ...pad!, sampleId: sample.id, pitch: 12 }, 0.5, { when: 2.5, gateSeconds: 0.2 });
+
+    expect(sources[0]?.start).toHaveBeenCalledWith(2.5, 0, 0.4);
+    expect(gains[1]?.setValueAtTime).toHaveBeenCalledWith(0.0001, 2.5);
+  });
+
+  it("forwards scheduled start and gate times to the worklet", async () => {
+    await db.delete();
+    await db.open();
+    const project = await createProject("Scheduled worklet");
+    const sample = await importSample(
+      project.id,
+      new File([new Uint8Array([1, 2, 3, 4])], "worklet.wav", { type: "audio/wav" })
+    );
+    const pad = (await getPads(project.id))[0];
+    expect(pad).toBeDefined();
+
+    const messages: Array<Record<string, unknown>> = [];
+    class FakeWorkletNode {
+      port = {
+        onmessage: null,
+        postMessage: vi.fn((message: Record<string, unknown>) => {
+          messages.push(message);
+        })
+      };
+      connect = vi.fn();
+    }
+    const decodedBuffer = {
+      duration: 1,
+      numberOfChannels: 1,
+      sampleRate: 48_000,
+      getChannelData: () => new Float32Array(48_000)
+    } as unknown as AudioBuffer;
+    class WorkletAudioContext {
+      state = "running";
+      destination = {};
+      currentTime = 3;
+      audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
+      createGain() {
+        return { gain: { value: 0 }, connect: vi.fn() };
+      }
+      decodeAudioData() {
+        return Promise.resolve(decodedBuffer);
+      }
+      resume() {
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("window", { setTimeout });
+    vi.stubGlobal("AudioWorkletNode", FakeWorkletNode);
+    vi.stubGlobal("AudioContext", WorkletAudioContext);
+
+    const engine = new AudioEngine();
+    const state = await engine.start();
+    expect(state.usingWorklet).toBe(true);
+    await engine.activateProject(project.id, [sample]);
+    await engine.playPad({ ...pad!, sampleId: sample.id }, 0.5, { when: 3.5, gateSeconds: 0.25 });
+
+    const trigger = messages.find((message) => message.type === "trigger");
+    expect(trigger).toMatchObject({ sampleId: sample.id, delaySeconds: 0.5, gateSeconds: 0.25 });
   });
 
   it("unloads the previous project when the active project changes", async () => {

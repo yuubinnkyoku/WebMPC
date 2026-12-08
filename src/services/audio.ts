@@ -1,3 +1,5 @@
+import type { LocalizedMessage } from "../i18n/translate";
+import { t } from "../i18n/translate";
 import type { Pad, Sample } from "../types/models";
 import { getPlaybackRate, getPlaybackWindow, getRenderedDurationSeconds } from "../utils/playbackWindow";
 import { formatSampleName } from "../utils/sampleLoadMessage";
@@ -19,12 +21,19 @@ type FallbackVoice = {
 export type AudioEngineState = {
   ready: boolean;
   usingWorklet: boolean;
-  message: string;
+  message: LocalizedMessage;
 };
 
 export type LoadSamplesResult = {
   loaded: number;
   failed: string[];
+};
+
+export type PlayPadOptions = {
+  /** AudioContext time to start at. Defaults to "as soon as possible". */
+  when?: number;
+  /** Stop the voice after this many seconds instead of the whole playback window. */
+  gateSeconds?: number;
 };
 
 export class AudioEngine {
@@ -36,7 +45,7 @@ export class AudioEngine {
   private master?: GainNode;
   private workletNode?: AudioWorkletNode;
   private workletSetup?: Promise<void>;
-  state: AudioEngineState = { ready: false, usingWorklet: false, message: "Audio stopped" };
+  state: AudioEngineState = { ready: false, usingWorklet: false, message: { key: "audio.status.stopped" } };
 
   async start(): Promise<AudioEngineState> {
     if (!this.context) {
@@ -53,12 +62,14 @@ export class AudioEngine {
     this.state = {
       ...this.state,
       ready: true,
-      message:
-        this.context.state !== "running"
-          ? "Audio initialized; tap a pad if Chrome is still resuming audio"
-          : this.workletNode
-            ? "Audio ready with AudioWorklet"
-            : "Audio ready with buffer fallback"
+      message: {
+        key:
+          this.context.state !== "running"
+            ? "audio.status.resumePending"
+            : this.workletNode
+              ? "audio.status.worklet"
+              : "audio.status.buffer"
+      }
     };
     return this.state;
   }
@@ -70,13 +81,18 @@ export class AudioEngine {
     }
   }
 
+  /** Audio clock in seconds. Returns 0 before the audio engine starts. */
+  now(): number {
+    return this.context?.currentTime ?? 0;
+  }
+
   async loadSample(sample: Sample): Promise<void> {
     if (!this.context) {
-      throw new Error("Start audio before loading samples.");
+      throw new Error(t("error.audio.notStarted"));
     }
     const blob = await getSampleBlob(sample.id);
     if (!blob) {
-      throw new Error(`Missing local sample data for ${formatSampleName(sample.name)}.`);
+      throw new Error(t("error.audio.sampleMissing", { name: formatSampleName(sample.name) }));
     }
     const buffer = await this.context.decodeAudioData(await blob.arrayBuffer());
     await updateSampleDuration(sample.id, Math.round(buffer.duration * 1000));
@@ -151,17 +167,19 @@ export class AudioEngine {
     }
   }
 
-  async playPad(pad: Pad, velocity = 1): Promise<void> {
+  async playPad(pad: Pad, velocity = 1, options: PlayPadOptions = {}): Promise<void> {
     if (!this.context || !this.master) {
-      throw new Error("Start audio before playing.");
+      throw new Error(t("error.audio.playNotStarted"));
     }
     if (!pad.sampleId) {
       return;
     }
     const loaded = this.samples.get(pad.sampleId);
     if (!loaded) {
-      throw new Error("Sample is not loaded into the audio engine.");
+      throw new Error(t("error.audio.sampleNotLoaded"));
     }
+
+    const startAt = options.when === undefined ? this.context.currentTime : Math.max(options.when, this.context.currentTime);
 
     if (this.workletNode) {
       this.workletNode.port.postMessage({
@@ -174,14 +192,16 @@ export class AudioEngine {
         startMs: pad.startMs,
         endMs: pad.endMs,
         oneShot: pad.oneShot,
-        chokeGroup: pad.chokeGroup
+        chokeGroup: pad.chokeGroup,
+        delaySeconds: Math.max(0, startAt - this.context.currentTime),
+        gateSeconds: options.gateSeconds
       });
       return;
     }
 
     if (pad.chokeGroup) {
       const active = this.activeByChokeGroup.get(pad.chokeGroup) ?? [];
-      active.forEach((voice) => this.stopVoice(voice));
+      active.forEach((voice) => this.stopVoice(voice, startAt));
       this.activeByChokeGroup.set(pad.chokeGroup, []);
     }
 
@@ -192,6 +212,12 @@ export class AudioEngine {
     const gain = this.context.createGain();
     const panner = this.context.createStereoPanner();
     const playbackRate = getPlaybackRate(pad.pitch);
+    const windowSeconds = getRenderedDurationSeconds(playbackWindow.durationSeconds, playbackRate);
+    const gateSeconds =
+      options.gateSeconds !== undefined && options.gateSeconds > 0
+        ? Math.min(options.gateSeconds, windowSeconds)
+        : undefined;
+    const playSeconds = gateSeconds === undefined ? playbackWindow.durationSeconds : Math.min(playbackWindow.durationSeconds, gateSeconds * playbackRate);
     source.buffer = loaded.buffer;
     source.playbackRate.value = playbackRate;
     gain.gain.value = Math.max(0, Math.min(1.5, pad.gain * velocity));
@@ -202,8 +228,8 @@ export class AudioEngine {
     panner.connect(this.master);
 
     const voice: FallbackVoice = { source, gain, sampleId: loaded.sample.id, projectId: loaded.sample.projectId, stopping: false };
-    source.start(undefined, playbackWindow.startSeconds, playbackWindow.durationSeconds);
-    this.fadeGain(gain, getRenderedDurationSeconds(playbackWindow.durationSeconds, playbackRate));
+    source.start(options.when, playbackWindow.startSeconds, playSeconds);
+    this.fadeGain(gain, gateSeconds ?? windowSeconds, startAt);
     this.trackPadVoice(pad.id, voice);
     if (pad.chokeGroup) {
       const active = this.activeByChokeGroup.get(pad.chokeGroup) ?? [];
@@ -242,9 +268,9 @@ export class AudioEngine {
     this.activeByChokeGroup.clear();
   }
 
-  private fadeGain(gain: GainNode, duration: number): void {
+  private fadeGain(gain: GainNode, duration: number, startTime?: number): void {
     if (!this.context) return;
-    const now = this.context.currentTime;
+    const now = Math.max(startTime ?? this.context.currentTime, this.context.currentTime);
     const target = gain.gain.value;
     const fade = Math.min(0.008, duration / 2);
     gain.gain.setValueAtTime(0.0001, now);
@@ -265,7 +291,7 @@ export class AudioEngine {
       });
       this.workletNode.connect(this.master);
       this.samples.forEach(({ sample, buffer }, sampleId) => this.postSampleToWorklet(sampleId, sample.projectId, buffer));
-      this.state = { ...this.state, usingWorklet: true, message: "Audio ready with AudioWorklet" };
+      this.state = { ...this.state, usingWorklet: true, message: { key: "audio.status.worklet" } };
     } catch {
       this.workletNode = undefined;
       this.state = { ...this.state, usingWorklet: false };
@@ -324,10 +350,10 @@ export class AudioEngine {
     }
   }
 
-  private stopVoice(voice: FallbackVoice): void {
+  private stopVoice(voice: FallbackVoice, when?: number): void {
     if (voice.stopping || !this.context) return;
     voice.stopping = true;
-    const now = this.context.currentTime;
+    const now = Math.max(when ?? this.context.currentTime, this.context.currentTime);
     const releaseSeconds = 0.015;
     try {
       voice.gain.gain.cancelScheduledValues(now);

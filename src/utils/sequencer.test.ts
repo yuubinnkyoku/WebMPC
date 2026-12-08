@@ -1,0 +1,118 @@
+import { describe, expect, it } from "vitest";
+import type { SequenceEvent } from "../types/models";
+import {
+  findSequenceEvent,
+  getSequenceEventKey,
+  getSequenceGateSeconds,
+  getStepDurationSeconds,
+  groupSequenceEventsByStep,
+  normalizeLengthSteps,
+  normalizeSequenceVelocity,
+  normalizeStepCount,
+  planSequenceSteps,
+  quantizeSequenceStep,
+  removeSequenceEvent,
+  SEQUENCER_STEP_COUNT,
+  upsertSequenceEvent
+} from "./sequencer";
+
+function makeEvent(overrides: Partial<SequenceEvent> = {}): SequenceEvent {
+  return {
+    id: "event_1",
+    projectId: "project_1",
+    patternId: "pattern_1",
+    padId: "pad_1",
+    step: 0,
+    velocity: 1,
+    lengthSteps: 1,
+    createdAt: 1,
+    updatedAt: 1,
+    ...overrides
+  };
+}
+
+describe("sequence timing", () => {
+  it("uses sixteenth-note steps at the project tempo", () => {
+    expect(getStepDurationSeconds(120)).toBeCloseTo(0.125);
+    expect(getStepDurationSeconds(60)).toBeCloseTo(0.25);
+    expect(getStepDurationSeconds(Number.NaN)).toBeCloseTo(0.125);
+    expect(getStepDurationSeconds(9999)).toBeCloseTo(0.05);
+  });
+
+  it("plans every step inside the lookahead horizon", () => {
+    const plan = planSequenceSteps({ startTime: 1, nextStep: 0, horizon: 1.25, stepDuration: 0.125, stepCount: 16 });
+    expect(plan.steps.map((step) => step.patternStep)).toEqual([0, 1, 2]);
+    expect(plan.steps.map((step) => step.time)).toEqual([1, 1.125, 1.25]);
+    expect(plan.nextStep).toBe(3);
+  });
+
+  it("wraps the pattern position while keeping the absolute step cursor", () => {
+    const plan = planSequenceSteps({ startTime: 0, nextStep: 15, horizon: 2.2, stepDuration: 0.125, stepCount: 16 });
+    expect(plan.steps.map((step) => step.patternStep)).toEqual([15, 0, 1]);
+    expect(plan.nextStep).toBe(18);
+  });
+
+  it("skips a stale backlog instead of firing every missed step", () => {
+    const plan = planSequenceSteps({ startTime: 0, nextStep: 0, horizon: 10, stepDuration: 0.125, stepCount: 16 });
+    expect(plan.steps.length).toBeLessThanOrEqual(32);
+    expect(plan.steps.every((step) => step.time <= 10)).toBe(true);
+    expect(plan.steps[0]?.time).toBeGreaterThanOrEqual(8);
+    expect(plan.nextStep).toBeGreaterThan(64);
+  });
+
+  it("caps the number of steps scheduled per tick", () => {
+    const plan = planSequenceSteps({ startTime: 0, nextStep: 10, horizon: 2, stepDuration: 0.125, stepCount: 16, maxSteps: 4 });
+    expect(plan.steps).toHaveLength(4);
+    expect(plan.nextStep).toBe(14);
+  });
+
+  it("quantizes live hits to the nearest step and wraps", () => {
+    expect(quantizeSequenceStep(0, 0.125)).toBe(0);
+    expect(quantizeSequenceStep(0.06, 0.125)).toBe(0);
+    expect(quantizeSequenceStep(0.07, 0.125)).toBe(1);
+    expect(quantizeSequenceStep(1.0, 0.125)).toBe(8);
+    expect(quantizeSequenceStep(2.0, 0.125)).toBe(0);
+    expect(quantizeSequenceStep(2.01, 0.125)).toBe(0);
+    expect(quantizeSequenceStep(-0.03, 0.125)).toBe(0);
+  });
+});
+
+describe("sequence event helpers", () => {
+  it("replaces the event on the same pad and step", () => {
+    const first = makeEvent({ id: "event_1", step: 2, velocity: 1 });
+    const otherPad = makeEvent({ id: "event_2", padId: "pad_2", step: 2 });
+    const replacement = makeEvent({ id: "event_3", step: 2, velocity: 0.4 });
+    const events = upsertSequenceEvent([first, otherPad], replacement);
+    expect(events).toHaveLength(2);
+    expect(findSequenceEvent(events, "pad_1", 2)?.id).toBe("event_3");
+    expect(findSequenceEvent(events, "pad_1", 2)?.velocity).toBe(0.4);
+    expect(findSequenceEvent(events, "pad_2", 2)?.id).toBe("event_2");
+  });
+
+  it("removes a single pad position", () => {
+    const events = [makeEvent({ id: "a", step: 1 }), makeEvent({ id: "b", padId: "pad_2", step: 1 })];
+    expect(removeSequenceEvent(events, "pad_1", 1).map((event) => event.id)).toEqual(["b"]);
+    expect(removeSequenceEvent(events, "pad_1", 5)).toHaveLength(2);
+  });
+
+  it("groups events by step and drops out-of-range positions", () => {
+    const grouped = groupSequenceEventsByStep(
+      [makeEvent({ step: 0 }), makeEvent({ id: "b", padId: "pad_2", step: 0 }), makeEvent({ id: "c", step: 20 })],
+      16
+    );
+    expect(grouped.get(0)).toHaveLength(2);
+    expect(grouped.has(20)).toBe(false);
+  });
+
+  it("normalizes velocity, gate length, and step count", () => {
+    expect(normalizeSequenceVelocity(2)).toBe(1);
+    expect(normalizeSequenceVelocity(-1)).toBe(0.05);
+    expect(normalizeSequenceVelocity(Number.NaN)).toBe(1);
+    expect(normalizeLengthSteps(0)).toBe(1);
+    expect(normalizeLengthSteps(99, 16)).toBe(16);
+    expect(normalizeStepCount(0)).toBe(SEQUENCER_STEP_COUNT);
+    expect(normalizeStepCount(64)).toBe(32);
+    expect(getSequenceGateSeconds({ lengthSteps: 2 }, 0.125)).toBeCloseTo(0.25);
+    expect(getSequenceEventKey("pad_1", 3)).toBe("pad_1:3");
+  });
+});

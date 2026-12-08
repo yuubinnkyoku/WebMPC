@@ -1,10 +1,12 @@
+import { t } from "../i18n/translate";
+
 export function blobToDataUrl(blob: Blob): Promise<string> {
   return blob.arrayBuffer().then((buffer) => `data:${blob.type || "application/octet-stream"};base64,${arrayBufferToBase64(buffer)}`);
 }
 
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   if (!isAudioDataUrl(dataUrl)) {
-    throw new Error("Sample data URL must be an audio base64 data URL.");
+    throw new Error(t("error.sample.dataUrl"));
   }
   const response = await fetch(dataUrl);
   return response.blob();

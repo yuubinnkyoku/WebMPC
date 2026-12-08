@@ -113,4 +113,50 @@ describe("AudioWorklet sample processor", () => {
     expect(processor.voices.every((voice) => voice.stopping)).toBe(true);
     expect(renderUntilSilent(processor)).toBe(384);
   });
+
+  it("delays scheduled triggers until their start frame", () => {
+    const processor = createProcessor();
+    loadSample(processor);
+    trigger(processor, { delaySeconds: 0.01 });
+
+    const silence = [processBlock(processor), processBlock(processor), processBlock(processor)];
+    expect(silence.every((block) => block.left.every((sample) => sample === 0))).toBe(true);
+
+    const started = processBlock(processor);
+    expect(started.left.slice(0, 96).every((sample) => sample === 0)).toBe(true);
+    expect(Math.max(...started.left.slice(96))).toBeGreaterThan(0);
+  });
+
+  it("releases a voice after its scheduled gate ends", () => {
+    const processor = createProcessor();
+    loadSample(processor);
+    trigger(processor, { gateSeconds: 0.005 });
+
+    const block = processBlock(processor);
+    expect(processor.voices[0]?.scheduledStopFrame).toBe(240);
+    expect(Math.max(...block.left)).toBeGreaterThan(0);
+
+    let renderedFrames = 128;
+    while (processor.voices.length > 0 && renderedFrames < 20 * 128) {
+      processBlock(processor);
+      renderedFrames += 128;
+    }
+    expect(renderedFrames).toBe(640);
+  });
+
+  it("schedules choke and stop frames without cutting voices immediately", () => {
+    const processor = createProcessor();
+    loadSample(processor);
+    trigger(processor, { padId: "open-hat", chokeGroup: "hats" });
+    trigger(processor, { padId: "closed-hat", chokeGroup: "hats", delaySeconds: 0.01 });
+
+    const openHat = processor.voices.find((voice) => voice.padId === "open-hat");
+    expect(openHat?.stopping).toBe(false);
+    expect(openHat?.scheduledStopFrame).toBe(480);
+
+    processor.handleMessage({ type: "stopPad", padId: "closed-hat", delaySeconds: 0.02 });
+    const closedHat = processor.voices.find((voice) => voice.padId === "closed-hat");
+    expect(closedHat?.stopping).toBe(false);
+    expect(closedHat?.scheduledStopFrame).toBe(960);
+  });
 });

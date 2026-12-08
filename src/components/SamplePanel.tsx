@@ -1,3 +1,6 @@
+import { useEffect, useRef, useState } from "react";
+import { useT } from "../i18n/useT";
+import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
 import { deleteSample, importSample, savePad } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
@@ -5,6 +8,7 @@ import type { Pad, Sample } from "../types/models";
 import { formatBytes, formatDurationMs } from "../utils/format";
 import { parseOptionalNumberInput, parseRequiredNumberInput } from "../utils/numberInput";
 import { formatSampleName } from "../utils/sampleLoadMessage";
+import { PanelHeader } from "./PanelHeader";
 
 type Props = {
   projectId: string;
@@ -14,14 +18,24 @@ type Props = {
 };
 
 export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
+  const t = useT();
   const selectedBank = useAppStore((state) => state.selectedBank);
   const selectedPadIndex = useAppStore((state) => state.selectedPadIndex);
   const setLearningPad = useAppStore((state) => state.setLearningPad);
   const learningPad = useAppStore((state) => state.learningPad);
   const setError = useAppStore((state) => state.setError);
+  const showNotice = useAppStore((state) => state.showNotice);
+  const [confirmDeleteSample, setConfirmDeleteSample] = useState(false);
+  const [chokeDraft, setChokeDraft] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
+  const sampleSelect = useRef<HTMLSelectElement>(null);
   const pad = pads.find((item) => item.bank === selectedBank && item.padIndex === selectedPadIndex);
   const assignedSample = samples.find((sample) => sample.id === pad?.sampleId);
   const assignedSampleName = assignedSample ? formatSampleName(assignedSample.name) : undefined;
+
+  useEffect(() => {
+    setChokeDraft(pad?.chokeGroup ?? "");
+  }, [pad?.id, pad?.chokeGroup]);
 
   async function handleFile(file?: File) {
     if (!file) return;
@@ -30,13 +44,13 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       const sample = await importSample(projectId, file, durationMs);
       await audioEngine.loadSample(sample).catch(() => {
         if (audioEngine.state.ready) {
-          setError(`Imported ${formatSampleName(sample.name)}, but it could not be loaded into the audio engine.`);
+          setError(t("error.sample.importedNotLoaded", { name: formatSampleName(sample.name) }));
         }
       });
       if (pad) await savePad({ ...pad, sampleId: sample.id });
       await onRefresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to import sample.");
+      setError(error instanceof Error ? error.message : t("error.sample.import"));
     }
   }
 
@@ -46,7 +60,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       await savePad({ ...pad, ...updates });
       await onRefresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to update pad.");
+      setError(error instanceof Error ? error.message : t("error.pad.update"));
     }
   }
 
@@ -56,101 +70,140 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       audioEngine.unloadSample(assignedSample.id);
       await deleteSample(assignedSample.id);
       await onRefresh();
+      showNotice({ key: "snackbar.sampleDeleted", params: { name: formatSampleName(assignedSample.name) } });
+      sampleSelect.current?.focus();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to delete sample.");
+      setError(error instanceof Error ? error.message : t("error.sample.delete"));
     }
   }
 
   if (!pad) return null;
 
+  const learning = learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex;
+  const midiSummary = `${t("sample.pad", { pad: `${pad.bank}${pad.padIndex + 1}` })} · ${
+    pad.midiNote !== undefined ? t("sample.midiNote", { note: pad.midiNote }) : t("sample.midiUnmapped")
+  }${learning ? ` · ${t("sample.waitingNote")}` : ""}`;
+
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <h2>Sample</h2>
-        <div className="button-row">
-          <button onClick={() => setLearningPad({ bank: pad.bank, padIndex: pad.padIndex })}>
-            {learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex ? "Learning..." : "MIDI Learn"}
-          </button>
-          {learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex ? (
-            <button onClick={() => setLearningPad(undefined)}>Cancel</button>
+    <>
+      <m3e-card variant="outlined" className="panel">
+        <PanelHeader title={t("sample.title")} subtitle={midiSummary}>
+          <m3e-button variant="tonal" onClick={() => setLearningPad({ bank: pad.bank, padIndex: pad.padIndex })}>
+            <m3e-icon slot="icon" name="graphic_eq"></m3e-icon>
+            {learning ? t("sample.learning") : t("sample.learn")}
+          </m3e-button>
+          {learning ? (
+            <m3e-button variant="text" onClick={() => setLearningPad(undefined)}>
+              {t("sample.cancel")}
+            </m3e-button>
           ) : null}
+          <m3e-button variant="text" disabled={pad.midiNote === undefined} onClick={() => void updatePad({ midiNote: undefined })}>
+            {t("sample.clearMidi")}
+          </m3e-button>
+        </PanelHeader>
+        <div slot="content" className="panel-stack">
+          <div className="button-row">
+            <m3e-button variant="outlined" onClick={() => fileInput.current?.click()}>
+              <m3e-icon slot="icon" name="upload"></m3e-icon>
+              {t("sample.importAudio")}
+            </m3e-button>
+            <m3e-button variant="text" disabled={!pad.sampleId} onClick={() => void updatePad({ sampleId: undefined })}>
+              {t("sample.clearSample")}
+            </m3e-button>
+            <input
+              ref={fileInput}
+              hidden
+              type="file"
+              accept="audio/*"
+              aria-label={t("sample.importAudio")}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                void handleFile(file);
+              }}
+            />
+          </div>
+          <SelectField
+            label={t("sample.assigned")}
+            selectRef={sampleSelect}
+            value={pad.sampleId ?? ""}
+            options={[{ value: "", label: t("sample.emptyOption") }, ...samples.map((sample) => ({ value: sample.id, label: formatSampleName(sample.name) }))]}
+            onChange={(sampleId) => void updatePad({ sampleId: sampleId || undefined })}
+          />
+          {assignedSample ? (
+            <div className="sample-meta">
+              <strong>{assignedSampleName}</strong>
+              <span className="supporting-text">
+                {formatDurationMs(assignedSample.durationMs)} · {formatBytes(assignedSample.size)} · {assignedSample.mimeType || t("sample.unknownType")}
+              </span>
+              <m3e-button variant="text" className="danger-button" onClick={() => setConfirmDeleteSample(true)}>
+                <m3e-icon slot="icon" name="delete"></m3e-icon>
+                {t("sample.delete")}
+              </m3e-button>
+            </div>
+          ) : null}
+          <div className="field-grid">
+            <NumberField label={t("sample.field.gain")} value={pad.gain} min={0} max={1.5} step={0.05} onChange={(gain) => void updatePad({ gain })} />
+            <NumberField label={t("sample.field.pan")} value={pad.pan} min={-1} max={1} step={0.05} onChange={(pan) => void updatePad({ pan })} />
+            <NumberField label={t("sample.field.pitch")} value={pad.pitch} min={-24} max={24} step={1} onChange={(pitch) => void updatePad({ pitch })} />
+            <NumberField label={t("sample.field.start")} value={pad.startMs} min={0} max={600000} step={10} onChange={(startMs) => void updatePad({ startMs })} />
+            <NumberField label={t("sample.field.end")} value={pad.endMs ?? 0} min={0} max={600000} step={10} onChange={(endMs) => void updatePad({ endMs: endMs > 0 ? endMs : undefined })} />
+            <OptionalNumberField label={t("sample.field.note")} value={pad.midiNote} min={0} max={127} step={1} onChange={(midiNote) => void updatePad({ midiNote })} />
+          </div>
+          <TextField
+            label={t("sample.field.choke")}
+            value={chokeDraft}
+            placeholder={t("sample.field.chokeNone")}
+            onChange={setChokeDraft}
+            onBlur={() => {
+              if (chokeDraft.trim() !== (pad.chokeGroup ?? "")) void updatePad({ chokeGroup: chokeDraft.trim() || undefined });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") event.currentTarget.blur();
+            }}
+          />
+          <SwitchField label={t("sample.field.oneShot")} checked={pad.oneShot} onChange={(oneShot) => void updatePad({ oneShot })} />
         </div>
-      </div>
-      <div className="mapping-status">
-        <strong>Pad {pad.bank}{pad.padIndex + 1}</strong>
-        <div>
-          <span>
-            {pad.midiNote !== undefined ? `MIDI note ${pad.midiNote}` : "No MIDI note mapped"}
-            {learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex ? " · waiting for note" : ""}
-          </span>
-          <button disabled={pad.midiNote === undefined} onClick={() => void updatePad({ midiNote: undefined })}>Clear MIDI</button>
-        </div>
-      </div>
-      <label className="field">
-        Import audio
-        <input
-          type="file"
-          accept="audio/*"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            void handleFile(file);
+      </m3e-card>
+      {confirmDeleteSample && assignedSample ? (
+        <ConfirmDialog
+          open
+          title={t("sample.deleteTitle")}
+          message={t("sample.deleteMessage", { name: assignedSampleName ?? "" })}
+          confirmLabel={t("sample.deleteConfirm")}
+          onCancel={() => setConfirmDeleteSample(false)}
+          onConfirm={() => {
+            setConfirmDeleteSample(false);
+            void removeAssignedSample();
           }}
         />
-      </label>
-      <label className="field">
-        Assigned sample
-        <select value={pad.sampleId ?? ""} onChange={(event) => void updatePad({ sampleId: event.target.value || undefined })}>
-          <option value="">Empty</option>
-          {samples.map((sample) => (
-            <option value={sample.id} key={sample.id}>{formatSampleName(sample.name)}</option>
-          ))}
-        </select>
-      </label>
-      <button disabled={!pad.sampleId} onClick={() => void updatePad({ sampleId: undefined })}>Clear sample</button>
-      {assignedSample ? (
-        <div className="sample-meta">
-          <strong>{assignedSampleName}</strong>
-          <span>{formatDurationMs(assignedSample.durationMs)} · {formatBytes(assignedSample.size)} · {assignedSample.mimeType || "unknown type"}</span>
-          <button className="danger-button" onClick={() => void removeAssignedSample()}>Delete sample</button>
-        </div>
       ) : null}
-      <div className="control-grid">
-        <NumberField label="Gain" value={pad.gain} min={0} max={1.5} step={0.05} onChange={(gain) => updatePad({ gain })} />
-        <NumberField label="Pan" value={pad.pan} min={-1} max={1} step={0.05} onChange={(pan) => updatePad({ pan })} />
-        <NumberField label="Pitch" value={pad.pitch} min={-24} max={24} step={1} onChange={(pitch) => updatePad({ pitch })} />
-        <NumberField label="Start ms" value={pad.startMs} min={0} max={600000} step={10} onChange={(startMs) => updatePad({ startMs })} />
-        <NumberField label="End ms" value={pad.endMs ?? 0} min={0} max={600000} step={10} onChange={(endMs) => updatePad({ endMs: endMs > 0 ? endMs : undefined })} />
-        <OptionalNumberField label="MIDI note" value={pad.midiNote} min={0} max={127} step={1} onChange={(midiNote) => updatePad({ midiNote })} />
-      </div>
-      <label className="field">
-        Choke group
-        <input value={pad.chokeGroup ?? ""} placeholder="None" onChange={(event) => void updatePad({ chokeGroup: event.target.value.trim() || undefined })} />
-      </label>
-      <label className="checkbox">
-        <input type="checkbox" checked={pad.oneShot} onChange={(event) => void updatePad({ oneShot: event.target.checked })} />
-        One-shot
-      </label>
-    </section>
+    </>
   );
 }
 
 function NumberField({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
   return (
-    <label className="field">
-      {label}
-      <input
-        type="number"
-        value={value}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(event) => {
-          const nextValue = parseRequiredNumberInput(event.target.value);
-          if (nextValue !== undefined) void onChange(nextValue);
-        }}
-      />
-    </label>
+    <TextField
+      label={label}
+      type="number"
+      value={draft}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(next) => {
+        setDraft(next);
+        const parsed = parseRequiredNumberInput(next);
+        if (parsed !== undefined && parsed !== value) onChange(parsed);
+      }}
+      onBlur={() => setDraft(String(value))}
+    />
   );
 }
 
@@ -169,17 +222,26 @@ function OptionalNumberField({
   step: number;
   onChange: (value?: number) => void;
 }) {
+  const [draft, setDraft] = useState(value === undefined ? "" : String(value));
+
+  useEffect(() => {
+    setDraft(value === undefined ? "" : String(value));
+  }, [value]);
+
   return (
-    <label className="field">
-      {label}
-      <input
-        type="number"
-        value={value ?? ""}
-        min={min}
-        max={max}
-        step={step}
-        onChange={(event) => void onChange(parseOptionalNumberInput(event.target.value))}
-      />
-    </label>
+    <TextField
+      label={label}
+      type="number"
+      value={draft}
+      min={min}
+      max={max}
+      step={step}
+      onChange={(next) => {
+        setDraft(next);
+        const parsed = parseOptionalNumberInput(next);
+        if (parsed !== value) onChange(parsed);
+      }}
+      onBlur={() => setDraft(value === undefined ? "" : String(value))}
+    />
   );
 }

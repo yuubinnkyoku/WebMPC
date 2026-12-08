@@ -4,21 +4,27 @@ import { sha256Blob } from "../utils/hash";
 import { exportProject, formatProjectExportFilename, importProjectFile, parseExportedProject, validateProjectBundlePayload } from "./exportImport";
 import {
   applyMidiMapping,
+  clearSequenceEvents,
   createProject,
   db,
   deleteSample,
   deleteProject,
+  deleteSequenceEvent,
   ensureDefaultMapping,
+  ensureSequencePattern,
   getPads,
   getProject,
   getMidiMappings,
   getSampleBlob,
   getSamples,
+  getSequenceEvents,
+  getSequencePattern,
   getSyncMetadata,
   importSample,
   replaceProjectBundle,
   saveMidiMapping,
   savePad,
+  saveSequenceEvent,
   saveSyncMetadata,
   updateProject,
   updateSampleDuration
@@ -316,7 +322,7 @@ describe("local storage and project bundles", () => {
     expect((await getProject(project.id))?.version).toBe(project.version + 1);
   });
 
-  it("deletes a project and its local pads, samples, blobs, and sync metadata", async () => {
+  it("deletes a project and its local pads, samples, blobs, sync metadata, and sequence", async () => {
     const project = await createProject("Delete project test");
     const file = new File([new Uint8Array([1, 9, 9])], "rim.wav", { type: "audio/wav" });
     const sample = await importSample(project.id, file, 90);
@@ -326,6 +332,16 @@ describe("local storage and project bundles", () => {
       lastSyncedAt: 2000,
       remoteUpdatedAt: 1900
     });
+    const pattern = await ensureSequencePattern(project.id);
+    const [pad] = await getPads(project.id);
+    await saveSequenceEvent({
+      projectId: project.id,
+      patternId: pattern.id,
+      padId: pad!.id,
+      step: 0,
+      velocity: 1,
+      lengthSteps: 1
+    });
 
     await deleteProject(project.id);
 
@@ -334,6 +350,8 @@ describe("local storage and project bundles", () => {
     expect(await getSamples(project.id)).toHaveLength(0);
     expect(await getSampleBlob(sample.id)).toBeUndefined();
     expect(await getSyncMetadata(project.id)).toBeUndefined();
+    expect(await getSequencePattern(project.id)).toBeUndefined();
+    expect(await getSequenceEvents(project.id)).toHaveLength(0);
   });
 
   it("stores sync metadata for a project", async () => {
@@ -664,6 +682,13 @@ describe("local storage and project bundles", () => {
     await expect(applyMidiMapping("project_missing")).rejects.toThrow("Project not found.");
   });
 
+  it("creates one default mapping when called concurrently", async () => {
+    const [first, second] = await Promise.all([ensureDefaultMapping(), ensureDefaultMapping()]);
+
+    expect(first.id).toBe(second.id);
+    expect(await db.midiMappings.where("name").equals(first.name).count()).toBe(1);
+  });
+
   it("does not touch the project when applying an already-current MIDI mapping", async () => {
     const project = await createProject("No-op mapping test");
     await ensureDefaultMapping();
@@ -719,6 +744,109 @@ describe("local storage and project bundles", () => {
     await expect(readWavMarkers(importedBlob as Blob)).resolves.toEqual({ riff: "RIFF", wave: "WAVE" });
     await expect(sha256Blob(importedBlob as Blob)).resolves.toBe(sample.hash);
     expect(midiMappings.filter((mapping) => mapping.name === "MPD218 default")).toHaveLength(1);
+  });
+
+  it("persists sequence patterns and events and upserts by pad and step", async () => {
+    const project = await createProject("Sequence storage test");
+    const pattern = await ensureSequencePattern(project.id);
+    expect(pattern.stepCount).toBe(16);
+    expect((await ensureSequencePattern(project.id)).id).toBe(pattern.id);
+    const pads = await getPads(project.id);
+    const pad = pads.find((candidate) => candidate.bank === "A" && candidate.padIndex === 0)!;
+
+    const saved = await saveSequenceEvent({
+      projectId: project.id,
+      patternId: pattern.id,
+      padId: pad.id,
+      step: 3,
+      velocity: 1,
+      lengthSteps: 1
+    });
+    expect(await getSequenceEvents(project.id)).toEqual([saved]);
+    expect((await getProject(project.id))?.version).toBeGreaterThan(project.version);
+
+    const updated = await saveSequenceEvent({
+      projectId: project.id,
+      patternId: pattern.id,
+      padId: pad.id,
+      step: 3,
+      velocity: 0.5,
+      lengthSteps: 2
+    });
+    expect(updated.id).toBe(saved.id);
+    expect(await getSequenceEvents(project.id)).toHaveLength(1);
+    expect((await getSequenceEvents(project.id))[0]).toMatchObject({ velocity: 0.5, lengthSteps: 2 });
+
+    await expect(
+      saveSequenceEvent({
+        projectId: project.id,
+        patternId: pattern.id,
+        padId: pad.id,
+        step: 16,
+        velocity: 1,
+        lengthSteps: 1
+      })
+    ).rejects.toThrow("Sequence step is out of range.");
+
+    await deleteSequenceEvent(updated.id);
+    expect(await getSequenceEvents(project.id)).toHaveLength(0);
+
+    await saveSequenceEvent({
+      projectId: project.id,
+      patternId: pattern.id,
+      padId: pad.id,
+      step: 0,
+      velocity: 1,
+      lengthSteps: 1
+    });
+    await clearSequenceEvents(project.id);
+    expect(await getSequenceEvents(project.id)).toHaveLength(0);
+  });
+
+  it("exports and imports sequences with fresh pad, pattern, and event IDs", async () => {
+    const project = await createProject("Sequence bundle test");
+    const pattern = await ensureSequencePattern(project.id);
+    const pads = await getPads(project.id);
+    const padA = pads.find((pad) => pad.bank === "A" && pad.padIndex === 0)!;
+    const padB = pads.find((pad) => pad.bank === "B" && pad.padIndex === 5)!;
+    const first = await saveSequenceEvent({
+      projectId: project.id,
+      patternId: pattern.id,
+      padId: padA.id,
+      step: 0,
+      velocity: 1,
+      lengthSteps: 1
+    });
+    await saveSequenceEvent({
+      projectId: project.id,
+      patternId: pattern.id,
+      padId: padB.id,
+      step: 8,
+      velocity: 0.6,
+      lengthSteps: 2
+    });
+
+    const exported = await exportProject(project.id);
+    expect(exported.patterns).toHaveLength(1);
+    expect(exported.sequenceEvents).toHaveLength(2);
+
+    const imported = await importProjectFile(
+      new File([JSON.stringify(exported)], "sequence.webmpc.json", { type: "application/json" })
+    );
+    const importedPads = await getPads(imported.id);
+    const importedPattern = await getSequencePattern(imported.id);
+    const importedEvents = await getSequenceEvents(imported.id);
+    const importedPadB = importedPads.find((pad) => pad.bank === "B" && pad.padIndex === 5);
+
+    expect(importedPattern?.id).not.toBe(pattern.id);
+    expect(importedEvents).toHaveLength(2);
+    for (const event of importedEvents) {
+      expect(event.projectId).toBe(imported.id);
+      expect(event.patternId).toBe(importedPattern?.id);
+      expect(importedPads.some((pad) => pad.id === event.padId)).toBe(true);
+      expect(event.id).not.toBe(first.id);
+    }
+    expect(importedEvents.some((event) => event.padId === importedPadB?.id && event.step === 8 && event.lengthSteps === 2)).toBe(true);
   });
 
   it("rejects project export when sample file data is missing locally", async () => {
@@ -984,12 +1112,111 @@ describe("local storage and project bundles", () => {
       )
     ).toThrow("Project bundle contains invalid MIDI mapping data.");
 
+    const validPattern = { id: "pattern_1", projectId: "project_1", name: "Pattern 1", stepCount: 16, createdAt: 1, updatedAt: 1 };
+    const validSequenceEvent = {
+      id: "event_1",
+      projectId: "project_1",
+      patternId: "pattern_1",
+      padId: "pad_A_0",
+      step: 0,
+      velocity: 1,
+      lengthSteps: 1,
+      createdAt: 1,
+      updatedAt: 1
+    };
+    expect(() =>
+      parseExportedProject(
+        projectBundle({
+          project: validProject,
+          pads: validPads,
+          samples: [],
+          midiMappings: [],
+          patterns: [{ ...validPattern, stepCount: 0 }],
+          sequenceEvents: []
+        })
+      )
+    ).toThrow("Project bundle contains invalid sequence pattern data.");
+    expect(() =>
+      parseExportedProject(
+        projectBundle({
+          project: validProject,
+          pads: validPads,
+          samples: [],
+          midiMappings: [],
+          patterns: [validPattern],
+          sequenceEvents: [{ ...validSequenceEvent, padId: "pad_missing" }]
+        })
+      )
+    ).toThrow("Project bundle contains invalid or duplicate sequence event data.");
+    expect(() =>
+      parseExportedProject(
+        projectBundle({
+          project: validProject,
+          pads: validPads,
+          samples: [],
+          midiMappings: [],
+          patterns: [validPattern],
+          sequenceEvents: [{ ...validSequenceEvent, patternId: "pattern_missing" }]
+        })
+      )
+    ).toThrow("Project bundle contains invalid or duplicate sequence event data.");
+    expect(() =>
+      parseExportedProject(
+        projectBundle({
+          project: validProject,
+          pads: validPads,
+          samples: [],
+          midiMappings: [],
+          patterns: [validPattern],
+          sequenceEvents: [{ ...validSequenceEvent, step: 16 }]
+        })
+      )
+    ).toThrow("Project bundle contains invalid or duplicate sequence event data.");
+    expect(() =>
+      parseExportedProject(
+        projectBundle({
+          project: validProject,
+          pads: validPads,
+          samples: [],
+          midiMappings: [],
+          patterns: [validPattern],
+          sequenceEvents: [validSequenceEvent, { ...validSequenceEvent, id: "event_2" }]
+        })
+      )
+    ).toThrow("Project bundle contains invalid or duplicate sequence event data.");
+    expect(() =>
+      parseExportedProject(
+        projectBundle({
+          project: validProject,
+          pads: validPads,
+          samples: [],
+          midiMappings: [],
+          patterns: [validPattern],
+          sequenceEvents: [{ ...validSequenceEvent, lengthSteps: 17 }]
+        })
+      )
+    ).toThrow("Project bundle contains invalid or duplicate sequence event data.");
+    expect(() =>
+      parseExportedProject(
+        projectBundle({
+          project: validProject,
+          pads: validPads,
+          samples: [],
+          midiMappings: [],
+          patterns: [validPattern],
+          sequenceEvents: [validSequenceEvent]
+        })
+      )
+    ).not.toThrow();
+
     expect(() =>
       validateProjectBundlePayload({
         project: validProject,
         pads: validPads,
         samples: [{ ...validSample, dataUrl: undefined }],
-        midiMappings: []
+        midiMappings: [],
+        patterns: [validPattern],
+        sequenceEvents: [validSequenceEvent]
       })
     ).not.toThrow();
   });

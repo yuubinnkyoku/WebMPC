@@ -10,10 +10,35 @@ Components live in `src/components`.
 - `ProjectEditor` owns the main workspace and project metadata editing.
 - `PadGrid` and `PadButton` render the 4x4 banked pad surface, desktop keyboard shortcuts for the selected bank, and release-based stopping for non-one-shot screen or keyboard triggers. Keyboard presses retain the original pad until release and drain held gated pads on bank changes, focus loss, page hiding, or unmount.
 - `SamplePanel` imports audio, assigns or clears samples, deletes assigned sample blobs, shows sample and MIDI mapping metadata, edits pad parameters including trim, gain, pan, pitch, MIDI note, and choke group, starts/cancels MIDI Learn, and can clear a pad MIDI note.
+- `SequencerPanel` shows the 16-step pattern for the visible bank, toggles steps, and controls transport playback, recording arm, and pattern clearing.
 - `MidiPanel` and `MidiMonitor` request Web MIDI access and show incoming messages.
 - `AudioSetupButton` starts the browser audio engine after a user gesture.
 - `SyncPanel` exposes optional PocketBase sign-in and manual sync.
 - `SettingsPanel` exposes persisted user settings such as master gain and also hosts project import/export tools.
+- `PanelHeader` renders the shared card header (title-medium, optional supporting line, trailing actions) so every card uses one header pattern.
+- `AppSnackbar` renders `m3e-snackbar` while the store holds a notice, so project, sample, and sequence deletion report a result without a layout shift.
+
+## Design System Layer
+
+The UI renders Material 3 web components from `@m3e/web` and is themed only through the `--md-sys-*` custom properties in `src/styles/material-tokens.css`. `src/styles/app.css` owns layout, spacing, and the two native performance surfaces; component internals stay in the package.
+
+- `src/m3e/elements.ts` imports only the component modules the page uses.
+- `src/m3e/icons.ts` registers the bundled Material Symbols SVGs used by buttons and status content.
+- `src/m3e/controls.tsx` wraps the form and dialog components that need controlled values or custom events (`form-field` with native inputs, segmented bank control, switch, slider, confirmation dialog).
+- `DESIGN.md` records the palette, component choices, deviations, and delivery bar.
+
+`m3e-dialog` uses `display: contents` on the host and renders a fixed native dialog inside its shadow root. It must not sit in a card's default slot, because the card places that slot as fallback content inside its `content` slot; the confirmation dialog is rendered as a sibling of the project card. The sample picker uses a native `select` inside `m3e-form-field` because the `m3e-select` build in `@m3e/web` 2.14.1 renders an empty shadow root.
+
+The pad keys and step cells are native buttons. They use the same token colors, state-layer opacity, focus ring, and shape scale as the m3e components. The step matrix keeps one tab stop and moves focus with arrow keys, `Home`, and `End` so a keyboard user does not have to tab through 256 cells.
+
+## Localization Layer
+
+`src/i18n/messages.ts` holds the English and Japanese dictionaries. English defines the key type and the Japanese dictionary is typed as a complete `Record<MessageKey, Message>`, so a missing translation fails the build. Messages are either strings with `{placeholders}` or functions for pluralisation.
+
+- `src/i18n/translate.ts` resolves the language preference (`auto` follows `navigator.language`), keeps the active locale for non-React code, and exposes `t(key, params)`.
+- `src/i18n/useT.ts` is the React binding. It re-renders on a language change, updates the module locale, and keeps `document.documentElement.lang` in sync.
+- `src/main.tsx` applies the persisted preference before the first render, so the first paint is already in the right language.
+- Status messages held in Zustand (`audio.message`, `sync.message`) store `{ key, params }` instead of finished strings, so existing banners re-translate when the language changes. Errors thrown by services are translated at throw time.
 
 ## State Layer
 
@@ -24,6 +49,7 @@ Components live in `src/components`.
 - MIDI inputs and monitor messages
 - audio and sync status
 - session settings such as master gain
+- the transient result notice shown by the snackbar
 - MIDI Learn state
 - transient pad trigger feedback
 - visible errors
@@ -42,16 +68,32 @@ Only the `settings` slice is persisted to browser localStorage. Audio blobs, dec
 - `sampleBlobs`
 - `midiMappings`
 - `syncMetadata`
+- `sequencePatterns`
+- `sequenceEvents`
 
-Project creation seeds four banks of sixteen pads. Bank A includes an MPD218-style note preset for notes 36-51.
+Project creation seeds four banks of sixteen pads. Bank A includes an MPD218-style note preset for notes 36-51. The sequence tables were added in Dexie schema version 2, so existing local projects upgrade in place.
 
 Sample deletion runs in an IndexedDB transaction that removes the sample metadata and blob while clearing any pad assignments that referenced that sample. The UI also asks the audio engine to unload the decoded sample from memory.
 
-Project deletion runs in an IndexedDB transaction that removes the project, pads, samples, sample blobs, and sync metadata for that local project. The UI stops active audio and unloads decoded samples for the project before deleting it.
+Project deletion runs in an IndexedDB transaction that removes the project, pads, samples, sample blobs, sync metadata, sequence events, and sequence patterns for that local project. The UI stops active audio and unloads decoded samples for the project before deleting it.
 
 ## Audio Layer
 
 `src/services/audio.ts` creates `AudioContext` only from the `Start Audio` user action. It decodes local sample blobs into `AudioBuffer`s, updates decoded sample duration metadata in IndexedDB, and sends sample channel data to `public/sample-worklet.js` when AudioWorklet is available. The editor activates the selected project in the audio engine: switching projects releases the previous project's voices and decoded samples, loads the new project's local blobs when audio is ready, and discards stale project loads or directly imported samples that finish decoding after another project becomes active. The Worklet processor handles one-shot and MIDI-gated voices, pitch, pan, velocity gain, start/end trimming, choke groups, sample unload, and short fades. If AudioWorklet loading fails, the same pad trigger, pad stop, stop-all, and sample unload path falls back to `AudioBufferSourceNode`.
+
+`playPad` also accepts an optional AudioContext start time and gate length. The fallback path passes them to `AudioBufferSourceNode.start(when, offset, duration)` and schedules gain fades from that time. The Worklet receives a relative `delaySeconds` and a `gateSeconds`, schedules an absolute start frame and stop frame, and applies choke groups at the scheduled start instead of the message arrival time.
+
+## Sequencer Layer
+
+`src/services/sequencer.ts` runs the pattern transport. It is session state, not persisted Zustand state: the service holds the active project, pads, sequence events, BPM, and playhead and exposes a stable snapshot to the React panel through `useSyncExternalStore`.
+
+- The transport uses a 25 ms `window.setInterval` and schedules every step inside a 100 ms lookahead against `AudioContext.currentTime`.
+- `planSequenceSteps` in `src/utils/sequencer.ts` maps absolute step indexes to pattern positions, caps the work per tick, and skips a stale backlog after background-tab throttling instead of firing missed notes.
+- Playback calls `audioEngine.playPad(pad, velocity, { when, gateSeconds })`. One-shot pads play their full playback window; gated pads use the event's `lengthSteps` as the gate, and the transport releases still-sounding gates when it stops.
+- Live pad, keyboard, and MIDI hits route through `src/services/padTrigger.ts`. When Record is armed during playback, `noteLiveHit` quantizes the hit to the nearest 16th-note step and upserts it through `storage.saveSequenceEvent`, which enforces one event per pattern, pad, and step.
+- Events whose pad has no assigned sample are skipped at playback time.
+
+Sequence patterns and events are not part of the PocketBase sync payload. They are included in `.webmpc.json` export/import, with fresh IDs and pad references remapped on import.
 
 ## MIDI Layer
 
@@ -77,7 +119,7 @@ The Docker frontend uses `/pb` as its default PocketBase base URL. nginx removes
 
 ## Import / Export
 
-`src/services/exportImport.ts` exports `.webmpc.json` bundles with metadata and sample blobs encoded as data URLs. Import creates new IDs to avoid overwriting existing local projects.
+`src/services/exportImport.ts` exports `.webmpc.json` bundles with metadata, sequence patterns and events, and sample blobs encoded as data URLs. Import creates new project, pad, sample, pattern, and event IDs to avoid overwriting existing local projects.
 
 ## PWA Layer
 

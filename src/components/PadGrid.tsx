@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useT } from "../i18n/useT";
+import { SegmentedControl } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
+import { triggerPad } from "../services/padTrigger";
 import { useAppStore } from "../store/useAppStore";
-import type { Pad, Sample } from "../types/models";
+import type { Bank, Pad, Sample } from "../types/models";
 import { ActiveInputs } from "../utils/activeInputs";
-import { BANKS, formatBankAriaLabel } from "../utils/banks";
+import { BANKS } from "../utils/banks";
 import { getKeyboardPadIndex, getKeyboardPadLabel } from "../utils/keyboardPads";
 import { shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PadButton } from "./PadButton";
+import { PanelHeader } from "./PanelHeader";
 
 type Props = {
   pads: Pad[];
@@ -15,8 +19,10 @@ type Props = {
 };
 
 export function PadGrid({ pads, samples }: Props) {
+  const t = useT();
   const activeKeyboardPads = useRef(new ActiveInputs<Pad>());
   const selectedBank = useAppStore((state) => state.selectedBank);
+  const audioReady = useAppStore((state) => state.audio.ready);
   const selectedPadIndex = useAppStore((state) => state.selectedPadIndex);
   const triggeredPads = useAppStore((state) => state.triggeredPads);
   const setSelectedBank = useAppStore((state) => state.setSelectedBank);
@@ -27,13 +33,17 @@ export function PadGrid({ pads, samples }: Props) {
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
 
   const trigger = useCallback(async (pad: Pad) => {
+    if (!audioReady) {
+      setSelectedPadIndex(pad.padIndex);
+      return;
+    }
     try {
       flashPad(pad.bank, pad.padIndex);
-      await audioEngine.playPad(pad, 1);
+      await triggerPad(pad, 1);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to play pad.");
+      setError(error instanceof Error ? error.message : t("error.pad.play"));
     }
-  }, [flashPad, setError]);
+  }, [audioReady, flashPad, setError, setSelectedPadIndex, t]);
 
   const stop = useCallback((pad: Pad) => {
     if (!pad.oneShot) {
@@ -86,38 +96,35 @@ export function PadGrid({ pads, samples }: Props) {
   }, [setSelectedPadIndex, stop, trigger, visiblePads]);
 
   return (
-    <section className="panel pads-panel">
-      <div className="panel-heading">
-        <h2>Pads</h2>
-        <div className="segmented">
-          {BANKS.map((bank) => (
-            <button
-              key={bank}
-              className={bank === selectedBank ? "selected" : ""}
-              aria-pressed={bank === selectedBank}
-              aria-label={formatBankAriaLabel(bank)}
-              onClick={() => setSelectedBank(bank)}
-            >
-              {bank}
-            </button>
+    <m3e-card variant="outlined" className="panel">
+      <PanelHeader title={t("pads.title")}>
+        <SegmentedControl
+          label={t("pads.bank")}
+          value={selectedBank}
+          options={BANKS.map((bank) => ({ value: bank, label: bank }))}
+          onChange={(value) => setSelectedBank(value as Bank)}
+        />
+      </PanelHeader>
+      <div slot="content" className="panel-stack">
+        <div className="pad-grid">
+          {visiblePads.map((pad) => (
+            <PadButton
+              key={pad.id}
+              pad={pad}
+              sample={samples.find((sample) => sample.id === pad.sampleId)}
+              selected={pad.padIndex === selectedPadIndex}
+              active={Date.now() - (triggeredPads[`${pad.bank}:${pad.padIndex}`] ?? 0) < 180}
+              shortcut={getKeyboardPadLabel(pad.padIndex)}
+              onSelect={() => setSelectedPadIndex(pad.padIndex)}
+              onTrigger={() => trigger(pad)}
+              onStop={() => stop(pad)}
+            />
           ))}
         </div>
+        <p className="supporting-text">
+          {audioReady ? t("pads.hintReady") : t("pads.hintNoAudio")}
+        </p>
       </div>
-      <div className="pad-grid">
-        {visiblePads.map((pad) => (
-          <PadButton
-            key={pad.id}
-            pad={pad}
-            sample={samples.find((sample) => sample.id === pad.sampleId)}
-            selected={pad.padIndex === selectedPadIndex}
-            active={Date.now() - (triggeredPads[`${pad.bank}:${pad.padIndex}`] ?? 0) < 180}
-            shortcut={getKeyboardPadLabel(pad.padIndex)}
-            onSelect={() => setSelectedPadIndex(pad.padIndex)}
-            onTrigger={() => trigger(pad)}
-            onStop={() => stop(pad)}
-          />
-        ))}
-      </div>
-    </section>
+    </m3e-card>
   );
 }

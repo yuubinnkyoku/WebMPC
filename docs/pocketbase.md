@@ -46,6 +46,8 @@ Recommended API rules:
 
 The app stores project metadata, pad mappings, and sample metadata here. Local IndexedDB remains the playback source of truth. The PocketBase record ID is tracked locally as sync metadata and is not written back into the nested `project` JSON.
 
+Sequence patterns and events are not part of this payload. They stay in local IndexedDB and travel only through `.webmpc.json` export/import.
+
 If a previously linked remote project record has been deleted, the next manual sync creates a replacement record and updates the local remote ID. Failures other than a confirmed not-found response stop the sync instead of creating a possible duplicate.
 
 ### `webmpc_samples`

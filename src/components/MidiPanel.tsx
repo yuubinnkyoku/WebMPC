@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useT } from "../i18n/useT";
 import { audioEngine } from "../services/audio";
 import { midiService } from "../services/midi";
+import { triggerPad } from "../services/padTrigger";
 import { applyMidiMapping, savePad } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { MidiMessage, Pad } from "../types/models";
 import { ActiveInputs } from "../utils/activeInputs";
 import { isNoteOff, isNoteOn, velocityToGain } from "../utils/midi";
 import { MidiMonitor } from "./MidiMonitor";
+import { PanelHeader } from "./PanelHeader";
 
 type Props = {
   projectId: string;
@@ -15,6 +18,7 @@ type Props = {
 };
 
 export function MidiPanel({ projectId, pads, onRefresh }: Props) {
+  const t = useT();
   const activeMidiPads = useRef(new ActiveInputs<Pad>());
   const padsRef = useRef(pads);
   const onRefreshRef = useRef(onRefresh);
@@ -29,6 +33,8 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
   const pushMidiMessage = useAppStore((state) => state.pushMidiMessage);
   const flashPad = useAppStore((state) => state.flashPad);
   const setError = useAppStore((state) => state.setError);
+  const showNotice = useAppStore((state) => state.showNotice);
+  const [enabling, setEnabling] = useState(false);
 
   const releaseActiveMidiPads = useCallback(() => {
     activeMidiPads.current.drain().forEach((pad) => audioEngine.stopPad(pad));
@@ -52,7 +58,7 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
           await onRefreshRef.current();
         }
       } catch (error) {
-        setError(error instanceof Error ? error.message : "Unable to save MIDI Learn mapping.");
+        setError(error instanceof Error ? error.message : t("error.midi.learn"));
       } finally {
         setLearningPad(undefined);
       }
@@ -65,11 +71,11 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
     if (!pad.oneShot) activeMidiPads.current.hold(inputKey, pad);
     try {
       flashPad(pad.bank, pad.padIndex);
-      await audioEngine.playPad(pad, velocityToGain(message.data2));
+      await triggerPad(pad, velocityToGain(message.data2));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to trigger MIDI pad.");
+      setError(error instanceof Error ? error.message : t("error.midi.trigger"));
     }
-  }, [flashPad, pushMidiMessage, setError, setLearningPad]);
+  }, [flashPad, pushMidiMessage, setError, setLearningPad, t]);
 
   useEffect(() => {
     padsRef.current = pads;
@@ -94,11 +100,14 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
   useEffect(() => releaseActiveMidiPads, [projectId, releaseActiveMidiPads]);
 
   async function enable() {
+    setEnabling(true);
     try {
       const inputs = await midiService.requestAccess();
       setMidi(true, inputs.map((input) => input.name ?? input.id));
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to enable MIDI.");
+      setError(error instanceof Error ? error.message : t("error.midi.enable"));
+    } finally {
+      setEnabling(false);
     }
   }
 
@@ -106,25 +115,29 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
     try {
       await applyMidiMapping(projectId);
       await onRefresh();
+      showNotice({ key: "snackbar.mappingApplied" });
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to apply MIDI mapping.");
+      setError(error instanceof Error ? error.message : t("error.midi.applyMapping"));
     }
   }
 
   return (
-    <section className="panel">
-      <div className="panel-heading">
-        <h2>MIDI</h2>
-        <div className="button-row">
-          <button onClick={applyDefaultMapping}>Apply MPD218</button>
-          <button disabled={!midiSupported} onClick={enable}>{midiEnabled ? "Refresh MIDI" : "Enable MIDI"}</button>
-        </div>
+    <m3e-card variant="outlined" className="panel">
+      <PanelHeader title="MIDI">
+        <m3e-button variant="outlined" onClick={() => void applyDefaultMapping()}>
+          <m3e-icon slot="icon" name="tune"></m3e-icon>
+          {t("midi.applyPreset")}
+        </m3e-button>
+        <m3e-button variant="tonal" disabled={!midiSupported || enabling} onClick={() => void enable()}>
+          <m3e-icon slot="icon" name="refresh"></m3e-icon>
+          {enabling ? t("midi.requesting") : midiEnabled ? t("midi.refresh") : t("midi.enable")}
+        </m3e-button>
+      </PanelHeader>
+      <div slot="content" className="panel-stack">
+        <p className="supporting-text">{midiSupported ? t("midi.available") : t("midi.unavailable")}</p>
+        <p className="supporting-text">{midiInputs.length === 0 ? t("midi.noInputs") : midiInputs.join(" · ")}</p>
+        <MidiMonitor messages={midiMessages} />
       </div>
-      <p>{midiSupported ? "Web MIDI available" : "Web MIDI unavailable in this browser"}</p>
-      <div className="chip-row">
-        {midiInputs.length === 0 ? <span className="chip">No inputs</span> : midiInputs.map((input) => <span className="chip" key={input}>{input}</span>)}
-      </div>
-      <MidiMonitor messages={midiMessages} />
-    </section>
+    </m3e-card>
   );
 }

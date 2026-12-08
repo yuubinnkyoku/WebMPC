@@ -1,6 +1,8 @@
+import type { LocalizedMessage } from "../i18n/translate";
+
 export type SyncConflictDecision = {
   remoteIsNewer: boolean;
-  message?: string;
+  message?: LocalizedMessage;
 };
 
 export function decideSyncConflict(localUpdatedAt: number, remoteUpdatedAt?: number): SyncConflictDecision {
@@ -9,6 +11,6 @@ export function decideSyncConflict(localUpdatedAt: number, remoteUpdatedAt?: num
   }
   return {
     remoteIsNewer: true,
-    message: "Remote project is newer. Use Load remote and Restore to keep both copies."
+    message: { key: "sync.conflict.remoteNewer" }
   };
 }

@@ -1,4 +1,6 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useT } from "../i18n/useT";
+import { TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
 import { updateProject } from "../services/storage";
 import { getSyncState } from "../services/sync";
@@ -11,6 +13,7 @@ import { AudioSetupButton } from "./AudioSetupButton";
 import { MidiPanel } from "./MidiPanel";
 import { PadGrid } from "./PadGrid";
 import { SamplePanel } from "./SamplePanel";
+import { SequencerPanel } from "./SequencerPanel";
 import { SettingsPanel } from "./SettingsPanel";
 import { SyncPanel } from "./SyncPanel";
 
@@ -22,11 +25,13 @@ type Props = {
 };
 
 export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
+  const t = useT();
   const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
   const audioReady = useAppStore((state) => state.audio.ready);
   const [draftName, setDraftName] = useState("");
   const [draftBpm, setDraftBpm] = useState("120");
+  const [bpmError, setBpmError] = useState(false);
   const samplesRef = useRef(samples);
   const onRefreshRef = useRef(onRefresh);
   samplesRef.current = samples;
@@ -39,6 +44,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
   useEffect(() => {
     setDraftName(project?.name ?? "");
     setDraftBpm(String(project?.bpm ?? 120));
+    setBpmError(false);
   }, [project?.id, project?.name, project?.bpm]);
 
   useEffect(() => {
@@ -50,15 +56,15 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
     let cancelled = false;
     void audioEngine.activateProject(projectId, audioReady ? samplesRef.current : []).then(async (result) => {
       if (cancelled || !audioReady) return;
-      setError(formatSampleLoadFailureMessage("Unable to load", result.failed));
+      setError(formatSampleLoadFailureMessage("load", result.failed));
       await onRefreshRef.current();
     }).catch((error: unknown) => {
-      if (!cancelled) setError(error instanceof Error ? error.message : "Unable to load project audio.");
+      if (!cancelled) setError(error instanceof Error ? error.message : t("error.project.loadAudio"));
     });
     return () => {
       cancelled = true;
     };
-  }, [audioReady, project?.id, setError]);
+  }, [audioReady, project?.id, setError, t]);
 
   useEffect(() => () => audioEngine.deactivateProject(), []);
 
@@ -76,7 +82,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
       });
       await onRefresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to update project.");
+      setError(error instanceof Error ? error.message : t("error.project.update"));
     }
   }
 
@@ -89,59 +95,64 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
   function saveBpmDraft() {
     if (!project) return;
     const bpm = parseRequiredNumberInput(draftBpm);
-    if (bpm === undefined) {
-      setDraftBpm(String(project.bpm));
+    if (bpm === undefined || bpm < 20 || bpm > 300) {
+      setBpmError(true);
       return;
     }
+    setBpmError(false);
     void saveProjectMetadata({ bpm });
   }
 
   if (!project) {
     return (
-      <main className="editor empty">
-        <section className="panel">
-          <h2>No project selected</h2>
-          <p>Create or import a project to start assigning samples.</p>
-        </section>
+      <main className="editor" id="main" tabIndex={-1}>
+        <m3e-card variant="outlined" className="panel">
+          <div slot="content" className="panel-stack">
+            <h1 className="page-title">{t("project.none")}</h1>
+            <p className="supporting-text">{t("project.noneHint")}</p>
+          </div>
+        </m3e-card>
         <SettingsPanel onRefresh={onRefresh} />
       </main>
     );
   }
 
   return (
-    <main className="editor">
-      <div className="editor-head">
-        <div>
-          <h1>{project.name}</h1>
-          <p>{project.bpm} BPM · version {project.version}</p>
-        </div>
-        <div className="project-fields">
-          <label className="field compact-field">
-            Name
-            <input
-              value={draftName}
-              onBlur={() => void saveProjectMetadata({ name: draftName })}
-              onChange={(event) => setDraftName(event.target.value)}
-              onKeyDown={saveOnEnter}
-            />
-          </label>
-          <label className="field compact-field bpm-field">
-            BPM
-            <input
+    <main className="editor" id="main" tabIndex={-1}>
+      <m3e-card variant="filled" className="panel project-header">
+        <div slot="content" className="project-header-content">
+          <div className="project-summary">
+            <h1 className="page-title">{project.name}</h1>
+            <p className="supporting-text">
+              {t("project.summary", { bpm: project.bpm, version: project.version })}
+            </p>
+          </div>
+          <div className="project-fields">
+            <TextField label={t("project.name")} value={draftName} onChange={setDraftName} onBlur={() => void saveProjectMetadata({ name: draftName })} onKeyDown={saveOnEnter} />
+            <TextField
+              label={t("project.bpm")}
               type="number"
               min={20}
               max={300}
               value={draftBpm}
+              error={bpmError}
+              supportingText={t("project.bpmRange")}
+              onChange={(value) => {
+                setDraftBpm(value);
+                setBpmError(false);
+              }}
               onBlur={saveBpmDraft}
-              onChange={(event) => setDraftBpm(event.target.value)}
               onKeyDown={saveOnEnter}
             />
-          </label>
+          </div>
         </div>
-      </div>
+      </m3e-card>
       <AudioSetupButton />
       <div className="workspace">
-        <PadGrid pads={pads} samples={samples} />
+        <div className="stage">
+          <PadGrid pads={pads} samples={samples} />
+          <SequencerPanel project={project} pads={pads} samples={samples} />
+        </div>
         <div className="side">
           <SamplePanel projectId={project.id} pads={pads} samples={samples} onRefresh={onRefresh} />
           <MidiPanel projectId={project.id} pads={pads} onRefresh={onRefresh} />

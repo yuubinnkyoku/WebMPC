@@ -1,21 +1,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppSnackbar } from "./components/AppSnackbar";
 import { ProjectEditor } from "./components/ProjectEditor";
 import { ProjectList } from "./components/ProjectList";
+import { useT } from "./i18n/useT";
 import { ensureDefaultMapping, getPads, getProject, getSamples, listProjects } from "./services/storage";
 import { useAppStore } from "./store/useAppStore";
 import type { Pad, Project, Sample } from "./types/models";
 import { ProjectRefreshCoordinator } from "./utils/projectSelection";
 
 export default function App() {
+  const t = useT();
   const currentProjectId = useAppStore((state) => state.currentProjectId);
   const setCurrentProjectId = useAppStore((state) => state.setCurrentProjectId);
   const error = useAppStore((state) => state.error);
   const setError = useAppStore((state) => state.setError);
+  const notice = useAppStore((state) => state.notice);
   const [projects, setProjects] = useState<Project[]>([]);
   const [pads, setPads] = useState<Pad[]>([]);
   const [samples, setSamples] = useState<Sample[]>([]);
   const [loading, setLoading] = useState(true);
   const refreshCoordinator = useRef(new ProjectRefreshCoordinator());
+  const errorRef = useRef<HTMLDivElement>(null);
 
   const currentProject = useMemo(() => projects.find((project) => project.id === currentProjectId), [currentProjectId, projects]);
 
@@ -53,33 +58,49 @@ export default function App() {
   }, [setCurrentProjectId]);
 
   useEffect(() => {
+    if (!error) return;
+    errorRef.current?.scrollIntoView({ block: "start" });
+  }, [error]);
+
+  useEffect(() => {
     void ensureDefaultMapping().then(() => refresh()).catch((error: unknown) => {
-      setError(error instanceof Error ? error.message : "Unable to initialize app.");
+      setError(error instanceof Error ? error.message : t("error.app.init"));
       setLoading(false);
     });
-  }, [refresh, setError]);
+  }, [refresh, setError, t]);
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div>
-          <h1>WebMPC</h1>
-          <p>Local-first sampler for Chrome, MPD218, and touch pads</p>
-        </div>
-        {loading ? <span className="chip">Loading</span> : null}
-      </header>
+    <div className="app-shell">
+      <a className="skip-link" href="#main">
+        {t("app.skipToContent")}
+      </a>
+      <span className="visually-hidden" role="status" aria-live="polite">
+        {notice ? t(notice.key, notice.params) : ""}
+      </span>
+      <m3e-app-bar className="app-bar" role="banner">
+        <span slot="title">WebMPC</span>
+        <span slot="subtitle">{t("app.subtitle")}</span>
+        {loading ? <m3e-loading-indicator slot="trailing" aria-label={t("app.loadingProjects")} /> : null}
+      </m3e-app-bar>
       {error ? (
-        <div className="error">
-          <span>{error}</span>
-          <button onClick={() => setError(undefined)}>Dismiss</button>
+        <div className="error-region" role="alert" ref={errorRef}>
+          <m3e-callout variant="error" className="error-callout">
+            <m3e-icon slot="icon" name="error"></m3e-icon>
+            <span slot="label">{t("app.errorTitle")}</span>
+            <span className="error-message">{error}</span>
+          </m3e-callout>
+          <m3e-icon-button aria-label={t("app.dismissError")} onClick={() => setError(undefined)}>
+            <m3e-icon name="close"></m3e-icon>
+          </m3e-icon-button>
         </div>
       ) : null}
-      <div className="layout">
-        <aside>
-          <ProjectList projects={projects} onRefresh={refresh} />
+      <div className="app-body">
+        <aside className="project-rail" aria-label={t("app.projectsLabel")}>
+          <ProjectList projects={projects} loading={loading} onRefresh={refresh} />
         </aside>
         <ProjectEditor project={currentProject} pads={pads} samples={samples} onRefresh={refresh} />
       </div>
+      {notice ? <AppSnackbar /> : null}
     </div>
   );
 }

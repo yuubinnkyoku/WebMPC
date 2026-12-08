@@ -1,7 +1,11 @@
+import { useT } from "../i18n/useT";
 import { audioEngine } from "../services/audio";
+import { sequencer } from "../services/sequencer";
 import { useAppStore } from "../store/useAppStore";
+import { PanelHeader } from "./PanelHeader";
 
 export function AudioSetupButton() {
+  const t = useT();
   const audio = useAppStore((state) => state.audio);
   const masterGain = useAppStore((state) => state.settings.masterGain);
   const setAudio = useAppStore((state) => state.setAudio);
@@ -14,24 +18,27 @@ export function AudioSetupButton() {
       audioEngine.setMasterGain(masterGain);
       setAudio(state);
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Unable to start audio.");
+      setError(error instanceof Error ? error.message : t("error.audio.start"));
     }
   }
 
   function stopAll() {
+    sequencer.stop();
+    sequencer.setRecording(false);
     audioEngine.stopAll();
   }
 
   return (
-    <section className="panel compact">
-      <div>
-        <h2>Audio</h2>
-        <p>{audio.message}</p>
-      </div>
-      <div className="button-row">
-        <button className="primary" onClick={start}>{audio.ready ? "Restart Audio" : "Start Audio"}</button>
-        <button disabled={!audio.ready} onClick={stopAll}>Stop all</button>
-      </div>
-    </section>
+    <m3e-card variant="outlined" className="panel">
+      <PanelHeader title={t("audio.title")} subtitle={t(audio.message.key, audio.message.params)}>
+        <m3e-button variant="filled" onClick={() => void start()}>
+          <m3e-icon slot="icon" name="volume_up"></m3e-icon>
+          {audio.ready ? t("audio.restart") : t("audio.start")}
+        </m3e-button>
+        <m3e-button variant="text" disabled={!audio.ready} onClick={stopAll}>
+          {t("audio.stopAll")}
+        </m3e-button>
+      </PanelHeader>
+    </m3e-card>
   );
 }

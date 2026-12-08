@@ -29,13 +29,19 @@ Current automated test coverage includes:
 - project, pad assignment, and sample blob persistence after reopening IndexedDB
 - project deletion and sample deletion cleanup paths
 - pad/project metadata normalization, no-op pad save detection, and replaced project bundles
-- default MPD218 mapping re-application, including no-op detection when the mapping is already current
+- default MPD218 mapping re-application, including no-op detection when the mapping is already current and a single mapping row when initialization runs concurrently
 - project-wide MIDI note uniqueness across manual edits, MIDI Learn saves, preset application, imported bundles, and remote restores
 - MIDI mapping normalization, unique names, no-op saves, valid note/target ranges, one-note-per-target enforcement, and missing-project application rejection
 - decoded sample duration metadata updates and invalid duration fallback
 - playback trim windows, pitch-to-playback-rate conversion, pitch-adjusted fallback playback duration, and AudioBufferSource playback when AudioWorklet is unavailable
 - active audio project switching, previous-project unload, explicit deactivation, and stale asynchronous project-load/direct-import cleanup
 - AudioWorklet sample rendering, pan/gain, pitch-independent stop release timing, choke groups, and sample/project unload release paths
+- interface dictionary parity, placeholder parity, pluralisation, locale resolution, and Japanese formatting of dates and durations
+- sequence step planning across lookahead windows and pattern wrap, stale-backlog skipping, per-tick caps, nearest-step quantization, event upsert/group helpers, and gate length normalization
+- scheduled step playback through the audio engine, gated non-one-shot events, pads without samples being skipped, live-hit recording quantization, and transport start rejection before audio is ready
+- AudioWorklet scheduled start frames, scheduled gate release, and delayed choke/stop frames
+- Dexie sequence pattern/event persistence, per-pad-and-step upsert, out-of-range step rejection, project deletion cleanup, and export/import ID remapping for patterns, events, and pads
+- malformed sequence bundle rejection for invalid patterns, missing patterns or pads, out-of-range steps, duplicate positions, and oversized gates
 - sync metadata persistence and invalid timestamp normalization
 - stale sync metadata cleanup when a project bundle is replaced
 - project export/import round trips with valid PCM WAV data, RIFF/WAVE marker and SHA-256 preservation, local sync ID stripping, and rejection of missing sample file data
@@ -78,9 +84,21 @@ With the dev server running, open the Vite URL printed by `bun run dev` such as 
 - `Start Audio` appears
 - 16 pads appear
 - `Import audio`, `MIDI Learn`, `Enable MIDI`, `Sync now`, `Load remote`, `Settings`, and `Export project` appear
+- the Sequence panel appears with `Play`, `Record`, `Clear`, 16 step columns, and one row per visible pad
 - no visible error banner appears
 - browser console has no errors
 - at a 390 x 844 viewport, the main UI still shows the controls above, 16 pads, no visible error banner, no `Invalid Date`, no browser console errors, and no document-level horizontal overflow
+- the page follows the system light and dark scheme, with text and containers using only `--md-sys-*` tokens
+- the bank segmented control, sample select, one-shot switch, master-gain slider, confirmation dialog, and step cells all change state when used
+- the step grid keeps one tab stop; arrow keys, `Home`, and `End` move focus between cells
+- the delete dialog opens from the project row, `Escape` closes it, and cancelling leaves both the project and the app shell intact
+- `Settings` → `言語` switches the interface between Japanese and English, updates `<html lang>`, re-translates visible status text, and survives a reload
+- Japanese copy renders without clipped labels or document-level horizontal overflow at 390 x 844, and the English dictionary leaves no Japanese strings in the workspace
+- every card title renders at the same type size (title-medium), and the project count sits in the Projects card header
+- deleting a project, deleting a sample, and clearing the sequence each show a snackbar that dismisses itself, Escape dismisses it, and focus moves to a stable control in the same card
+- `すべて停止` stops the sequencer transport, clears the Record arm, and returns the transport button to `再生`
+- an error raised from a card below the fold scrolls its banner into view, with the title and the localized message on separate lines
+- a BPM outside 20-300 shows `20〜300 の範囲で入力してください` with `aria-invalid` instead of silently reverting
 
 Latest local smoke evidence: on 2026-06-17, `bun run dev` served `http://localhost:5173/`; desktop and 390 x 844 viewport checks both showed 16 pads, no `Invalid Date`, no visible error text, no console errors, and no document-level horizontal overflow on mobile.
 
@@ -95,6 +113,18 @@ Also on 2026-07-15, a production-preview lifecycle check started audio, created 
 On 2026-07-16, a development-server check started audio, created two temporary projects, and selected A then B without waiting between clicks. The latest B selection remained active with 16 bank-A pads, no visible error, and no console error. Both temporary projects were removed afterward while the pre-existing local project remained intact.
 
 Also on 2026-07-16, the current development build restored the existing local project, rendered 16 pads and all major panels, and switched to bank B with B1-B16 intact. Desktop and 390 x 844 checks had no visible error, no `Invalid Date`, no console error, no document-level horizontal overflow, and no overflowing visible buttons. The automated browser accepted the audio-start gesture but kept its AudioContext in the browser-resume state, so audible playback remains a manual hardware/browser check.
+
+On 2026-12-08, a headless Chrome 158 session drove the development server through the Chrome DevTools Protocol. It created a project, confirmed 16 pads plus a Sequence panel with 16 step columns and 256 step cells, toggled a step, reloaded, and confirmed the step persisted. It then started audio (`Audio ready with AudioWorklet`), clicked `Play`, observed the transport switch to `Stop` with the playhead advancing, armed `Record`, clicked pad A3, and confirmed a second step appeared. Reloading showed both steps, and `Stop` returned the transport to `Play`. The 390 x 844 emulation kept the document width at 390 px with 16 pads and 256 cells, no `Invalid Date`, and no visible error. JavaScript console errors and unhandled exceptions were empty; the only failed request was Chrome's automatic `/favicon.ico` fetch, which the dev server does not serve (the app uses `/favicon.svg`). Audible output, physical MIDI recording, and real hardware timing remain manual checks because headless Chrome has no audio device.
+
+On 2026-12-08, the Material 3 rebuild was smoke-checked against the production preview on `http://localhost:5200/` and the development server. A project was created and the page showed 16 pads, 256 step cells, the bank segmented control, and the Sample/MIDI/Sync/Settings cards. A step was toggled and persisted across reload; the one-shot switch toggled and persisted; the delete dialog opened, `Escape` and `Cancel` closed it, and confirming removed the project without unmounting the shell. Audio started with `Audio ready with AudioWorklet`; `Play` switched to `Stop`, `Record` armed with `aria-pressed=true`, and pressing pad key `3` produced a second recorded hit. At 390 x 844 the document width stayed 390 px in light and dark, with the app-bar subtitle hidden and the step matrix scrolling inside its card. Arrow keys, `Home`, and `End` moved focus across the step grid while keeping one tabbable cell. Light and dark screenshots showed the token palette, and production console output had no errors or page exceptions.
+
+Also on 2026-12-08, the end-user review findings were re-checked in headless Chrome against the production preview on `http://localhost:5200/`. The bank segmented control started with A checked (`aria-checked="true"`, filled) and switched to B with B1-B16 pads and the Sequence rows following; pressing `Q` while a pad button had focus triggered pad A5 and left no error callout; before `Start audio`, `Play` and `Record` were disabled and the hint read "Click Start audio before playing or recording the sequence", and pad shortcuts before audio changed the selection without raising the banner; `Enable MIDI` showed a disabled "Requesting MIDI..." label during a mocked 900 ms permission request and settled on "Refresh MIDI" with no banner. Typing `2` in the name field still appended to the name instead of triggering a pad. At 390 x 844 in light and dark the document and body scroll widths matched the 390 px viewport, and there were no console errors or page exceptions. The Material checker reported 0 findings, the browser smoke run reported 0 blocking findings with one tap-target warning for controls drawn under 40 px, and the confirmation dialogs still focused `Cancel` on open and returned focus to their trigger on close.
+
+On 2026-12-08, the Japanese/English interface was checked in headless Chrome against the production preview on `http://localhost:5200/` with a `ja-JP` browser locale. The page started with `<html lang="ja">`, `プロジェクトが選択されていません`, and the Japanese app-bar subtitle. Creating `テスト キット` produced 16 pads with `パッド A1、なし、MIDI 36、ショートカット 1`, headings `オーディオ / パッド / シーケンス / サンプル / MIDI / 同期 / 設定`, the summary `120 BPM · 16 ステップ · バンク A · 0 ヒット`, and `Play`/`Record` disabled before audio. The delete dialog showed `プロジェクトを削除しますか？`, focused `キャンセル`, and left the project intact. Selecting `English` changed `<html lang>` to `en`, replaced every Japanese workspace string with the English dictionary, and persisted through reload; switching back restored Japanese. Light and dark 390 x 844 runs had no document overflow, and the run recorded no console errors or page exceptions. Audible playback and hardware MIDI remain manual checks.
+
+On 2026-12-09, the `/normalize` pass was checked in headless Chrome against the production preview on `http://localhost:5200/` at 1280 x 900 and 390 x 844, light and dark. Every card title measured 16 px on a 25.6 px line (`title-medium`), including `オーディオ`, which had rendered at 14 px. The project count moved to the Projects card header (`プロジェクト` left, `1 件` right) and the app-bar pill was gone. Step cells measured 48 x 48, the sequence matrix still scrolled inside its card, and the document had 0 px horizontal overflow at both widths. Deleting the only project produced `m3e-snackbar` with `role="status"` and the text `「新しいキット」を削除しました`, which auto-dismissed after 6 s; the rail then showed `0 件` with the empty line. Toggling one step and confirming `クリア` produced `シーケンスを消去しました` and left 0 filled cells. The sample card header showed `パッド A1 · MIDI ノート 36` under the title with the MIDI actions beside it. Light and dark runs recorded no console errors or page exceptions, and the Material checker reported 0 findings.
+
+Also on 2026-12-09, the fixes from the controller and tester reports were re-checked in headless Chrome against the production preview. `すべて停止` now stops the transport: after `再生` and `録音`, the click returned the transport button to `再生`, set `録音` to `aria-pressed="false"`, and removed the `録音待機` line. `MIDI を有効化` from scroll position 678 moved the page to the top and placed the alert at 65 px in the viewport, reading `エラーが発生しました` on one line and `MIDI の使用が許可されませんでした。…` on the next; the snackbar element kept `role="status"` but reported `aria-live="off"`, a persistent visually hidden `role="status"` region held the same text, and Escape closed the snackbar. Confirming a project delete moved focus to the new-project name input. `MPD218 を適用`, `プロジェクトを書き出す`, and an import each produced their snackbar message, and the former `準備完了` line was gone. A BPM of `0` stayed in the field with `aria-invalid="true"` and the range message, then `128` saved and updated the summary. At 390 px the delete dialog title broke as `プロジェクトを / 削除しますか？` with no orphan particle, the document had 0 px horizontal overflow, and no console errors or page exceptions were recorded.
 
 ## Manual Hardware Checks
 
@@ -118,6 +148,11 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
 16. Change a pad MIDI note, click `Apply MPD218`, and confirm bank A notes return to 36-51.
 17. Use `MIDI Learn` on another pad, hit a physical pad, and confirm the mapping changes.
 18. Use `Clear MIDI` and confirm the physical pad no longer triggers that WebMPC pad.
+19. Assign samples to a few pads, program steps in the Sequence panel, click `Play`, and confirm the pattern loops in time at the project BPM.
+20. While the transport plays, arm `Record`, hit on-screen pads, keyboard shortcuts, and an MPD218 pad, and confirm each hit lands on the nearest step and plays back.
+21. Turn off `One-shot` on a sequenced pad, add a step, and confirm the gate releases instead of sustaining after `Stop`.
+22. Change the project BPM while the transport is playing and confirm playback restarts at the new tempo without stuck voices.
+23. Reload the page, click `Start Audio`, and confirm the programmed and recorded steps still play back.
 
 ## Persistence Checks
 
@@ -130,6 +165,8 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
 7. Change master gain, reload the page, and confirm the setting remains.
 8. Delete the local project and confirm it disappears from the project list after confirmation.
 9. With audio already started, switch between two projects that have assigned samples and confirm the new project's pads play without restarting audio while the previous project's gated voices stop.
+10. Program and record sequence steps, reload the page, and confirm the steps remain.
+11. Delete the project and confirm its sequence pattern and events are removed with it.
 
 ## Import / Export Checks
 
@@ -138,6 +175,7 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
 3. Confirm a separate imported project appears.
 4. Confirm the original project remains.
 5. Confirm assigned sample data exists in the imported project.
+6. Confirm sequence steps exist on the imported project and point at the imported pads, not the original pad IDs.
 
 ## PocketBase Checks
 
@@ -146,6 +184,7 @@ Follow `docs/pocketbase.md` for setup and collection rules, then verify:
 - sign-in succeeds when PocketBase is configured
 - app remains usable when PocketBase is not configured
 - `Sync now` creates or updates remote project and sample records
+- sequence patterns and events remain local and are not uploaded by `Sync now`
 - synced remote project JSON does not include local-only project `remoteId` or sample `remoteFileId` metadata
 - missing local sample file data is rejected before remote project writes; sample file upload failures surface as sync errors instead of a successful sync message, and do not update the local last-synced timestamp
 - successful sync records last-synced state in sync metadata without marking unchanged local project content as edited

@@ -1,3 +1,4 @@
+import { t } from "../i18n/translate";
 import type { MidiAccess, MidiCapableNavigator, MidiInput, MidiMessageEventLike } from "../types/webmidi";
 import type { MidiMessage } from "../types/models";
 import { makeId } from "../utils/id";
@@ -19,13 +20,19 @@ export class MidiService {
 
   async requestAccess(): Promise<MidiInput[]> {
     if (typeof navigator === "undefined") {
-      throw new Error("Web MIDI is not available in this browser.");
+      throw new Error(t("error.midi.unavailable"));
     }
     const capable = navigator as unknown as MidiCapableNavigator;
     if (!capable.requestMIDIAccess) {
-      throw new Error("Web MIDI is not available in this browser.");
+      throw new Error(t("error.midi.unavailable"));
     }
-    const access = await capable.requestMIDIAccess({ sysex: false });
+    let access: MidiAccess;
+    try {
+      access = await capable.requestMIDIAccess({ sysex: false });
+    } catch (error) {
+      const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
+      throw new Error(denied ? t("error.midi.permissionDenied") : error instanceof Error ? error.message : t("error.midi.enable"));
+    }
     if (this.access) {
       this.access.onstatechange = null;
     }
