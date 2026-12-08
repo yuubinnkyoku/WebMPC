@@ -4,3 +4,6 @@ dist
 .env.local
 .vite
 *.tsbuildinfo
+
+# material-normalize run artifacts (screenshots, capture scripts)
+reports/
