@@ -136,6 +136,8 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
 4. Assign the sample to pad A1.
 5. Click pad A1 and confirm audible playback.
 6. Press `1` and confirm pad A1 triggers; use `Q`, `A`, or `Z` to confirm the shortcut grid follows the visible bank.
+7. Tab to the pad surface once, then use the arrow keys, Home/End, and ctrl+Home/End; confirm focus and the selected pad move together and that Space or Enter plays the focused pad.
+8. Open a delete confirmation and press `Q`, `A`, or `Z`; confirm no pad flashes and no sample plays while the dialog is open.
 7. Adjust gain, pan, pitch, trim, choke group, and master gain.
 8. Confirm playback changes accordingly.
 9. Trigger a long sample or gated pad, click `Stop all`, and confirm playback stops.
@@ -167,6 +169,7 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
 9. With audio already started, switch between two projects that have assigned samples and confirm the new project's pads play without restarting audio while the previous project's gated voices stop.
 10. Program and record sequence steps, reload the page, and confirm the steps remain.
 11. Delete the project and confirm its sequence pattern and events are removed with it.
+12. Create the first project and confirm `navigator.storage.persisted()` reports `true` in a normal (non-incognito) profile, or that the app continues normally when the browser refuses.
 
 ## Import / Export Checks
 
@@ -200,3 +203,4 @@ Follow `docs/pocketbase.md` for setup and collection rules, then verify:
 3. Tap pads and confirm touch feedback.
 4. Confirm local project data survives reload.
 5. If USB MIDI is available on the device, repeat the MIDI checks.
+On 2026-12-09, the round-4 evaluator fixes were checked in headless Chrome against the development server. The pad surface exposed exactly one tab stop (the selected pad); `ArrowRight` moved A1 to A2, `ArrowDown` to A6, and `End`/`Home` stayed inside the row, with the tab stop following the selection. Opening the delete dialog and pressing `Q`, `A`, and `Z` produced no pad flash and no selection change; closing it restored the shortcuts. Creating a project announced `「検証」を作成しました` through the polite live region. An invalid import raised the error banner in the flow (`top: 72`, bottom `198`) with the first form field starting at `265`, so the banner no longer covered the field or the 作成 button; a repeated identical failure re-inserted the `role="alert"` node. At 390 px the step matrix kept its row label pinned at the scroller's left edge (`x 33`) at maximum scroll, the right-edge fade appeared only while steps were hidden (`data-overflow="true"`) and cleared at the end (`mask: none`), and the document width stayed 390 px. With `-webkit-text-size-adjust: 200%` at 320 px the document stayed 320 px wide, no pad or button overflowed its box, and the pad name clamped inside the pad. The bank segments measured 48 px wide after the change, and the language and sample selects drew a 3 px secondary focus ring (`rgb(98, 91, 113)`) on the field host. The manifest listed 192 px, 512 px, and maskable 512 px PNG icons plus a 180 px apple-touch-icon, and the service worker precached 11 entries. `navigator.storage.persist()` was called once after the first project write and was denied in the fresh headless profile, as Chrome does without install or engagement. The Material checker reported 0 findings for `src`; the browser smoke run reported 0 blocking findings and one tap-target warning for the 27 px select row inside its field. At 1280 x 900, 1366 x 768, 390 x 844, and 320 x 844 in light and dark the page showed 16 pads, 256 step cells, 9 cards, 0 px document overflow, no visible error, and no console errors.

@@ -8,7 +8,7 @@ Components live in `src/components`.
 
 - `ProjectList` creates, selects, and deletes local projects.
 - `ProjectEditor` owns the main workspace and project metadata editing.
-- `PadGrid` and `PadButton` render the 4x4 banked pad surface, desktop keyboard shortcuts for the selected bank, and release-based stopping for non-one-shot screen or keyboard triggers. Keyboard presses retain the original pad until release and drain held gated pads on bank changes, focus loss, page hiding, or unmount.
+- `PadGrid` and `PadButton` render the 4x4 banked pad surface, desktop keyboard shortcuts for the selected bank, and release-based stopping for non-one-shot screen or keyboard triggers. The surface is a single tab stop with a roving tabindex: arrows move by pad or row, Home/End by row edge, ctrl+Home/End to the grid edges, and Space or Enter plays the focused pad. Shortcuts stay inert while a modal dialog is open. Keyboard presses retain the original pad until release and drain held gated pads on bank changes, focus loss, page hiding, or unmount.
 - `SamplePanel` imports audio, assigns or clears samples, deletes assigned sample blobs, shows sample and MIDI mapping metadata, edits pad parameters including trim, gain, pan, pitch, MIDI note, and choke group, starts/cancels MIDI Learn, and can clear a pad MIDI note.
 - `SequencerPanel` shows the 16-step pattern for the visible bank, toggles steps, and controls transport playback, recording arm, and pattern clearing.
 - `MidiPanel` and `MidiMonitor` request Web MIDI access and show incoming messages.

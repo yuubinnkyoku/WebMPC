@@ -161,3 +161,34 @@ All three evaluators returned PASS. Remaining fixes from their reports:
 Rejected after measurement: "disabled buttons at 2.27:1" (that is MD3's 38% disabled
 on-surface, which WCAG exempts), and "project name wraps per character" (the round-3
 usability run reproduced it 0 times in 27 runs after the row fix).
+
+### Round 4 (keyboard/AT, touch and performance/PWA evaluators)
+
+| Area | Decision | Reason |
+| --- | --- | --- |
+| Pad surface keyboard model | One tab stop (the selected pad); arrows move by one cell or row, Home/End jump to the row edges, ctrl+Home/End to the grid edges; Space/Enter play; `aria-current` marks the selected pad | The surface cost 16 Tab presses to cross and had no arrow model, while the step matrix already had one. `aria-pressed` described a toggle the pads are not |
+| Pad shortcuts in dialogs | The window key handler returns while `m3e-dialog[open]` exists | `q`/`a`/`z` flashed and, with audio running, played pads behind a delete confirmation |
+| Project create result | `snackbar.projectCreated` reuses the polite live region | Creating a project changed only a visible count and announced nothing |
+| Error banner | `position: sticky` in flow under the app bar instead of `fixed` | The fixed banner covered the new-project field and the 作成 button at 390 px, and the field that failed at 1280 px |
+| Repeated error | `errorId` bumps per failure and keys the alert | A second identical failure mutated nothing, so it was never re-announced |
+| Stale error text | The message carries `lang` from the locale it was raised in | Service exceptions are thrown as translated strings and cannot re-render on a language switch; tagging them keeps pronunciation correct |
+| Step matrix first column | Row labels and the corner are `position: sticky; left: 0` | Scrolling to step 16 left the pad names 500 px off-screen, so steps lost their row identity |
+| Step matrix fade | `data-overflow` / `data-at-end` from a scroll and resize observer | The viewport-breakpoint mask dimmed a fully visible last column at 1280 px and still dimmed step 16 at maximum scroll |
+| Pad text at 200 % | Two-line clamp plus `overflow: hidden`; `m3e-button` capped at 100 % | Enlarged Japanese names painted over the next row and three buttons widened the document to 352 px at 320 px |
+| Pad surface width | 760 px cap, centred; 600 px under 820 px viewport height | The 640 px grid left a 272 px dead band inside a 912 px card; the nested scroller it had before sliced a pad row in half, so short screens now shrink the pads and let the page scroll |
+| PWA icons | 192/512 PNG, a full-bleed maskable 512, and a 180 px apple-touch-icon generated from `favicon.svg` | The manifest shipped one SVG parsed as 0x0, and `/apple-touch-icon.png` returned the SPA HTML |
+| Storage durability | `navigator.storage.persist()` after the first project write, import, or restore | IndexedDB is the only copy of a project; nothing asked the browser to keep it |
+| nginx | gzip on for the text bundle, immutable caching for `/assets/`, `no-cache` for `index.html` | The container served 1.0 MB uncompressed and gave hashed assets no cache lifetime |
+| Select fields | The field host carries the focus ring (`.select-field:focus-within`) | The native outline was removed on the select, leaving a 1.41:1 hairline as the only focus cue |
+| Bank segments | 48 px minimum width | A/B/C/D measured 41.5 px, under the 48 dp target |
+
+Found, not changed here:
+
+- Mobile first paint: the pad surface starts at 793 px on a 390x844 phone (rail 267 + header 190 + audio 135). Leading with the pads, or folding the rail into a drawer, is a `/redesign` change to the section order.
+- Landscape 844x390 is a ten-screen column, for the same reason.
+- The snackbar overlaps the top of the first pad row when the pads begin at the fold.
+- Error text raised as a thrown string keeps the language it was raised in; only new errors follow the active locale.
+- `m3e-dialog` exposes no description hook, so the consequence text is not the dialog's `aria-describedby`.
+- `m3e-slider-thumb` overwrites `aria-valuetext`, so the master gain is announced as 0.9 rather than 90 %.
+- The select row inside a form field is 27 px tall; the field host is the tap target.
+- No online/offline indicator, and the app still ships as one 228 KB gzip chunk.
