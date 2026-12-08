@@ -31,6 +31,10 @@ type AppState = {
   settings: SettingsState;
   triggeredPads: Record<string, number>;
   error?: string;
+  /** Bumped per failure so a repeated identical error is announced again. */
+  errorId: number;
+  /** Language the current message was raised in; thrown text cannot retranslate. */
+  errorLang?: string;
   notice?: LocalizedMessage & { id: number };
   setCurrentProjectId: (id?: string) => void;
   setSelectedBank: (bank: Bank) => void;
@@ -61,6 +65,7 @@ export const useAppStore = create<AppState>()(
   sync: { configured: false, signedIn: false, syncing: false, message: { key: "sync.status.notConfigured" } },
   settings: defaultUserSettings,
   triggeredPads: {},
+  errorId: 0,
   setCurrentProjectId: (id) => set({ currentProjectId: id }),
   setSelectedBank: (bank) => set({ selectedBank: bank }),
   setSelectedPadIndex: (index) => set({ selectedPadIndex: index }),
@@ -87,7 +92,12 @@ export const useAppStore = create<AppState>()(
       });
     }, 180);
   },
-  setError: (error) => set({ error }),
+  setError: (error) =>
+    set((state) => ({
+      error,
+      errorId: error ? state.errorId + 1 : state.errorId,
+      errorLang: error ? document.documentElement.lang || undefined : undefined
+    })),
   showNotice: (notice) => set({ notice: { ...notice, id: nextNoticeId++ } }),
   dismissNotice: () => set({ notice: undefined })
 }), {

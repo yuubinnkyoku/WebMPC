@@ -13,6 +13,8 @@ export default function App() {
   const currentProjectId = useAppStore((state) => state.currentProjectId);
   const setCurrentProjectId = useAppStore((state) => state.setCurrentProjectId);
   const error = useAppStore((state) => state.error);
+  const errorId = useAppStore((state) => state.errorId);
+  const errorLang = useAppStore((state) => state.errorLang);
   const setError = useAppStore((state) => state.setError);
   const notice = useAppStore((state) => state.notice);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -80,11 +82,11 @@ export default function App() {
         {loading ? <m3e-loading-indicator slot="trailing" aria-label={t("app.loadingProjects")} /> : null}
       </m3e-app-bar>
       {error ? (
-        <div className="error-region" role="alert">
+        <div className="error-region" role="alert" key={errorId}>
           <m3e-callout variant="error" className="error-callout">
             <m3e-icon slot="icon" name="error"></m3e-icon>
             <span slot="label">{t("app.errorTitle")}</span>
-            <span className="error-message">{error}</span>
+            <span className="error-message" lang={errorLang}>{error}</span>
           </m3e-callout>
           <m3e-icon-button aria-label={t("app.dismissError")} onClick={() => setError(undefined)}>
             <m3e-icon name="close"></m3e-icon>

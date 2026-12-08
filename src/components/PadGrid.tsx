@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { useT } from "../i18n/useT";
 import { SegmentedControl } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
@@ -8,6 +8,7 @@ import type { Bank, Pad, Sample } from "../types/models";
 import { ActiveInputs } from "../utils/activeInputs";
 import { BANKS } from "../utils/banks";
 import { getKeyboardPadIndex, getKeyboardPadLabel } from "../utils/keyboardPads";
+import { getNextPadIndex } from "../utils/padNavigation";
 import { shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PadButton } from "./PadButton";
@@ -18,9 +19,15 @@ type Props = {
   samples: Sample[];
 };
 
+/** A modal dialog owns the keyboard; pad shortcuts must not play behind it. */
+function hasOpenDialog(): boolean {
+  return document.querySelector("m3e-dialog[open]") !== null;
+}
+
 export function PadGrid({ pads, samples }: Props) {
   const t = useT();
   const activeKeyboardPads = useRef(new ActiveInputs<Pad>());
+  const gridRef = useRef<HTMLDivElement>(null);
   const selectedBank = useAppStore((state) => state.selectedBank);
   const audioReady = useAppStore((state) => state.audio.ready);
   const selectedPadIndex = useAppStore((state) => state.selectedPadIndex);
@@ -32,6 +39,22 @@ export function PadGrid({ pads, samples }: Props) {
   const showNotice = useAppStore((state) => state.showNotice);
 
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
+  // One tab stop for the whole pad surface; the selected pad is the entry point.
+  const rovingPadIndex = visiblePads.some((pad) => pad.padIndex === selectedPadIndex)
+    ? selectedPadIndex
+    : visiblePads[0]?.padIndex;
+
+  const onGridKeyDown = useCallback(
+    (event: ReactKeyboardEvent<HTMLDivElement>) => {
+      if (event.altKey || event.metaKey || rovingPadIndex === undefined) return;
+      const next = getNextPadIndex(rovingPadIndex, event.key, { ctrlKey: event.ctrlKey });
+      if (next === undefined) return;
+      event.preventDefault();
+      setSelectedPadIndex(next);
+      gridRef.current?.querySelector<HTMLButtonElement>(`[data-pad-index="${next}"]`)?.focus();
+    },
+    [rovingPadIndex, setSelectedPadIndex]
+  );
 
   const trigger = useCallback(async (pad: Pad) => {
     setSelectedPadIndex(pad.padIndex);
@@ -65,7 +88,7 @@ export function PadGrid({ pads, samples }: Props) {
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      if (event.repeat || shouldIgnorePadKeyboardEventTarget(event.target)) return;
+      if (event.repeat || shouldIgnorePadKeyboardEventTarget(event.target) || hasOpenDialog()) return;
       const padIndex = getKeyboardPadIndex(event.code);
       if (padIndex === undefined) return;
       const pad = visiblePads.find((item) => item.padIndex === padIndex);
@@ -110,7 +133,14 @@ export function PadGrid({ pads, samples }: Props) {
         />
       </PanelHeader>
       <div slot="content" className="panel-stack">
-        <div className="pad-grid" role="group" aria-label={t("pads.bankGrid", { bank: selectedBank })}>
+        <div
+          ref={gridRef}
+          className="pad-grid"
+          role="group"
+          aria-label={t("pads.bankGrid", { bank: selectedBank })}
+          aria-describedby="pad-grid-hint"
+          onKeyDown={onGridKeyDown}
+        >
           {visiblePads.map((pad) => (
             <PadButton
               key={pad.id}
@@ -119,13 +149,14 @@ export function PadGrid({ pads, samples }: Props) {
               selected={pad.padIndex === selectedPadIndex}
               active={Date.now() - (triggeredPads[`${pad.bank}:${pad.padIndex}`] ?? 0) < 180}
               shortcut={getKeyboardPadLabel(pad.padIndex)}
+              tabIndex={pad.padIndex === rovingPadIndex ? 0 : -1}
               onSelect={() => setSelectedPadIndex(pad.padIndex)}
               onTrigger={() => trigger(pad)}
               onStop={() => stop(pad)}
             />
           ))}
         </div>
-        <p className="supporting-text">
+        <p className="supporting-text" id="pad-grid-hint">
           {audioReady ? t("pads.hintReady") : t("pads.hintNoAudio")}
         </p>
       </div>

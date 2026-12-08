@@ -75,7 +75,7 @@ export function SelectField({ label, value, options, onChange, disabled, selectR
   const id = useId();
 
   return (
-    <m3e-form-field variant="outlined" float-label="always">
+    <m3e-form-field variant="outlined" float-label="always" className="select-field">
       <label slot="label" htmlFor={id}>
         {label}
       </label>

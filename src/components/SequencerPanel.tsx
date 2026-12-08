@@ -24,6 +24,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   const showNotice = useAppStore((state) => state.showNotice);
   const snapshot = useSyncExternalStore(sequencer.subscribe, sequencer.getSnapshot);
   const gridRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
   const [activeCell, setActiveCell] = useState({ row: 0, step: 0 });
   const [confirmClear, setConfirmClear] = useState(false);
   const padsRef = useRef(pads);
@@ -34,6 +35,27 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
   const steps = useMemo(() => Array.from({ length: snapshot.stepCount }, (_, index) => index), [snapshot.stepCount]);
   const sampleById = useMemo(() => new Map(samples.map((sample) => [sample.id, sample])), [samples]);
+
+  useEffect(() => {
+    const element = scrollRef.current;
+    if (!element) return;
+    // The right-edge fade is a cue for hidden steps, so it may only appear when
+    // the grid really overflows, and must clear once the end is reached.
+    const sync = () => {
+      const overflow = element.scrollWidth > element.clientWidth + 1;
+      const atEnd = element.scrollLeft + element.clientWidth >= element.scrollWidth - 1;
+      element.dataset.overflow = overflow ? "true" : "false";
+      element.dataset.atEnd = atEnd ? "true" : "false";
+    };
+    sync();
+    element.addEventListener("scroll", sync, { passive: true });
+    const observer = new ResizeObserver(sync);
+    observer.observe(element);
+    return () => {
+      element.removeEventListener("scroll", sync);
+      observer.disconnect();
+    };
+  }, []);
 
   useEffect(() => {
     setActiveCell((current) => {
@@ -157,7 +179,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
             {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: snapshot.events.length })}
             {snapshot.recording ? ` · ${t("sequencer.armed")}` : ""}
           </p>
-          <div className="sequence-scroll">
+          <div className="sequence-scroll" ref={scrollRef}>
             <div
               ref={gridRef}
               className="sequence-grid"

@@ -3,6 +3,7 @@ import { useT } from "../i18n/useT";
 import { ConfirmDialog, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
 import { createProject, deleteProject } from "../services/storage";
+import { requestPersistentStorage } from "../services/storagePersistence";
 import { useAppStore } from "../store/useAppStore";
 import type { Project } from "../types/models";
 import { formatShortDate } from "../utils/format";
@@ -39,9 +40,12 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
     creatingRef.current = true;
     try {
       const project = await createProject(normalized);
+      // Local data is the only copy; ask the browser not to evict it.
+      void requestPersistentStorage();
       lastCreatedName.current = project.name;
       setName(project.name);
       await onRefresh(project.id);
+      showNotice({ key: "snackbar.projectCreated", params: { name: project.name } });
       // Keep the keyboard user in the flow: the new project is now selected and
       // its row exists, so hand focus to the name field for the next edit.
       nameInput.current?.focus();

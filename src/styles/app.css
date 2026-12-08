@@ -16,8 +16,15 @@ body {
   min-height: 100%;
 }
 
+/* The app bar is sticky, so a focused field must not scroll under it. */
+html {
+  scroll-padding-top: 80px;
+}
+
 body {
   min-width: 320px;
+  /* The manifest runs standalone with viewport-fit=cover. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   background: var(--md-sys-color-surface);
   color: var(--md-sys-color-on-surface);
   font-family: var(--md-sys-typescale-body-large-font);
@@ -51,6 +58,13 @@ m3e-slider {
   width: 100%;
 }
 
+/* A long label at enlarged text must wrap or clip inside its own card instead
+   of widening the document. */
+m3e-button {
+  max-width: 100%;
+  min-width: 0;
+}
+
 /* The slider handle defaults to a 4px bar, which reads as a dead track end
    rather than a grip. MD3's slider handle is 4px only at the ends; give the
    rest state enough width to look like something you can drag. */
@@ -71,6 +85,18 @@ m3e-form-field select {
   outline: none;
   cursor: pointer;
   appearance: none;
+}
+
+/* A select fills the field, so the field itself carries the focus ring. */
+m3e-form-field.select-field:focus-within {
+  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-secondary);
+  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+}
+
+/* Bank segments were 41.5 px wide, just under the 48 dp touch target. */
+m3e-button-segment {
+  min-width: var(--md-sys-measurement-space600);
 }
 
 .select-arrow {
@@ -110,17 +136,16 @@ m3e-form-field select {
   position: sticky;
   top: 0;
   z-index: 10;
+  padding-top: env(safe-area-inset-top);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
-/* The error floats above the content instead of sitting in the flow: it stays
-   pinned below the app bar, so a failure from a card far down the page is
-   visible where the user acted, and nothing has to scroll away to show it. */
+/* The error reserves its own space and pins below the app bar. Overlaying the
+   content hid the field or button that caused the failure. */
 .error-region {
-  position: fixed;
+  position: sticky;
   z-index: 4;
-  inset-inline: 0;
-  top: 72px;
+  top: calc(72px + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -344,22 +369,23 @@ m3e-form-field select {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  /* Pads are square; without a ceiling a wide row turns them into huge blocks. */
-  max-width: 640px;
+  /* Pads are square; without a ceiling a wide row turns them into huge blocks.
+     Centre the surface so the card does not end in a dead band on wide screens. */
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
 }
 
-/* On a short viewport the pad surface would push the sequencer entirely below
-   the fold. Keep the pads at a workable size and let the grid scroll instead. */
+#pad-grid-hint {
+  max-width: 760px;
+  margin-inline: auto;
+}
+
+/* On a short laptop screen, keep the whole pad surface reachable by page scroll.
+   A nested scroller would slice a row in half and hide half the instrument. */
 @media (max-height: 820px) and (min-width: 981px) {
   .pad-grid {
-    max-height: calc(100vh - 620px);
-    min-height: 232px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
-    scrollbar-color: var(--md-sys-color-primary) transparent;
-    /* Fade the cut edge so a clipped row reads as "more below", not as damage. */
-    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
+    max-width: 600px;
   }
 }
 
@@ -381,6 +407,8 @@ m3e-form-field select {
   text-align: left;
   touch-action: manipulation;
   user-select: none;
+  /* Enlarged text must not paint outside the pad. */
+  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
   transition: background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
 }
@@ -450,6 +478,10 @@ m3e-form-field select {
 }
 
 .pad-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   overflow-wrap: anywhere;
   font-family: var(--md-sys-typescale-body-medium-font);
   font-size: var(--md-sys-typescale-body-medium-size);
@@ -505,7 +537,7 @@ m3e-form-field select {
 }
 
 @media (max-width: 1340px) {
-  .sequence-scroll {
+  .sequence-scroll[data-overflow="true"]:not([data-at-end="true"]) {
     mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
   }
 }
@@ -528,7 +560,19 @@ m3e-form-field select {
   font-weight: var(--md-sys-typescale-label-large-weight);
 }
 
+.sequence-corner {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--md-sys-color-surface);
+}
+
 .sequence-pad-label {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  padding-inline: 2px 6px;
+  background: var(--md-sys-color-surface);
   overflow: hidden;
   color: var(--md-sys-color-on-surface-variant);
   font-family: var(--md-sys-typescale-label-medium-font);

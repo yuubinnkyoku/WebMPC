@@ -8,12 +8,13 @@ type Props = {
   selected: boolean;
   active: boolean;
   shortcut?: string;
+  tabIndex: number;
   onSelect: () => void;
   onTrigger: () => void;
   onStop: () => void;
 };
 
-export function PadButton({ pad, sample, selected, active, shortcut, onSelect, onTrigger, onStop }: Props) {
+export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, onSelect, onTrigger, onStop }: Props) {
   const sampleName = formatPadSampleLabel(sample);
   const midiLabel = formatPadMidiLabel(pad);
 
@@ -39,8 +40,10 @@ export function PadButton({ pad, sample, selected, active, shortcut, onSelect, o
   return (
     <button
       type="button"
+      data-pad-index={pad.padIndex}
+      tabIndex={tabIndex}
       aria-label={formatPadAriaLabel(pad, sample, shortcut)}
-      aria-pressed={selected}
+      aria-current={selected ? "true" : undefined}
       className={`pad ${selected ? "selected" : ""} ${active ? "active" : ""}`}
       onClick={(event) => {
         if (event.detail === 0) {
