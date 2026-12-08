@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useT } from "../i18n/useT";
 import { TextField } from "../m3e/controls";
 import { getSyncMetadata } from "../services/storage";
+import { requestPersistentStorage } from "../services/storagePersistence";
 import { getSyncState, listRemoteProjects, restoreRemoteProject, signIn, signOut, syncProject, type RemoteProjectSummary } from "../services/sync";
 import { useAppStore } from "../store/useAppStore";
 import { formatTimestamp } from "../utils/format";
@@ -74,6 +75,7 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
     try {
       setSync({ ...getSyncState(), syncing: true, message: { key: "sync.status.restoring" } });
       const project = await restoreRemoteProject(remoteId);
+      void requestPersistentStorage();
       await onRefresh(project.id);
       await refreshLastSyncedAt(project.id);
       setSync({ ...getSyncState(), message: { key: "sync.status.restored", params: { name: project.name } } });

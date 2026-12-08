@@ -4,6 +4,7 @@ import type { LanguagePreference } from "../i18n/translate";
 import { SelectField, SliderField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
 import { downloadProject, importProjectFile } from "../services/exportImport";
+import { requestPersistentStorage } from "../services/storagePersistence";
 import { useAppStore } from "../store/useAppStore";
 import { PanelHeader } from "./PanelHeader";
 
@@ -26,6 +27,7 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
     if (!file) return;
     try {
       const project = await importProjectFile(file);
+      void requestPersistentStorage();
       await onRefresh(project.id);
       showNotice({ key: "snackbar.projectImported", params: { name: project.name } });
     } catch (error) {
