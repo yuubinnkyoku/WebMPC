@@ -16,12 +16,13 @@ export default defineConfig({
       includeAssets: ["favicon.svg"],
       manifest: {
         name: "WebMPC",
+        lang: "ja",
         short_name: "WebMPC",
-        description: "Local-first browser MPC sampler",
+        description: "ローカルファーストのブラウザ MPC サンプラー",
         start_url: "/",
         scope: "/",
-        theme_color: "#101418",
-        background_color: "#101418",
+        theme_color: "#fef7ff",
+        background_color: "#fef7ff",
         display: "standalone",
         icons: [
           {

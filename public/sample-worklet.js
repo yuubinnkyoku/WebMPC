@@ -5,6 +5,7 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
     super();
     this.samples = new Map();
     this.voices = [];
+    this.frameCount = 0;
     this.port.onmessage = (event) => this.handleMessage(event.data);
   }
 
@@ -38,17 +39,29 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
     if (message.type === "trigger") {
       const sample = this.samples.get(message.sampleId);
       if (!sample || sample.length === 0) return;
-      if (message.chokeGroup) {
-        for (const voice of this.voices) {
-          if (voice.chokeGroup === message.chokeGroup) {
-            voice.stopping = true;
-            voice.releaseAge = 0;
-          }
-        }
-      }
+      const delayFrames = Math.max(0, Math.round((message.delaySeconds ?? 0) * sampleRate));
+      const scheduledStartFrame = this.frameCount + delayFrames;
+      const gateFrames =
+        typeof message.gateSeconds === "number" && message.gateSeconds > 0
+          ? Math.max(1, Math.round(message.gateSeconds * sampleRate))
+          : undefined;
+      const scheduledStopFrame = gateFrames === undefined ? undefined : scheduledStartFrame + gateFrames;
       const startFrame = Math.max(0, Math.floor(((message.startMs ?? 0) / 1000) * sample.sampleRate));
       const endFrame = message.endMs === undefined ? sample.length : Math.min(sample.length, Math.floor((message.endMs / 1000) * sample.sampleRate));
       if (endFrame <= startFrame) return;
+      if (message.chokeGroup) {
+        for (const voice of this.voices) {
+          if (voice.chokeGroup !== message.chokeGroup) continue;
+          if (voice.scheduledStartFrame > scheduledStartFrame) continue;
+          const stopFrame = Math.min(voice.scheduledStopFrame ?? Infinity, scheduledStartFrame);
+          if (stopFrame <= this.frameCount) {
+            voice.stopping = true;
+            voice.releaseAge = 0;
+          } else {
+            voice.scheduledStopFrame = Math.max(this.frameCount, stopFrame);
+          }
+        }
+      }
       this.voices.push({
         padId: message.padId,
         sampleId: message.sampleId,
@@ -63,17 +76,19 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
         age: 0,
         stopping: false,
         releaseAge: 0,
-        chokeGroup: message.chokeGroup
+        chokeGroup: message.chokeGroup,
+        scheduledStartFrame,
+        scheduledStopFrame
       });
       return;
     }
 
     if (message.type === "stopPad") {
+      const delayFrames = Math.max(0, Math.round((message.delaySeconds ?? 0) * sampleRate));
+      const stopFrame = this.frameCount + delayFrames;
       for (const voice of this.voices) {
-        if (voice.padId === message.padId) {
-          voice.stopping = true;
-          voice.releaseAge = 0;
-        }
+        if (voice.padId !== message.padId) continue;
+        voice.scheduledStopFrame = Math.max(this.frameCount, Math.min(voice.scheduledStopFrame ?? Infinity, stopFrame));
       }
       return;
     }
@@ -99,8 +114,14 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
     left.fill(0);
     if (right !== left) right.fill(0);
 
+    const blockStart = this.frameCount;
+    const blockEnd = blockStart + left.length;
     const remaining = [];
     for (const voice of this.voices) {
+      if (voice.scheduledStartFrame >= blockEnd && !voice.stopping) {
+        remaining.push(voice);
+        continue;
+      }
       const leftSource = voice.sample.channels[0];
       const rightSource = voice.sample.channels[1] ?? leftSource;
       const totalOutputFrames = (voice.endFrame - voice.startFrame) / voice.step;
@@ -110,8 +131,13 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
       const rightGain = voice.gain * (voice.pan >= 0 ? 1 : 1 + voice.pan);
 
       for (let frame = 0; frame < left.length; frame += 1) {
+        const absoluteFrame = blockStart + frame;
+        if (absoluteFrame < voice.scheduledStartFrame) continue;
         if (voice.position >= voice.endFrame) break;
         if (voice.stopping && voice.releaseAge >= releaseFrames) break;
+        if (!voice.stopping && voice.scheduledStopFrame !== undefined && absoluteFrame >= voice.scheduledStopFrame) {
+          voice.stopping = true;
+        }
         const sourceIndex = Math.floor(voice.position);
         const fraction = voice.position - sourceIndex;
         const nextIndex = Math.min(sourceIndex + 1, voice.endFrame - 1);
@@ -132,6 +158,7 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
       if (voice.position < voice.endFrame && (!voice.stopping || voice.releaseAge < releaseFrames)) remaining.push(voice);
     }
     this.voices = remaining;
+    this.frameCount = blockEnd;
     return true;
   }
 }

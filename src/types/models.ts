@@ -64,6 +64,27 @@ export type SyncMetadata = {
   updatedAt: number;
 };
 
+export type SequencePattern = {
+  id: string;
+  projectId: string;
+  name: string;
+  stepCount: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
+export type SequenceEvent = {
+  id: string;
+  projectId: string;
+  patternId: string;
+  padId: string;
+  step: number;
+  velocity: number;
+  lengthSteps: number;
+  createdAt: number;
+  updatedAt: number;
+};
+
 export type MidiMessage = {
   id: string;
   receivedAt: number;
@@ -84,4 +105,6 @@ export type ExportedProject = {
   pads: Pad[];
   samples: Array<Sample & { dataUrl: string }>;
   midiMappings: MidiMapping[];
+  patterns?: SequencePattern[];
+  sequenceEvents?: SequenceEvent[];
 };
