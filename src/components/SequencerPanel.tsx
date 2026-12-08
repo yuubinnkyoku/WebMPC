@@ -1,5 +1,5 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { KeyboardEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { CSSProperties, KeyboardEvent } from "react";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog } from "../m3e/controls";
 import { sequencer } from "../services/sequencer";
@@ -137,15 +137,15 @@ export function SequencerPanel({ project, pads, samples }: Props) {
 
   return (
     <>
-      <m3e-card variant="outlined" className="panel">
+      <m3e-card variant="outlined" className="panel sequence-panel">
         <PanelHeader title={t("sequencer.title")}>
           <m3e-button variant="filled" disabled={!ready || !audioReady} onClick={togglePlayback}>
             <m3e-icon slot="icon" name={snapshot.playing ? "stop" : "play_arrow"}></m3e-icon>
             {snapshot.playing ? t("sequencer.stop") : t("sequencer.play")}
           </m3e-button>
-          <m3e-button variant="tonal" toggle selected={snapshot.recording} disabled={!ready || !audioReady} onClick={() => sequencer.setRecording(!snapshot.recording)}>
+          <m3e-button variant="tonal" toggle selected={snapshot.recording} className={snapshot.recording ? "recording" : undefined} disabled={!ready || !audioReady} onClick={() => sequencer.setRecording(!snapshot.recording)}>
             <m3e-icon slot="icon" name="fiber_manual_record"></m3e-icon>
-            {t("sequencer.record")}
+            {snapshot.recording ? t("sequencer.recording") : t("sequencer.record")}
           </m3e-button>
           <m3e-button variant="text" disabled={!ready || snapshot.events.length === 0} onClick={() => setConfirmClear(true)}>
             <m3e-icon slot="icon" name="delete"></m3e-icon>
@@ -161,25 +161,31 @@ export function SequencerPanel({ project, pads, samples }: Props) {
             <div
               ref={gridRef}
               className="sequence-grid"
-              role="group"
+              role="grid"
               aria-label={t("sequencer.grid")}
-              style={{ gridTemplateColumns: `minmax(96px, 1.2fr) repeat(${snapshot.stepCount}, minmax(48px, 1fr))` }}
+              aria-rowcount={visiblePads.length + 1}
+              aria-colcount={snapshot.stepCount + 1}
+              style={{ "--sequence-step-count": snapshot.stepCount } as CSSProperties}
               onKeyDown={moveCellFocus}
             >
-              <span className="sequence-corner" aria-hidden="true" />
-              {steps.map((step) => (
-                <span
-                  key={step}
-                  className={`sequence-step-number${step % 4 === 0 ? " beat" : ""}${snapshot.position === step ? " current" : ""}`}
-                >
-                  {step + 1}
-                </span>
-              ))}
+              <div className="sequence-row" role="row" aria-rowindex={1}>
+                <span className="sequence-corner" role="columnheader" aria-label={t("sequencer.padColumn")} />
+                {steps.map((step) => (
+                  <span
+                    key={step}
+                    role="columnheader"
+                    aria-label={t("sequencer.stepColumn", { step: step + 1 })}
+                    className={`sequence-step-number${step % 4 === 0 ? " beat" : ""}${snapshot.position === step ? " current" : ""}`}
+                  >
+                    {step + 1}
+                  </span>
+                ))}
+              </div>
               {visiblePads.map((pad, row) => {
                 const sampleName = sampleById.get(pad.sampleId ?? "")?.name;
                 return (
-                  <Fragment key={pad.id}>
-                    <span className="sequence-pad-label" title={sampleName ?? t("sequencer.noSample")}>
+                  <div key={pad.id} className="sequence-row" role="row" aria-rowindex={row + 2}>
+                    <span className="sequence-pad-label" role="rowheader" title={sampleName ?? t("sequencer.noSample")}>
                       {pad.padIndex + 1} {sampleName ?? t("sequencer.empty")}
                     </span>
                     {steps.map((step) => {
@@ -188,9 +194,15 @@ export function SequencerPanel({ project, pads, samples }: Props) {
                         <button
                           key={step}
                           type="button"
-                          className={`sequence-cell${event ? " filled" : ""}${snapshot.position === step ? " current" : ""}`}
-                          aria-label={t("sequencer.cellAria", { pad: pad.padIndex + 1, step: step + 1 })}
-                          aria-pressed={Boolean(event)}
+                          role="gridcell"
+                          aria-selected={Boolean(event)}
+                          aria-current={snapshot.position === step ? "true" : undefined}
+                          className={`sequence-cell${step % 4 === 0 ? " beat" : ""}${event ? " filled" : ""}${snapshot.position === step ? " current" : ""}`}
+                          aria-label={
+                            event
+                              ? t("sequencer.cellAriaOn", { pad: pad.padIndex + 1, step: step + 1 })
+                              : t("sequencer.cellAria", { pad: pad.padIndex + 1, step: step + 1 })
+                          }
                           title={t("sequencer.cellTitle", { pad: pad.padIndex + 1, step: step + 1 })}
                           data-row={row}
                           data-step={step}
@@ -201,7 +213,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
                         />
                       );
                     })}
-                  </Fragment>
+                  </div>
                 );
               })}
             </div>

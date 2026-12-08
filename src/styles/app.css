@@ -51,6 +51,15 @@ m3e-slider {
   width: 100%;
 }
 
+/* The slider handle defaults to a 4px bar, which reads as a dead track end
+   rather than a grip. MD3's slider handle is 4px only at the ends; give the
+   rest state enough width to look like something you can drag. */
+m3e-slider-thumb {
+  --m3e-slider-thumb-width: var(--md-sys-measurement-space200);
+  --m3e-slider-thumb-pressed-width: var(--md-sys-measurement-space150);
+  --m3e-slider-thumb-color: var(--md-sys-color-primary);
+}
+
 m3e-form-field select {
   width: 100%;
   min-height: 24px;
@@ -104,12 +113,20 @@ m3e-form-field select {
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
+/* The error floats above the content instead of sitting in the flow: it stays
+   pinned below the app bar, so a failure from a card far down the page is
+   visible where the user acted, and nothing has to scroll away to show it. */
 .error-region {
+  position: fixed;
+  z-index: 4;
+  inset-inline: 0;
+  top: 72px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 16px 16px 0;
-  scroll-margin-top: 80px;
+  max-width: 1600px;
+  margin: 0 auto;
+  padding: 8px 16px 0;
 }
 
 .error-callout {
@@ -143,7 +160,10 @@ m3e-form-field select {
   max-width: 1600px;
   margin: 0 auto;
   padding: 16px;
-  grid-template-columns: minmax(280px, 320px) minmax(0, 1fr);
+  /* Rail, then the main column. The rail is dropped below 980px. It needs
+     enough width for a project name, its date, and the delete button on one
+     row; narrow rails wrap the name one character per line. */
+  grid-template-columns: minmax(272px, 320px) minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }
@@ -164,7 +184,8 @@ m3e-form-field select {
 
 .workspace {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto auto;
   gap: 16px;
   align-items: start;
 }
@@ -175,6 +196,34 @@ m3e-form-field select {
   min-width: 0;
   flex-direction: column;
   gap: 16px;
+}
+
+/* Reading and visual order: pads, then the 16-step matrix, then the property
+   cards. The matrix takes its own full-width row because 16 tappable columns
+   need about 930 px, more than the stage column can give. */
+.stage {
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+.sequence-panel {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.side {
+  grid-column: 1 / -1;
+  grid-row: 3;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+
+/* The property cards pair up while there is room, then stack on a phone. */
+@media (max-width: 720px) {
+  .side {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .panel-stack {
@@ -273,6 +322,17 @@ m3e-form-field select {
   min-width: 0;
 }
 
+/* Give the name the whole row and let it ellipsize; the date never competes
+   with it, so a Japanese title no longer wraps one character per line. */
+.project-row-name,
+.project-row-date {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .project-row-current {
   --m3e-list-item-container-color: var(--md-sys-color-secondary-container);
   --m3e-list-item-label-text-color: var(--md-sys-color-on-secondary-container);
@@ -284,6 +344,23 @@ m3e-form-field select {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+  /* Pads are square; without a ceiling a wide row turns them into huge blocks. */
+  max-width: 640px;
+}
+
+/* On a short viewport the pad surface would push the sequencer entirely below
+   the fold. Keep the pads at a workable size and let the grid scroll instead. */
+@media (max-height: 820px) and (min-width: 981px) {
+  .pad-grid {
+    max-height: calc(100vh - 620px);
+    min-height: 232px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--md-sys-color-primary) transparent;
+    /* Fade the cut edge so a clipped row reads as "more below", not as damage. */
+    mask-image: linear-gradient(to bottom, black calc(100% - 24px), transparent);
+  }
 }
 
 .pad {
@@ -392,16 +469,45 @@ m3e-form-field select {
 }
 
 .sequence-scroll {
+  --sequence-label-width: 96px;
   overflow-x: auto;
   overflow-y: hidden;
   padding-bottom: 4px;
 }
 
+/* All 16 steps fit the card at every width; the pad-name gutter shrinks
+   before the cells do so a step never leaves the visible area. */
 .sequence-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.sequence-row {
   display: grid;
-  min-width: 932px;
+  grid-template-columns: var(--sequence-label-width) repeat(var(--sequence-step-count, 16), minmax(0, 1fr));
   align-items: center;
   gap: 4px;
+}
+
+/* The grid fills the card: 16 columns stretch to share the width and never
+   shrink below 44 px, which keeps every step tappable. When the card is still
+   too narrow for that floor the grid scrolls inside its own scroller, with a
+   visible bar and a right-edge fade so the hidden steps are discoverable. The
+   document itself never overflows. */
+.sequence-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--md-sys-color-primary) transparent;
+}
+
+.sequence-grid {
+  min-width: calc(var(--sequence-label-width) + var(--sequence-step-count, 16) * 44px + var(--sequence-step-count, 16) * 4px);
+}
+
+@media (max-width: 1340px) {
+  .sequence-scroll {
+    mask-image: linear-gradient(to right, black calc(100% - 32px), transparent);
+  }
 }
 
 .sequence-step-number {
@@ -432,14 +538,35 @@ m3e-form-field select {
   white-space: nowrap;
 }
 
+/* Record is a tonal toggle, so the selected fill alone is subtle next to the
+   filled Play button. A recording arm also switches its label and icon color so
+   the state is readable without reading the summary line. */
+m3e-button.recording {
+  --m3e-filled-tonal-button-label-text-color: var(--md-sys-color-on-error-container);
+  --m3e-filled-tonal-button-container-color: var(--md-sys-color-error-container);
+  --m3e-filled-tonal-button-icon-color: var(--md-sys-color-on-error-container);
+}
+
+m3e-button.recording m3e-icon {
+  color: var(--md-sys-color-error);
+}
+
 .sequence-cell {
   position: relative;
+  min-width: 0;
   min-height: 48px;
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--md-sys-shape-corner-extra-small);
   background: var(--md-sys-color-surface-container);
   cursor: pointer;
   transition: background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+}
+
+/* Downbeat columns carry a leading rule so the 16 steps read as four beats
+   rather than one undifferentiated row. */
+.sequence-cell.beat {
+  border-inline-start-width: 2px;
+  border-inline-start-color: var(--md-sys-color-outline);
 }
 
 .sequence-cell:hover {
@@ -466,9 +593,23 @@ m3e-form-field select {
   background: var(--md-sys-color-on-primary);
 }
 
+/* Playhead: a filled step already uses primary, so the current column switches
+   to the tertiary role instead of relying on an outline that vanishes into the
+   filled cells. */
 .sequence-cell.current {
-  outline: 2px solid var(--md-sys-color-tertiary);
-  outline-offset: 1px;
+  border-color: var(--md-sys-color-tertiary);
+  /* Solid tertiary clears 3:1 against an empty cell in both themes, so the
+     playhead is visible without reading the step numbers. */
+  background: var(--md-sys-color-tertiary);
+}
+
+.sequence-cell.filled.current {
+  background: var(--md-sys-color-tertiary);
+  border-color: var(--md-sys-color-tertiary);
+}
+
+.sequence-cell.filled.current::after {
+  background: var(--md-sys-color-on-tertiary);
 }
 
 .sequence-cell:focus-visible {
@@ -563,18 +704,6 @@ m3e-form-field select {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-}
-
-@media (max-width: 1180px) {
-  .workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .side {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
-  }
 }
 
 @media (max-width: 980px) {

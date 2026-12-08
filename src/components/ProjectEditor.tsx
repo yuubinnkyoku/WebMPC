@@ -96,7 +96,10 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
     if (!project) return;
     const bpm = parseRequiredNumberInput(draftBpm);
     if (bpm === undefined || bpm < 20 || bpm > 300) {
+      // An empty or non-numeric draft cannot be saved. Restore the stored value
+      // so the field never looks erased, and say why nothing changed.
       setBpmError(true);
+      setDraftBpm(String(project.bpm));
       return;
     }
     setBpmError(false);
@@ -139,7 +142,6 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
               supportingText={t("project.bpmRange")}
               onChange={(value) => {
                 setDraftBpm(value);
-                setBpmError(false);
               }}
               onBlur={saveBpmDraft}
               onKeyDown={saveOnEnter}
@@ -151,8 +153,8 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
       <div className="workspace">
         <div className="stage">
           <PadGrid pads={pads} samples={samples} />
-          <SequencerPanel project={project} pads={pads} samples={samples} />
         </div>
+        <SequencerPanel project={project} pads={pads} samples={samples} />
         <div className="side">
           <SamplePanel projectId={project.id} pads={pads} samples={samples} onRefresh={onRefresh} />
           <MidiPanel projectId={project.id} pads={pads} onRefresh={onRefresh} />

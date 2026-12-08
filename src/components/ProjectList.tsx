@@ -5,7 +5,7 @@ import { audioEngine } from "../services/audio";
 import { createProject, deleteProject } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Project } from "../types/models";
-import { formatTimestamp } from "../utils/format";
+import { formatShortDate } from "../utils/format";
 import { normalizeProjectName } from "../utils/projectName";
 import { PanelHeader } from "./PanelHeader";
 
@@ -22,15 +22,33 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
   const showNotice = useAppStore((state) => state.showNotice);
   const [name, setName] = useState(t("projects.defaultName"));
   const [pendingDelete, setPendingDelete] = useState<Project>();
+  const creatingRef = useRef(false);
+  const lastCreatedName = useRef<string | undefined>(undefined);
   const nameInput = useRef<HTMLInputElement>(null);
 
   async function create() {
+    const normalized = normalizeProjectName(name);
+    // One intent, one project: ignore repeats while the write is in flight, and
+    // ignore a second press on the name that was just created. Otherwise a held
+    // Enter or a double click silently duplicates an identical project.
+    if (creatingRef.current) return;
+    if (normalized === lastCreatedName.current) {
+      showNotice({ key: "snackbar.projectExists" });
+      return;
+    }
+    creatingRef.current = true;
     try {
-      const project = await createProject(normalizeProjectName(name));
+      const project = await createProject(normalized);
+      lastCreatedName.current = project.name;
       setName(project.name);
       await onRefresh(project.id);
+      // Keep the keyboard user in the flow: the new project is now selected and
+      // its row exists, so hand focus to the name field for the next edit.
+      nameInput.current?.focus();
     } catch (error) {
       setError(error instanceof Error ? error.message : t("error.project.create"));
+    } finally {
+      creatingRef.current = false;
     }
   }
 
@@ -69,7 +87,10 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
               label={t("projects.newName")}
               inputRef={nameInput}
               value={name}
-              onChange={setName}
+              onChange={(value) => {
+                setName(value);
+                lastCreatedName.current = undefined;
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void create();
               }}
@@ -89,8 +110,10 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
                   <m3e-list-item key={project.id} className={current ? "project-row project-row-current" : "project-row"}>
                     <m3e-list-item-button aria-current={current ? "page" : undefined} onClick={() => void select(project)}>
                       {current ? <m3e-icon slot="leading" name="check"></m3e-icon> : null}
-                      {project.name}
-                      <span slot="supporting-text">{formatTimestamp(project.updatedAt)}</span>
+                      <span className="project-row-name">{project.name}</span>
+                      <span slot="supporting-text" className="project-row-date">
+                        {formatShortDate(project.updatedAt)}
+                      </span>
                     </m3e-list-item-button>
                     <m3e-icon-button slot="trailing" aria-label={t("projects.deleteAria", { name: project.name })} onClick={() => setPendingDelete(project)}>
                       <m3e-icon name="delete"></m3e-icon>

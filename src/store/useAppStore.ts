@@ -6,6 +6,9 @@ import type { Bank, MidiMessage } from "../types/models";
 import { prependMidiMessage } from "../utils/midiHistory";
 import { defaultUserSettings, normalizeMasterGain, normalizeUserSettings, type UserSettings } from "../utils/settings";
 
+/** Distinguishes repeats of the same message so the live region re-announces. */
+let nextNoticeId = 1;
+
 type SyncViewState = {
   configured: boolean;
   signedIn: boolean;
@@ -28,7 +31,7 @@ type AppState = {
   settings: SettingsState;
   triggeredPads: Record<string, number>;
   error?: string;
-  notice?: LocalizedMessage;
+  notice?: LocalizedMessage & { id: number };
   setCurrentProjectId: (id?: string) => void;
   setSelectedBank: (bank: Bank) => void;
   setSelectedPadIndex: (index: number) => void;
@@ -85,7 +88,7 @@ export const useAppStore = create<AppState>()(
     }, 180);
   },
   setError: (error) => set({ error }),
-  showNotice: (notice) => set({ notice }),
+  showNotice: (notice) => set({ notice: { ...notice, id: nextNoticeId++ } }),
   dismissNotice: () => set({ notice: undefined })
 }), {
   name: "webmpc-settings",

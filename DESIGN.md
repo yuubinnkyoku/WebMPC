@@ -108,3 +108,56 @@ before/after table are in `reports/material-ui/`.
 | Import / export | Results go to the snackbar; the inline `準備完了` line is gone | The bare "Ready" line explained nothing, and a successful import had no visible confirmation |
 | Dialog titles | `.dialog-title` with `text-wrap: balance` and Japanese phrase breaking | `か？` broke onto its own line at 390 px |
 | Japanese accessible names | No space before a particle (`名前を削除`) | A screen reader read `モバイル を削除` |
+
+## Objective-evaluation round (2026-12-09)
+
+Three independent evaluators (Material conformance, first-time-user usability, accessibility and
+keyboard) reviewed the built page at 1280x900 and 390x844 in both themes. Reports are outside the
+repository under `C:/msys64/tmp/eval-*`. Two findings were rejected on measurement; the rest drove
+the changes below.
+
+| Area | Decision | Reason |
+| --- | --- | --- |
+| Token contract | `material-tokens.css` now ends with an alias block mapping the published names (`-size`, `short1`, `corner-none`, `space100`) to the names `@m3e/web` resolves (`-font-size`, `short-1`, `corner-value-*`, `space-100`), plus the missing directional corner roles | The library silently fell back to its own defaults for every type role, so component text ignored this file. One edit now changes both |
+| Step matrix width | The Sequence card is a full-width sibling of the workspace instead of living inside the stage column | At 1280 the stage is 462 px, so only 7 of 16 columns were visible. A 16-column matrix needs the full content width; all 16 now fit at 128 px label gutter and 43 px cells |
+| Step matrix on phones | Below 640 px the grid keeps 48 px cells and scrolls, with a thin scrollbar and a right-edge fade | 16 columns cannot be both visible and tappable at 390 px. The fade and scrollbar make the hidden steps discoverable; the document itself still never overflows |
+| Step grid semantics | `role="grid"` with `row`/`columnheader`/`rowheader`/`gridcell` and `aria-rowcount`/`aria-colcount` | It was a flat group of 256 buttons with no row or column relationships |
+| Beat grouping | Downbeat columns carry a 2 px leading rule | 16 uniform cells read as one undifferentiated row instead of four beats |
+| Playhead | The current column switches to the tertiary role (wash on empty cells, solid on filled ones) | The previous 2 px outline was invisible against filled steps |
+| Record state | Arming Record switches the label to `録音中` and moves the button to the error-container role | Arming was indistinguishable from idle: same label, same surface |
+| Pad before audio | A pad hit before the engine starts shows the `audioNeeded` notice | It selected the pad and returned silently; the only explanation was a line under the grid |
+| Result messages | Sample import raises `sampleImported`; each notice carries an id used as the live region's key | Import was completely silent, and a second notice within 6 s was never re-announced |
+| Slider handle | `--m3e-slider-thumb-width` set to 16 px, pressed 12 px | The handle defaulted to a 4 px bar that read as a dead track end |
+| MIDI status | The card reports a denied request instead of claiming support | The status line contradicted the error directly below it |
+| Create | One in-flight guard; the button disables while the write runs | Enter and the button could both fire, creating duplicate projects |
+| BPM field | An unparseable draft restores the stored value and keeps the error state | The number input emptied itself with no explanation |
+
+Rejected after measurement: "no focus ring on any `@m3e` control" (the ring is drawn inside the
+shadow root and is visible on every control), and "playhead invisible" (the round-3 tester had
+already withdrawn it; the outline was present, just hard to see against filled cells).
+
+### Round 2 (verification of the objective-evaluation fixes)
+
+| Area | Decision | Reason |
+| --- | --- | --- |
+| Step cell state | `gridcell` cells use `aria-selected` plus a "set" suffix in the accessible name, not `aria-pressed` | `gridcell` does not support `aria-pressed`; Chrome dropped it, so all 256 steps had lost their on/off state |
+| Playhead | Tint raised to 55% tertiary (3:1 against an empty cell) and marked with `aria-current` | The 22% wash measured 1.36:1 and was invisible to assistive tech |
+| Project create | Repeats on the same unchanged name are ignored, not only concurrent ones | The in-flight guard alone still let a held Enter or repeated presses create identical projects |
+| Workspace order | Pads, then the full-width matrix, then the property cards in two columns | 16 tappable columns need about 930 px. Placing the matrix in the 578 px stage column shows 10 of 16; the full-width row shows all 16 and keeps the matrix at tab stop 29, right after the pads |
+| Pad grid | Capped at 640 px | Square pads in a full-width row became oversized blocks |
+
+### Round 3 (convergence)
+
+All three evaluators returned PASS. Remaining fixes from their reports:
+
+| Area | Decision | Reason |
+| --- | --- | --- |
+| Error callout | Pinned under the app bar (`position: fixed`), and the scroll-into-view call removed | The banner sat at the top of the flow, so an error raised from the MIDI or import control scrolled the user away from the control that failed |
+| Project row | Name and date each ellipsize on their own line; the create guard announces `snackbar.projectExists` | The date competed with the name for width, wrapping Japanese titles one character per line |
+| Rail width | 272-320 px | The row needs room for a name, a date, and two icons |
+| Step cells | Fluid width with a 44 px floor; the grid scrolls below about 1300 px | 48 px fixed columns clipped the 16th step between 1100 and 1300 px with no cue |
+| Pad surface | On viewports under 820 px tall the pad grid caps its height and scrolls, with a bottom fade | Pads pushed the sequencer entirely below the fold on a 1366x768 laptop |
+
+Rejected after measurement: "disabled buttons at 2.27:1" (that is MD3's 38% disabled
+on-surface, which WCAG exempts), and "project name wraps per character" (the round-3
+usability run reproduced it 0 times in 27 runs after the row fix).

@@ -35,6 +35,7 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
   const [enabling, setEnabling] = useState(false);
+  const [denied, setDenied] = useState(false);
 
   const releaseActiveMidiPads = useCallback(() => {
     activeMidiPads.current.drain().forEach((pad) => audioEngine.stopPad(pad));
@@ -104,7 +105,9 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
     try {
       const inputs = await midiService.requestAccess();
       setMidi(true, inputs.map((input) => input.name ?? input.id));
+      setDenied(false);
     } catch (error) {
+      setDenied(true);
       setError(error instanceof Error ? error.message : t("error.midi.enable"));
     } finally {
       setEnabling(false);
@@ -134,7 +137,9 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
         </m3e-button>
       </PanelHeader>
       <div slot="content" className="panel-stack">
-        <p className="supporting-text">{midiSupported ? t("midi.available") : t("midi.unavailable")}</p>
+        <p className="supporting-text">
+          {!midiSupported ? t("midi.unavailable") : denied ? t("midi.denied") : t("midi.available")}
+        </p>
         <p className="supporting-text">{midiInputs.length === 0 ? t("midi.noInputs") : midiInputs.join(" · ")}</p>
         <MidiMonitor messages={midiMessages} />
       </div>

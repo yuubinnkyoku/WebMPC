@@ -49,6 +49,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       });
       if (pad) await savePad({ ...pad, sampleId: sample.id });
       await onRefresh();
+      showNotice({ key: "snackbar.sampleImported", params: { name: formatSampleName(sample.name) } });
     } catch (error) {
       setError(error instanceof Error ? error.message : t("error.sample.import"));
     }

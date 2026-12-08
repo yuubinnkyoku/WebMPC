@@ -29,12 +29,16 @@ export function PadGrid({ pads, samples }: Props) {
   const setSelectedPadIndex = useAppStore((state) => state.setSelectedPadIndex);
   const flashPad = useAppStore((state) => state.flashPad);
   const setError = useAppStore((state) => state.setError);
+  const showNotice = useAppStore((state) => state.showNotice);
 
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
 
   const trigger = useCallback(async (pad: Pad) => {
+    setSelectedPadIndex(pad.padIndex);
     if (!audioReady) {
-      setSelectedPadIndex(pad.padIndex);
+      // A pad hit before the audio engine starts is the most common first
+      // action; say why nothing was heard instead of failing silently.
+      showNotice({ key: "snackbar.audioNeeded" });
       return;
     }
     try {
@@ -43,7 +47,7 @@ export function PadGrid({ pads, samples }: Props) {
     } catch (error) {
       setError(error instanceof Error ? error.message : t("error.pad.play"));
     }
-  }, [audioReady, flashPad, setError, setSelectedPadIndex, t]);
+  }, [audioReady, flashPad, setError, setSelectedPadIndex, showNotice, t]);
 
   const stop = useCallback((pad: Pad) => {
     if (!pad.oneShot) {
@@ -106,7 +110,7 @@ export function PadGrid({ pads, samples }: Props) {
         />
       </PanelHeader>
       <div slot="content" className="panel-stack">
-        <div className="pad-grid">
+        <div className="pad-grid" role="group" aria-label={t("pads.bankGrid", { bank: selectedBank })}>
           {visiblePads.map((pad) => (
             <PadButton
               key={pad.id}

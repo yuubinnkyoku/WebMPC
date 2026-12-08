@@ -29,6 +29,14 @@ export function formatTimestamp(timestamp: number | undefined, fallback?: string
   return new Date(timestamp).toLocaleString(localeTag());
 }
 
+/** Compact date for dense rows such as the project list: no time component. */
+export function formatShortDate(timestamp: number | undefined, fallback?: string): string {
+  if (timestamp === undefined || !Number.isFinite(timestamp) || timestamp < 0) {
+    return fallback ?? t("format.unknownTime");
+  }
+  return new Date(timestamp).toLocaleDateString(localeTag());
+}
+
 export function formatTimeOfDay(timestamp: number | undefined, fallback?: string): string {
   if (timestamp === undefined || !Number.isFinite(timestamp) || timestamp < 0) {
     return fallback ?? t("format.unknownTime");

@@ -20,7 +20,6 @@ export default function App() {
   const [samples, setSamples] = useState<Sample[]>([]);
   const [loading, setLoading] = useState(true);
   const refreshCoordinator = useRef(new ProjectRefreshCoordinator());
-  const errorRef = useRef<HTMLDivElement>(null);
 
   const currentProject = useMemo(() => projects.find((project) => project.id === currentProjectId), [currentProjectId, projects]);
 
@@ -57,10 +56,8 @@ export default function App() {
     setLoading(false);
   }, [setCurrentProjectId]);
 
-  useEffect(() => {
-    if (!error) return;
-    errorRef.current?.scrollIntoView({ block: "start" });
-  }, [error]);
+  // The error callout is pinned under the app bar, so a failure is visible
+  // without moving the user away from the control that triggered it.
 
   useEffect(() => {
     void ensureDefaultMapping().then(() => refresh()).catch((error: unknown) => {
@@ -74,7 +71,7 @@ export default function App() {
       <a className="skip-link" href="#main">
         {t("app.skipToContent")}
       </a>
-      <span className="visually-hidden" role="status" aria-live="polite">
+      <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true" key={notice?.id ?? 0}>
         {notice ? t(notice.key, notice.params) : ""}
       </span>
       <m3e-app-bar className="app-bar" role="banner">
@@ -83,7 +80,7 @@ export default function App() {
         {loading ? <m3e-loading-indicator slot="trailing" aria-label={t("app.loadingProjects")} /> : null}
       </m3e-app-bar>
       {error ? (
-        <div className="error-region" role="alert" ref={errorRef}>
+        <div className="error-region" role="alert">
           <m3e-callout variant="error" className="error-callout">
             <m3e-icon slot="icon" name="error"></m3e-icon>
             <span slot="label">{t("app.errorTitle")}</span>
