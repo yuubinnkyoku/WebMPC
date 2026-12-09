@@ -126,6 +126,9 @@ m3e-button-segment {
 }
 
 .app-shell {
+  --app-bar-height: 65px;
+  --app-gutter: 16px;
+
   display: flex;
   min-height: 100dvh;
   flex-direction: column;
@@ -145,7 +148,7 @@ m3e-button-segment {
 .error-region {
   position: sticky;
   z-index: 4;
-  top: calc(65px + env(safe-area-inset-top));
+  top: calc(var(--app-bar-height) + env(safe-area-inset-top));
   display: flex;
   align-items: center;
   gap: 8px;
@@ -195,9 +198,22 @@ m3e-button-segment {
 
 .project-rail {
   position: sticky;
-  top: 88px;
+  /* One gutter below the app bar while pinned, and exactly flush with the main
+     column at rest. The old 88px parked the rail 7px below its neighbours. */
+  top: calc(var(--app-bar-height) + env(safe-area-inset-top) + var(--app-gutter));
   align-self: start;
   min-width: 0;
+}
+
+/* A sticky rail taller than the viewport would pin its first rows and push the
+   rest of the list below the fold, where page scrolling cannot reach it while
+   the pads are on screen. Bound it and let the list scroll on its own. */
+@media (min-width: 981px) {
+  .project-rail {
+    max-height: calc(100dvh - var(--app-bar-height) - env(safe-area-inset-top) - var(--app-gutter) * 2);
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
 }
 
 .editor {
@@ -381,11 +397,21 @@ m3e-button-segment {
   margin-inline: auto;
 }
 
+/* One column for the whole pads card. Constraining the surface alone left the
+   title at the card edge, the bank control past the last pad, and the hint in
+   the middle: three different left and right edges in one card. */
+.pad-panel .panel-header {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+}
+
 /* On a short laptop screen, keep the whole pad surface reachable by page scroll.
    A nested scroller would slice a row in half and hide half the instrument. */
 @media (max-height: 820px) and (min-width: 981px) {
   .pad-grid,
-  #pad-grid-hint {
+  #pad-grid-hint,
+  .pad-panel .panel-header {
     max-width: 600px;
   }
 }
@@ -611,7 +637,10 @@ m3e-button.recording m3e-icon {
   position: relative;
   min-width: 0;
   min-height: 48px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  /* The 1px border is the only cue that an empty step exists: the cell fill sits
+     1.09:1 from the card, so outline-variant (1.62:1) left the grid reading as
+     blank paper. The outline role measures 4.33:1 light / 5.87:1 dark. */
+  border: 1px solid var(--md-sys-color-outline);
   border-radius: var(--md-sys-shape-corner-extra-small);
   background: var(--md-sys-color-surface-container);
   cursor: pointer;
@@ -619,10 +648,11 @@ m3e-button.recording m3e-icon {
 }
 
 /* Downbeat columns carry a leading rule so the 16 steps read as four beats
-   rather than one undifferentiated row. */
+   rather than one undifferentiated row. The rule is heavier and darker than the
+   cell border, which is now the same outline role. */
 .sequence-cell.beat {
   border-inline-start-width: 2px;
-  border-inline-start-color: var(--md-sys-color-outline);
+  border-inline-start-color: var(--md-sys-color-on-surface-variant);
 }
 
 .sequence-cell:hover {

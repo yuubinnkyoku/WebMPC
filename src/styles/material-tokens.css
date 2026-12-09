@@ -626,13 +626,13 @@
 
   /* ---- State layer opacities and focus indicator (md.sys.state.*) ---- */
   --md-sys-state-disabled-state-layer-opacity: 0.38;
-  --md-sys-state-dragged-state-layer-opacity: 0.16;
+  --md-sys-state-dragged-state-layer-opacity: 16%;
   --md-sys-state-focus-indicator-inner-offset: -3px;
   --md-sys-state-focus-indicator-outer-offset: 2px;
   --md-sys-state-focus-indicator-thickness: 3px;
-  --md-sys-state-focus-state-layer-opacity: 0.1;
-  --md-sys-state-hover-state-layer-opacity: 0.08;
-  --md-sys-state-pressed-state-layer-opacity: 0.1;
+  --md-sys-state-focus-state-layer-opacity: 10%;
+  --md-sys-state-hover-state-layer-opacity: 8%;
+  --md-sys-state-pressed-state-layer-opacity: 10%;
 
   /* ---- Motion (md.sys.motion.*) : durations, easings, springs ---- */
   /* motion scheme: Standard */
@@ -852,130 +852,75 @@
    back to its own defaults when a variable is absent, which is how type sizes
    drifted from this file. These aliases bind the library to the scale above so
    one edit changes both. Keep them last so they win.
+
+   Only names that actually differ are aliased. Weight, line-height and
+   tracking already match the library's names, so repeating them as
+   `--x: var(--x)` made each one self-referential and invalid, which is why
+   every library component lost its line-height outside the Japanese overrides.
 --------------------------------------------------------------------------- */
 
 :root {
   /* Type scale roles: -size -> -font-size */
   --md-sys-typescale-display-large-font-size: var(--md-sys-typescale-display-large-size);
   --md-sys-typescale-display-large-font-weight: var(--md-sys-typescale-display-large-weight);
-  --md-sys-typescale-display-large-line-height: var(--md-sys-typescale-display-large-line-height);
-  --md-sys-typescale-display-large-tracking: var(--md-sys-typescale-display-large-tracking);
   --md-sys-typescale-display-medium-font-size: var(--md-sys-typescale-display-medium-size);
   --md-sys-typescale-display-medium-font-weight: var(--md-sys-typescale-display-medium-weight);
-  --md-sys-typescale-display-medium-line-height: var(--md-sys-typescale-display-medium-line-height);
-  --md-sys-typescale-display-medium-tracking: var(--md-sys-typescale-display-medium-tracking);
   --md-sys-typescale-display-small-font-size: var(--md-sys-typescale-display-small-size);
   --md-sys-typescale-display-small-font-weight: var(--md-sys-typescale-display-small-weight);
-  --md-sys-typescale-display-small-line-height: var(--md-sys-typescale-display-small-line-height);
-  --md-sys-typescale-display-small-tracking: var(--md-sys-typescale-display-small-tracking);
   --md-sys-typescale-headline-large-font-size: var(--md-sys-typescale-headline-large-size);
   --md-sys-typescale-headline-large-font-weight: var(--md-sys-typescale-headline-large-weight);
-  --md-sys-typescale-headline-large-line-height: var(--md-sys-typescale-headline-large-line-height);
-  --md-sys-typescale-headline-large-tracking: var(--md-sys-typescale-headline-large-tracking);
   --md-sys-typescale-headline-medium-font-size: var(--md-sys-typescale-headline-medium-size);
   --md-sys-typescale-headline-medium-font-weight: var(--md-sys-typescale-headline-medium-weight);
-  --md-sys-typescale-headline-medium-line-height: var(--md-sys-typescale-headline-medium-line-height);
-  --md-sys-typescale-headline-medium-tracking: var(--md-sys-typescale-headline-medium-tracking);
   --md-sys-typescale-headline-small-font-size: var(--md-sys-typescale-headline-small-size);
   --md-sys-typescale-headline-small-font-weight: var(--md-sys-typescale-headline-small-weight);
-  --md-sys-typescale-headline-small-line-height: var(--md-sys-typescale-headline-small-line-height);
-  --md-sys-typescale-headline-small-tracking: var(--md-sys-typescale-headline-small-tracking);
   --md-sys-typescale-title-large-font-size: var(--md-sys-typescale-title-large-size);
   --md-sys-typescale-title-large-font-weight: var(--md-sys-typescale-title-large-weight);
-  --md-sys-typescale-title-large-line-height: var(--md-sys-typescale-title-large-line-height);
-  --md-sys-typescale-title-large-tracking: var(--md-sys-typescale-title-large-tracking);
   --md-sys-typescale-title-medium-font-size: var(--md-sys-typescale-title-medium-size);
   --md-sys-typescale-title-medium-font-weight: var(--md-sys-typescale-title-medium-weight);
-  --md-sys-typescale-title-medium-line-height: var(--md-sys-typescale-title-medium-line-height);
-  --md-sys-typescale-title-medium-tracking: var(--md-sys-typescale-title-medium-tracking);
   --md-sys-typescale-title-small-font-size: var(--md-sys-typescale-title-small-size);
   --md-sys-typescale-title-small-font-weight: var(--md-sys-typescale-title-small-weight);
-  --md-sys-typescale-title-small-line-height: var(--md-sys-typescale-title-small-line-height);
-  --md-sys-typescale-title-small-tracking: var(--md-sys-typescale-title-small-tracking);
   --md-sys-typescale-body-large-font-size: var(--md-sys-typescale-body-large-size);
   --md-sys-typescale-body-large-font-weight: var(--md-sys-typescale-body-large-weight);
-  --md-sys-typescale-body-large-line-height: var(--md-sys-typescale-body-large-line-height);
-  --md-sys-typescale-body-large-tracking: var(--md-sys-typescale-body-large-tracking);
   --md-sys-typescale-body-medium-font-size: var(--md-sys-typescale-body-medium-size);
   --md-sys-typescale-body-medium-font-weight: var(--md-sys-typescale-body-medium-weight);
-  --md-sys-typescale-body-medium-line-height: var(--md-sys-typescale-body-medium-line-height);
-  --md-sys-typescale-body-medium-tracking: var(--md-sys-typescale-body-medium-tracking);
   --md-sys-typescale-body-small-font-size: var(--md-sys-typescale-body-small-size);
   --md-sys-typescale-body-small-font-weight: var(--md-sys-typescale-body-small-weight);
-  --md-sys-typescale-body-small-line-height: var(--md-sys-typescale-body-small-line-height);
-  --md-sys-typescale-body-small-tracking: var(--md-sys-typescale-body-small-tracking);
   --md-sys-typescale-label-large-font-size: var(--md-sys-typescale-label-large-size);
   --md-sys-typescale-label-large-font-weight: var(--md-sys-typescale-label-large-weight);
-  --md-sys-typescale-label-large-line-height: var(--md-sys-typescale-label-large-line-height);
-  --md-sys-typescale-label-large-tracking: var(--md-sys-typescale-label-large-tracking);
   --md-sys-typescale-label-medium-font-size: var(--md-sys-typescale-label-medium-size);
   --md-sys-typescale-label-medium-font-weight: var(--md-sys-typescale-label-medium-weight);
-  --md-sys-typescale-label-medium-line-height: var(--md-sys-typescale-label-medium-line-height);
-  --md-sys-typescale-label-medium-tracking: var(--md-sys-typescale-label-medium-tracking);
   --md-sys-typescale-label-small-font-size: var(--md-sys-typescale-label-small-size);
   --md-sys-typescale-label-small-font-weight: var(--md-sys-typescale-label-small-weight);
-  --md-sys-typescale-label-small-line-height: var(--md-sys-typescale-label-small-line-height);
-  --md-sys-typescale-label-small-tracking: var(--md-sys-typescale-label-small-tracking);
   --md-sys-typescale-emphasized-display-large-font-size: var(--md-sys-typescale-emphasized-display-large-size);
   --md-sys-typescale-emphasized-display-large-font-weight: var(--md-sys-typescale-emphasized-display-large-weight);
-  --md-sys-typescale-emphasized-display-large-line-height: var(--md-sys-typescale-emphasized-display-large-line-height);
-  --md-sys-typescale-emphasized-display-large-tracking: var(--md-sys-typescale-emphasized-display-large-tracking);
   --md-sys-typescale-emphasized-display-medium-font-size: var(--md-sys-typescale-emphasized-display-medium-size);
   --md-sys-typescale-emphasized-display-medium-font-weight: var(--md-sys-typescale-emphasized-display-medium-weight);
-  --md-sys-typescale-emphasized-display-medium-line-height: var(--md-sys-typescale-emphasized-display-medium-line-height);
-  --md-sys-typescale-emphasized-display-medium-tracking: var(--md-sys-typescale-emphasized-display-medium-tracking);
   --md-sys-typescale-emphasized-display-small-font-size: var(--md-sys-typescale-emphasized-display-small-size);
   --md-sys-typescale-emphasized-display-small-font-weight: var(--md-sys-typescale-emphasized-display-small-weight);
-  --md-sys-typescale-emphasized-display-small-line-height: var(--md-sys-typescale-emphasized-display-small-line-height);
-  --md-sys-typescale-emphasized-display-small-tracking: var(--md-sys-typescale-emphasized-display-small-tracking);
   --md-sys-typescale-emphasized-headline-large-font-size: var(--md-sys-typescale-emphasized-headline-large-size);
   --md-sys-typescale-emphasized-headline-large-font-weight: var(--md-sys-typescale-emphasized-headline-large-weight);
-  --md-sys-typescale-emphasized-headline-large-line-height: var(--md-sys-typescale-emphasized-headline-large-line-height);
-  --md-sys-typescale-emphasized-headline-large-tracking: var(--md-sys-typescale-emphasized-headline-large-tracking);
   --md-sys-typescale-emphasized-headline-medium-font-size: var(--md-sys-typescale-emphasized-headline-medium-size);
   --md-sys-typescale-emphasized-headline-medium-font-weight: var(--md-sys-typescale-emphasized-headline-medium-weight);
-  --md-sys-typescale-emphasized-headline-medium-line-height: var(--md-sys-typescale-emphasized-headline-medium-line-height);
-  --md-sys-typescale-emphasized-headline-medium-tracking: var(--md-sys-typescale-emphasized-headline-medium-tracking);
   --md-sys-typescale-emphasized-headline-small-font-size: var(--md-sys-typescale-emphasized-headline-small-size);
   --md-sys-typescale-emphasized-headline-small-font-weight: var(--md-sys-typescale-emphasized-headline-small-weight);
-  --md-sys-typescale-emphasized-headline-small-line-height: var(--md-sys-typescale-emphasized-headline-small-line-height);
-  --md-sys-typescale-emphasized-headline-small-tracking: var(--md-sys-typescale-emphasized-headline-small-tracking);
   --md-sys-typescale-emphasized-title-large-font-size: var(--md-sys-typescale-emphasized-title-large-size);
   --md-sys-typescale-emphasized-title-large-font-weight: var(--md-sys-typescale-emphasized-title-large-weight);
-  --md-sys-typescale-emphasized-title-large-line-height: var(--md-sys-typescale-emphasized-title-large-line-height);
-  --md-sys-typescale-emphasized-title-large-tracking: var(--md-sys-typescale-emphasized-title-large-tracking);
   --md-sys-typescale-emphasized-title-medium-font-size: var(--md-sys-typescale-emphasized-title-medium-size);
   --md-sys-typescale-emphasized-title-medium-font-weight: var(--md-sys-typescale-emphasized-title-medium-weight);
-  --md-sys-typescale-emphasized-title-medium-line-height: var(--md-sys-typescale-emphasized-title-medium-line-height);
-  --md-sys-typescale-emphasized-title-medium-tracking: var(--md-sys-typescale-emphasized-title-medium-tracking);
   --md-sys-typescale-emphasized-title-small-font-size: var(--md-sys-typescale-emphasized-title-small-size);
   --md-sys-typescale-emphasized-title-small-font-weight: var(--md-sys-typescale-emphasized-title-small-weight);
-  --md-sys-typescale-emphasized-title-small-line-height: var(--md-sys-typescale-emphasized-title-small-line-height);
-  --md-sys-typescale-emphasized-title-small-tracking: var(--md-sys-typescale-emphasized-title-small-tracking);
   --md-sys-typescale-emphasized-body-large-font-size: var(--md-sys-typescale-emphasized-body-large-size);
   --md-sys-typescale-emphasized-body-large-font-weight: var(--md-sys-typescale-emphasized-body-large-weight);
-  --md-sys-typescale-emphasized-body-large-line-height: var(--md-sys-typescale-emphasized-body-large-line-height);
-  --md-sys-typescale-emphasized-body-large-tracking: var(--md-sys-typescale-emphasized-body-large-tracking);
   --md-sys-typescale-emphasized-body-medium-font-size: var(--md-sys-typescale-emphasized-body-medium-size);
   --md-sys-typescale-emphasized-body-medium-font-weight: var(--md-sys-typescale-emphasized-body-medium-weight);
-  --md-sys-typescale-emphasized-body-medium-line-height: var(--md-sys-typescale-emphasized-body-medium-line-height);
-  --md-sys-typescale-emphasized-body-medium-tracking: var(--md-sys-typescale-emphasized-body-medium-tracking);
   --md-sys-typescale-emphasized-body-small-font-size: var(--md-sys-typescale-emphasized-body-small-size);
   --md-sys-typescale-emphasized-body-small-font-weight: var(--md-sys-typescale-emphasized-body-small-weight);
-  --md-sys-typescale-emphasized-body-small-line-height: var(--md-sys-typescale-emphasized-body-small-line-height);
-  --md-sys-typescale-emphasized-body-small-tracking: var(--md-sys-typescale-emphasized-body-small-tracking);
   --md-sys-typescale-emphasized-label-large-font-size: var(--md-sys-typescale-emphasized-label-large-size);
   --md-sys-typescale-emphasized-label-large-font-weight: var(--md-sys-typescale-emphasized-label-large-weight);
-  --md-sys-typescale-emphasized-label-large-line-height: var(--md-sys-typescale-emphasized-label-large-line-height);
-  --md-sys-typescale-emphasized-label-large-tracking: var(--md-sys-typescale-emphasized-label-large-tracking);
   --md-sys-typescale-emphasized-label-medium-font-size: var(--md-sys-typescale-emphasized-label-medium-size);
   --md-sys-typescale-emphasized-label-medium-font-weight: var(--md-sys-typescale-emphasized-label-medium-weight);
-  --md-sys-typescale-emphasized-label-medium-line-height: var(--md-sys-typescale-emphasized-label-medium-line-height);
-  --md-sys-typescale-emphasized-label-medium-tracking: var(--md-sys-typescale-emphasized-label-medium-tracking);
   --md-sys-typescale-emphasized-label-small-font-size: var(--md-sys-typescale-emphasized-label-small-size);
   --md-sys-typescale-emphasized-label-small-font-weight: var(--md-sys-typescale-emphasized-label-small-weight);
-  --md-sys-typescale-emphasized-label-small-line-height: var(--md-sys-typescale-emphasized-label-small-line-height);
-  --md-sys-typescale-emphasized-label-small-tracking: var(--md-sys-typescale-emphasized-label-small-tracking);
 
   /* Shape corner values (md.sys.shape.corner.value.*) */
   --md-sys-shape-corner-value-none: var(--md-sys-shape-corner-none);
