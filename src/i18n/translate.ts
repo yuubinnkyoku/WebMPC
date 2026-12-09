@@ -75,8 +75,16 @@ export type AppError = LocalizedMessage | { text: string };
  */
 function storageFailureKey(error: unknown): MessageKey | undefined {
   if (!error || typeof error !== "object") return undefined;
-  const { name, code } = error as { name?: unknown; code?: unknown };
+  const { name, code, message } = error as { name?: unknown; code?: unknown; message?: unknown };
   if (name === "QuotaExceededError" || code === 22) return "error.storage.quota";
+  // Dexie names its own refusals; a raw "Dexie.MissingAPIError" or the browser's
+  // "denied permission to access the database" never explained anything.
+  if (name === "MissingAPIError" || name === "DatabaseClosedError") return "error.storage.unavailable";
+  if (name === "DatabaseBlockedError" || name === "VersionError") return "error.storage.blocked";
+  const text = typeof message === "string" ? message : "";
+  if (/denied permission|not allowed to access the database|indexedDB API missing/i.test(text)) {
+    return "error.storage.unavailable";
+  }
   return undefined;
 }
 

@@ -3,7 +3,7 @@ import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { deleteSample, importSample, savePad } from "../services/storage";
+import { deleteSample, importSample, patchPad } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
 import { formatBytes, formatDurationMs } from "../utils/format";
@@ -53,7 +53,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
           setError({ key: "error.sample.importedNotLoaded", params: { name: formatSampleName(sample.name) } });
         }
       });
-      if (pad) await savePad({ ...pad, sampleId: sample.id });
+      if (pad) await patchPad(pad.id, { sampleId: sample.id });
       await onRefresh();
       showNotice({ key: "snackbar.sampleImported", params: { name: formatSampleName(sample.name) } });
     } catch (error) {
@@ -64,7 +64,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   async function updatePad(updates: Partial<Pad>) {
     if (!pad) return;
     try {
-      await savePad({ ...pad, ...updates });
+      await patchPad(pad.id, updates);
       await onRefresh();
     } catch (error) {
       setError(toAppError(error, "error.pad.update"));

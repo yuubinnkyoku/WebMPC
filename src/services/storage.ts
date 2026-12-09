@@ -1,5 +1,6 @@
 import { LocalizedError, t } from "../i18n/translate";
 import Dexie, { type Table } from "dexie";
+import { notifyDataChanged } from "./crossTab";
 import type { Bank, MidiMapping, Pad, Project, Sample, SampleBlob, SequenceEvent, SequencePattern, SyncMetadata } from "../types/models";
 import { BANKS } from "../utils/banks";
 import { isAudioFile } from "../utils/file";
@@ -43,6 +44,27 @@ class WebMpcDatabase extends Dexie {
 }
 
 export const db = new WebMpcDatabase();
+
+// Every committed write is announced to the other tabs, in one place, so a new
+// write path cannot forget to. Reads do not touch `mutate`.
+db.use({
+  stack: "dbcore",
+  name: "webmpc-cross-tab",
+  create: (downlevel) => ({
+    ...downlevel,
+    table: (tableName: string) => {
+      const table = downlevel.table(tableName);
+      return {
+        ...table,
+        mutate: (request) =>
+          table.mutate(request).then((response) => {
+            notifyDataChanged();
+            return response;
+          })
+      };
+    }
+  })
+});
 
 function defaultPad(projectId: string, bank: Bank, padIndex: number, note?: number): Pad {
   const now = Date.now();
@@ -91,14 +113,17 @@ export async function getProject(projectId: string): Promise<Project | undefined
   return db.projects.get(projectId);
 }
 
-export async function updateProject(project: Project): Promise<void> {
+export async function updateProjectDetails(
+  projectId: string,
+  patch: Partial<Pick<Project, "name" | "bpm">>
+): Promise<void> {
   await db.transaction("rw", db.projects, async () => {
-    const existing = await db.projects.get(project.id);
+    const existing = await db.projects.get(projectId);
     if (!existing) {
-      throw new LocalizedError("error.project.notFound");
+      throw new LocalizedError("error.data.changedElsewhere");
     }
-    const name = normalizeProjectName(project.name);
-    const bpm = clampFinite(project.bpm, 20, 300, 120);
+    const name = patch.name === undefined ? existing.name : normalizeProjectName(patch.name);
+    const bpm = patch.bpm === undefined ? existing.bpm : clampFinite(patch.bpm, 20, 300, existing.bpm);
     if (existing.name === name && existing.bpm === bpm) return;
     await db.projects.put({
       ...existing,
@@ -130,43 +155,63 @@ export async function getPads(projectId: string): Promise<Pad[]> {
   return db.pads.where("projectId").equals(projectId).toArray();
 }
 
+async function writePad(existing: Pad, normalizedPad: Pad, now: number): Promise<void> {
+  if (
+    existing.projectId !== normalizedPad.projectId ||
+    existing.bank !== normalizedPad.bank ||
+    existing.padIndex !== normalizedPad.padIndex
+  ) {
+    throw new LocalizedError("error.pad.identity");
+  }
+  if (!(await db.projects.get(normalizedPad.projectId))) {
+    throw new LocalizedError("error.pad.projectMissing");
+  }
+  if (normalizedPad.sampleId) {
+    const sample = await db.samples.get(normalizedPad.sampleId);
+    if (!sample || sample.projectId !== normalizedPad.projectId) {
+      throw new LocalizedError("error.pad.sampleCrossProject");
+    }
+  }
+  const duplicateMidiPads =
+    normalizedPad.midiNote === undefined
+      ? []
+      : (await db.pads.where("midiNote").equals(normalizedPad.midiNote).toArray()).filter(
+          (candidate) => candidate.projectId === normalizedPad.projectId && candidate.id !== normalizedPad.id
+        );
+  const currentChanged = !arePadsEquivalent(existing, normalizedPad);
+  if (!currentChanged && duplicateMidiPads.length === 0) return;
+  await db.pads.bulkPut([
+    ...duplicateMidiPads.map((candidate) => ({ ...candidate, midiNote: undefined, updatedAt: now })),
+    ...(currentChanged ? [{ ...normalizedPad, updatedAt: now }] : [])
+  ]);
+  await touchProjectRecord(normalizedPad.projectId, now);
+}
+
+/** Replace the whole pad row. Used by imports and restores, where the row is new. */
 export async function savePad(pad: Pad): Promise<void> {
-  const now = Date.now();
   await db.transaction("rw", db.pads, db.projects, db.samples, async () => {
-    const normalizedPad = normalizePad(pad);
     const existing = await db.pads.get(pad.id);
     if (!existing) {
       throw new LocalizedError("error.pad.notFound");
     }
-    if (
-      existing.projectId !== normalizedPad.projectId ||
-      existing.bank !== normalizedPad.bank ||
-      existing.padIndex !== normalizedPad.padIndex
-    ) {
-      throw new LocalizedError("error.pad.identity");
+    await writePad(existing, normalizePad(pad), Date.now());
+  });
+}
+
+export type PadPatch = Partial<Omit<Pad, "id" | "projectId" | "bank" | "padIndex">>;
+
+/**
+ * Change only the fields the user touched. Writing the whole row from a tab's
+ * in-memory snapshot silently reverted a field another tab had just changed;
+ * merging onto the stored row keeps both edits.
+ */
+export async function patchPad(padId: string, patch: PadPatch): Promise<void> {
+  await db.transaction("rw", db.pads, db.projects, db.samples, async () => {
+    const existing = await db.pads.get(padId);
+    if (!existing) {
+      throw new LocalizedError("error.data.changedElsewhere");
     }
-    if (!(await db.projects.get(normalizedPad.projectId))) {
-      throw new LocalizedError("error.pad.projectMissing");
-    }
-    if (normalizedPad.sampleId) {
-      const sample = await db.samples.get(normalizedPad.sampleId);
-      if (!sample || sample.projectId !== normalizedPad.projectId) {
-        throw new LocalizedError("error.pad.sampleCrossProject");
-      }
-    }
-    const duplicateMidiPads =
-      normalizedPad.midiNote === undefined
-        ? []
-        : (await db.pads.where("midiNote").equals(normalizedPad.midiNote).toArray()).filter(
-            (candidate) => candidate.projectId === normalizedPad.projectId && candidate.id !== normalizedPad.id
-          );
-    const currentChanged = !arePadsEquivalent(existing, normalizedPad);
-    if (!currentChanged && duplicateMidiPads.length === 0) return;
-    await db.pads.bulkPut([
-      ...duplicateMidiPads.map((candidate) => ({ ...candidate, midiNote: undefined, updatedAt: now })),
-      ...(currentChanged ? [{ ...normalizedPad, updatedAt: now }] : [])
-    ]);
-    await touchProjectRecord(pad.projectId, now);
+    await writePad(existing, normalizePad({ ...existing, ...patch }), Date.now());
   });
 }
 

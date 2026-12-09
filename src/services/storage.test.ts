@@ -27,7 +27,7 @@ import {
   savePad,
   saveSequenceEvent,
   saveSyncMetadata,
-  updateProject,
+  updateProjectDetails,
   updateSampleDuration
 } from "./storage";
 
@@ -183,11 +183,11 @@ describe("local storage and project bundles", () => {
 
   it("updates project metadata and increments the version", async () => {
     const project = await createProject("Metadata test");
-    await updateProject({ ...project, name: "  Metadata test  " });
+    await updateProjectDetails(project.id, { name: "  Metadata test  " });
     expect((await getProject(project.id))?.version).toBe(project.version);
 
-    await updateProject({ ...project, name: "Renamed kit", bpm: 95 });
-    await updateProject({ ...project, name: "Renamed again", bpm: 96 });
+    await updateProjectDetails(project.id, { name: "Renamed kit", bpm: 95 });
+    await updateProjectDetails(project.id, { name: "Renamed again", bpm: 96 });
 
     const updated = await getProject(project.id);
     expect(updated?.name).toBe("Renamed again");
@@ -200,14 +200,7 @@ describe("local storage and project bundles", () => {
     const project = await createProject("Immutable project");
     await db.projects.put({ ...project, remoteId: "remote_1" });
 
-    await updateProject({
-      ...project,
-      name: "Updated project",
-      createdAt: 999,
-      updatedAt: 999,
-      version: 999,
-      remoteId: "remote_tampered"
-    });
+    await updateProjectDetails(project.id, { name: "Updated project" });
 
     expect(await getProject(project.id)).toMatchObject({
       name: "Updated project",
@@ -221,7 +214,7 @@ describe("local storage and project bundles", () => {
     const project = await createProject("   ");
     expect(project.name).toBe("New kit");
 
-    await updateProject({ ...project, name: "  ".padEnd(160, "x"), bpm: Number.NaN });
+    await updateProjectDetails(project.id, { name: "  ".padEnd(160, "x"), bpm: Number.NaN });
     const updated = await getProject(project.id);
 
     expect(updated?.name).toHaveLength(120);
@@ -238,7 +231,9 @@ describe("local storage and project bundles", () => {
       version: 1
     };
 
-    await expect(updateProject(missingProject)).rejects.toThrow("Project not found.");
+    await expect(updateProjectDetails(missingProject.id, { name: "Missing again" })).rejects.toThrow(
+      "changed or deleted in another tab"
+    );
     await expect(saveSyncMetadata({ projectId: missingProject.id, remoteId: "remote_missing" })).rejects.toThrow("Project not found.");
 
     expect(await db.projects.toArray()).toHaveLength(0);

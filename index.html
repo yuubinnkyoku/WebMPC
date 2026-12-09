@@ -15,6 +15,14 @@
     <title>WebMPC — ローカルファースト・サンプラー</title>
   </head>
   <body>
+    <!-- Static boot shell: the module bundle takes seconds to parse on a slow
+         phone, and an empty page until then reads as a broken app. App.tsx
+         removes this on its first commit. -->
+    <div id="boot" aria-hidden="true">
+      <span class="boot-title">WebMPC</span>
+      <span class="boot-progress"></span>
+      <noscript class="boot-noscript">このアプリには JavaScript が必要です。<br />This app requires JavaScript.</noscript>
+    </div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

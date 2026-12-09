@@ -5,6 +5,11 @@ import { makeId } from "../utils/id";
 import { labelMidiMessage } from "../utils/midi";
 
 type MidiListener = (message: MidiMessage) => void;
+
+// Firefox exposes the request but never settles it when the Web MIDI pref is
+// off, which left the panel stuck on "Requesting MIDI…" with a disabled button
+// and no explanation. Chrome's permission prompt still resolves well inside it.
+const ACCESS_TIMEOUT_MS = 20_000;
 type MidiInputsListener = (inputs: MidiInput[]) => void;
 
 export class MidiService {
@@ -27,13 +32,20 @@ export class MidiService {
       throw new LocalizedError("error.midi.unavailable");
     }
     let access: MidiAccess;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      access = await capable.requestMIDIAccess({ sysex: false });
+      const bounded = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new LocalizedError("error.midi.timeout")), ACCESS_TIMEOUT_MS);
+      });
+      access = await Promise.race([capable.requestMIDIAccess({ sysex: false }), bounded]);
     } catch (error) {
+      if (error instanceof LocalizedError) throw error;
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
       // A translated string would freeze in the language it was raised in.
       if (denied) throw new LocalizedError("error.midi.permissionDenied");
       throw new Error(error instanceof Error ? error.message : t("error.midi.enable"));
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
     }
     if (this.access) {
       this.access.onstatechange = null;

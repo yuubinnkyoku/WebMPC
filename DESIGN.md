@@ -342,3 +342,42 @@ Found, not changed here (with the reason):
   page zoom still scales everything.
 - The master-gain slider still writes localStorage on every pointer move, and
   the Material layer is 57 % of script bytes. Both are noted for a later pass.
+
+## Evaluation round 8 (2026-12-10)
+
+Three lenses not used before: cross-browser rendering (Firefox and WebKit against
+a Chromium baseline), the truthfulness of the local-first claim plus its attack
+surface, and two tabs on the same database. Verdicts: FAIL on concurrent
+sessions (one blocker), FAIL on privacy (one blocker), WebKit broken by the
+Playwright build itself, Firefox usable with one defect.
+
+| Change | Measurement |
+| --- | --- |
+| The data-URL check walks the payload instead of matching one regular expression | The old pattern blew the stack above ~5 M characters: a 4 MB sample failed in 227 ms with `RangeError: Maximum call stack size exceeded`, and the app's own 20 MB export (27 984 294 B) could not be imported back. An 11.2 M-character URL now validates; a corrupted one is still rejected. |
+| `patchPad` / `updateProjectDetails` merge onto the stored row; the UI no longer writes whole rows from its own snapshot | Two tabs produced five silent overwrites, three of them permanent: A's rename was gone after B changed the BPM, A's gain after B's pan, B's pan after A's clear. Now A's name and B's 133 BPM both survive a reload (measured). |
+| Every committed write is announced on a `BroadcastChannel`; other tabs re-read (120 ms coalesce) | After a delete in one tab the other kept rendering and triggering the deleted project. It now shows the empty state within 1.2 s with no reload. The writing tab ignores its own message, so a sequencer hit does not re-read the project. |
+| `audioEngine.retainSamples` drops decoded buffers that left the project | A sample deleted in another tab kept sounding (`trigger` messages 7.9–14.5 s after the delete) and "Restart audio" did not unload it. |
+| Missing rows during a save raise `error.data.changedElsewhere` instead of "Pad not found." | The old wording pointed at identity, not at "this was deleted in another tab". |
+| `X-Frame-Options: DENY`, `frame-ancestors`, CSP, nosniff, Referrer-Policy, Permissions-Policy via `security-headers.conf` | From another origin a transparent frame plus a decoy button created a project and deleted the only local project in two clicks. Headers now measured on `/`, `/sw.js`, `/sample-worklet.js`, `/manifest.webmanifest`, `/favicon.svg` and `/assets/*` in the built container; the app boots, starts audio, toggles a step and switches 日本語↔English under the CSP with an empty console. The file is included again inside each `location` that sets `Cache-Control`, because `add_header` there would otherwise drop the inherited headers. |
+| A static boot shell in `index.html` shows the brand and an indeterminate bar until the first React commit | With the bundle delayed 2.5 s at 4× CPU: FCP 5 340 ms → 564 ms, and the screen showed "WebMPC" from 1.2 s instead of nothing for 5 s. Fixed-position, so it contributes CLS 0; `App` and the crash boundary both remove it, so it can never cover the UI. |
+| Storage failures are mapped to localized copy (`error.storage.unavailable`, `.blocked`) | With IndexedDB removed the banner showed Dexie's raw English message and a tinyurl link; it now reads 「このブラウザではローカル保存が許可されておらず…」 with no English on screen. |
+| `requestMIDIAccess` is bounded at 20 s and its own failure is not reported as a denial | Firefox never settles the request with the pref off: 8 s of 「MIDI を要求中」 with a disabled button and no explanation. The panel now shows 「このブラウザでは Web MIDI を利用できません」 and the button stays disabled; a timeout says so instead of claiming the user refused. |
+| The selected pad persists with the project and the bank | Reload jumped back to pad 1, so a user working on pad 5 lost their place every time. |
+| Below 600 px a pad grows to 104 px tall instead of staying square | At 390 the pad was 77×77 with 102 px of content, so the MIDI note was clipped away entirely and two-line names never fit. Measured: the note now ends at 95 px inside a 102 px box. |
+| `.dockerignore` excludes `reports/` | 277 MB of evaluation screenshots went into every image build context. |
+
+Found, not changed here (with the reason):
+
+- **No code splitting: one 967 KB chunk, zero `import()` calls.** The boot shell
+  fixes what the user sees, not how much work the main thread does; a phone still
+  spends ~3 s parsing it. Splitting the settings, dialog and sync surfaces is a
+  build-architecture change.
+- **Safari and iOS Chrome remain unverified.** The Playwright WebKit build has no
+  Web Audio symbols and cannot store a Blob in IndexedDB, so its failures are the
+  build's, not the app's; a real Safari has never run this code.
+- **The container needs the compose network to start** (`host not found in
+  upstream "pocketbase"`). Pre-existing: nginx resolves the proxy name at boot.
+- `connect-src` allows `https:` because the optional PocketBase target is a
+  build-time value and may be cross-origin; everything else is `'self'`.
+- A `title` tooltip on pads would re-introduce the double announcement the step
+  cells were cleaned of, so truncated pad names rely on the accessible name.

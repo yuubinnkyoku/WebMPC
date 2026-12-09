@@ -26,6 +26,10 @@ export const en = {
   "error.app.init": "Unable to initialize app.",
   "error.storage.quota":
     "This browser is out of storage space, so nothing was saved. The projects already here are intact. Delete a sample or a project, or export a project first, then try again.",
+  "error.storage.unavailable":
+    "This browser will not let the app store data locally, so nothing can be saved or played. Private browsing and some managed browser profiles block it. Open the app in a normal window, or allow site data for this page, then reload.",
+  "error.storage.blocked":
+    "Another tab is holding an older version of the local database. Close the other WebMPC tabs, then reload this one.",
 
   "projects.title": "Projects",
   "projects.count": ({ count }) => `${number(count)} ${number(count) === 1 ? "project" : "projects"}`,
@@ -43,6 +47,8 @@ export const en = {
   "error.project.open": "Unable to open project.",
   "error.project.delete": "Unable to delete project.",
   "error.project.notFound": "Project not found.",
+  "error.data.changedElsewhere":
+    "That record was changed or deleted in another tab, so this edit was not saved. Reload the page to pick up the latest data.",
   "error.project.update": "Unable to update project.",
   "error.project.loadAudio": "Unable to load project audio.",
   "error.project.import": "Unable to import project.",
@@ -145,6 +151,8 @@ export const en = {
   "midi.unknown": ({ command, data1, data2 }) => `MIDI ${command} ${data1} ${data2}`,
   "error.midi.unavailable": "Web MIDI is not available in this browser.",
   "error.midi.learn": "Unable to save MIDI Learn mapping.",
+  "error.midi.timeout":
+    "The browser did not answer the MIDI request. It may not support Web MIDI, or the permission prompt was dismissed.",
   "error.midi.trigger": "Unable to trigger MIDI pad.",
   "error.midi.permissionDenied": "MIDI access was not granted. Allow MIDI for this site and try again.",
   "error.midi.enable": "Unable to enable MIDI.",
@@ -330,6 +338,10 @@ export const ja: Record<MessageKey, Message> = {
   "error.storage.quota":
     "ブラウザの保存領域が不足しているため保存できませんでした。既存のプロジェクトはそのまま残っています。サンプルかプロジェクトを削除するか、プロジェクトを書き出してから再試行してください。",
 
+  "error.storage.unavailable":
+    "このブラウザではローカル保存が許可されておらず、データを保存も再生もできません。プライベートモードや管理されたブラウザではブロックされることがあります。通常のウィンドウで開くか、このページのサイトデータを許可してから再読み込みしてください。",
+  "error.storage.blocked":
+    "ほかのタブが古いバージョンのローカルデータベースを開いています。ほかの WebMPC のタブを閉じてから、このタブを再読み込みしてください。",
   "projects.title": "プロジェクト",
   "projects.count": ({ count }) => `${number(count)} 件`,
   "projects.newName": "新しいプロジェクト名",
@@ -346,6 +358,8 @@ export const ja: Record<MessageKey, Message> = {
   "error.project.open": "プロジェクトを開けませんでした。",
   "error.project.delete": "プロジェクトを削除できませんでした。",
   "error.project.notFound": "プロジェクトが見つかりません。",
+  "error.data.changedElsewhere":
+    "ほかのタブでこのデータが変更または削除されたため、この編集は保存できませんでした。ページを再読み込みすると最新の状態になります。",
   "error.project.update": "プロジェクトを更新できませんでした。",
   "error.project.loadAudio": "プロジェクトの音声を読み込めませんでした。",
   "error.project.import": "プロジェクトを読み込めませんでした。",
@@ -451,6 +465,8 @@ export const ja: Record<MessageKey, Message> = {
   "midi.unknown": ({ command, data1, data2 }) => `MIDI ${command} ${data1} ${data2}`,
   "error.midi.unavailable": "このブラウザでは Web MIDI を利用できません。",
   "error.midi.learn": "MIDI ラーニングの割り当てを保存できませんでした。",
+  "error.midi.timeout":
+    "ブラウザから MIDI の応答がありませんでした。Web MIDI に対応していないか、許可の確認が閉じられた可能性があります。",
   "error.midi.trigger": "MIDI パッドを再生できませんでした。",
   "error.midi.permissionDenied": "MIDI の使用が許可されませんでした。このサイトで MIDI を許可してから再試行してください。",
   "error.midi.enable": "MIDI を有効化できませんでした。",

@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { t } from "../i18n/translate";
+import { removeBootShell } from "../utils/bootShell";
 
 interface Props {
   children: ReactNode;
@@ -23,6 +24,9 @@ export class AppErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: unknown, info: ErrorInfo) {
     console.error("WebMPC stopped rendering", error, info.componentStack);
+    // App never commits on this path, so its mount effect cannot clear the
+    // static shell; the fallback would stay hidden behind it.
+    removeBootShell();
   }
 
   render() {

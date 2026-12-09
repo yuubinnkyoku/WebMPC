@@ -12,8 +12,28 @@ export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   return response.blob();
 }
 
+const AUDIO_DATA_URL_PREFIX = /^data:audio\/[-+.\w]+;base64,/i;
+
+/**
+ * A 20 MB sample is a 27 M-character data URL. The previous single regular
+ * expression over the whole payload blew the stack (`RangeError: Maximum call
+ * stack size exceeded`) above roughly 5 M characters, which made the app's own
+ * export impossible to import back. This walks the payload linearly instead.
+ */
 export function isAudioDataUrl(value: string): boolean {
-  return /^data:audio\/[-+.\w]+;base64,(?:(?:[a-z0-9+/]{4})+(?:[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)?|[a-z0-9+/]{2}==|[a-z0-9+/]{3}=)$/i.test(value);
+  const prefix = AUDIO_DATA_URL_PREFIX.exec(value);
+  if (!prefix) return false;
+  const payload = value.slice(prefix[0].length);
+  if (payload.length === 0 || payload.length % 4 !== 0) return false;
+  const padding = payload.endsWith("==") ? 2 : payload.endsWith("=") ? 1 : 0;
+  const end = payload.length - padding;
+  for (let index = 0; index < end; index += 1) {
+    const code = payload.charCodeAt(index);
+    const isLetter = (code >= 65 && code <= 90) || (code >= 97 && code <= 122);
+    const isDigit = code >= 48 && code <= 57;
+    if (!isLetter && !isDigit && code !== 43 && code !== 47) return false;
+  }
+  return true;
 }
 
 export function isAudioFile(file: Pick<File, "name" | "type">): boolean {

@@ -3,7 +3,7 @@ import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { updateProject } from "../services/storage";
+import { updateProjectDetails } from "../services/storage";
 import { getSyncState } from "../services/sync";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
@@ -79,6 +79,16 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
     // cleared an unrelated error.
   }, [audioReady, project?.id, setError]);
 
+  // A sample deleted in another tab arrives here as a shorter `samples` list;
+  // the engine has to drop the decoded buffer too, or the pad keeps sounding.
+  useEffect(() => {
+    if (!project) return;
+    audioEngine.retainSamples(
+      project.id,
+      samples.map((sample) => sample.id)
+    );
+  }, [project, samples]);
+
   useEffect(() => () => audioEngine.deactivateProject(), []);
 
   async function saveProjectMetadata(updates: Partial<Pick<Project, "name" | "bpm">>) {
@@ -87,12 +97,13 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
     const bpm = updates.bpm === undefined ? project.bpm : Math.max(20, Math.min(300, updates.bpm));
     if (updates.name !== undefined) setDraftName(name);
     if (name === project.name && bpm === project.bpm) return;
+    // Send only what the user edited: a whole-row write from this tab's snapshot
+    // reverted the other field when another tab had changed it.
+    const patch: Partial<Pick<Project, "name" | "bpm">> = {};
+    if (updates.name !== undefined) patch.name = name;
+    if (updates.bpm !== undefined) patch.bpm = bpm;
     try {
-      await updateProject({
-        ...project,
-        name,
-        bpm
-      });
+      await updateProjectDetails(project.id, patch);
       await onRefresh();
     } catch (error) {
       setError(toAppError(error, "error.project.update"));

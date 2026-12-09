@@ -25,6 +25,15 @@ describe("file utilities", () => {
     await expect(dataUrlToBlob("https://example.com/kick.wav")).rejects.toThrow("Sample data URL must be an audio base64 data URL.");
   });
 
+  it("validates a large data URL without overflowing the stack", () => {
+    // 8 MB of audio is ~10.7 M base64 characters; the previous single regular
+    // expression threw RangeError above roughly 5 M.
+    const payload = "QUJD".repeat(2_800_000);
+    expect(isAudioDataUrl(`data:audio/wav;base64,${payload}`)).toBe(true);
+    const corrupted = `${payload.slice(0, 1000)}!${payload.slice(1001)}`;
+    expect(isAudioDataUrl(`data:audio/wav;base64,${corrupted}`)).toBe(false);
+  });
+
   it("detects audio files by MIME type or extension", () => {
     expect(isAudioFile(new File([], "kick.bin", { type: "audio/wav" }))).toBe(true);
     expect(isAudioFile(new File([], "snare.mp3", { type: "" }))).toBe(true);

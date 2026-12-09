@@ -4,9 +4,11 @@ import { ProjectEditor } from "./components/ProjectEditor";
 import { ProjectList } from "./components/ProjectList";
 import { toAppError } from "./i18n/translate";
 import { useT } from "./i18n/useT";
+import { subscribeDataChanged } from "./services/crossTab";
 import { ensureDefaultMapping, getPads, getProject, getSamples, listProjects } from "./services/storage";
 import { useAppStore } from "./store/useAppStore";
 import type { Pad, Project, Sample } from "./types/models";
+import { removeBootShell } from "./utils/bootShell";
 import { ProjectRefreshCoordinator } from "./utils/projectSelection";
 
 export default function App() {
@@ -82,6 +84,30 @@ export default function App() {
   useEffect(() => {
     document.title = currentProject ? t("app.titleProject", { name: currentProject.name }) : t("app.title");
   }, [currentProject, t]);
+
+  // The first commit is on screen: the static shell in index.html has done its
+  // job and must not cover the app a moment longer.
+  useEffect(() => {
+    removeBootShell();
+  }, []);
+
+  // Another tab opened on the same database changed it. Re-read so this tab
+  // stops showing (and triggering) a project or sample that no longer exists.
+  // Bursts of writes collapse into one refresh.
+  useEffect(() => {
+    let timer: number | undefined;
+    const unsubscribe = subscribeDataChanged(() => {
+      if (timer !== undefined) return;
+      timer = window.setTimeout(() => {
+        timer = undefined;
+        void refresh();
+      }, 120);
+    });
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [refresh]);
 
   useEffect(() => {
     void ensureDefaultMapping().then(() => refresh()).catch((error: unknown) => {

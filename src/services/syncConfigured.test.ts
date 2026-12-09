@@ -119,13 +119,13 @@ describe("configured sync retries", () => {
           resolveCreate = resolve;
         })
     );
-    const { createProject, getProject, updateProject } = await import("./storage");
+    const { createProject, getProject, updateProjectDetails } = await import("./storage");
     const { syncProject } = await import("./sync");
     const project = await createProject("Edit during sync");
 
     const syncPromise = syncProject(project.id);
     await vi.waitFor(() => expect(pocketBaseMock.projectCreate).toHaveBeenCalledTimes(1));
-    await updateProject({ ...project, name: "Edited while syncing" });
+    await updateProjectDetails(project.id, { name: "Edited while syncing" });
     resolveCreate?.({
       id: "remote-project-1",
       updated: "2026-06-18 00:00:00.000Z"

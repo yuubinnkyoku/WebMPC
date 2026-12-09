@@ -179,6 +179,19 @@ export class AudioEngine {
     }
   }
 
+  /**
+   * Drop samples that are no longer in the project. The engine keeps decoded
+   * buffers, so a sample deleted in another tab kept sounding until a reload.
+   */
+  retainSamples(projectId: string, sampleIds: readonly string[]): void {
+    const keep = new Set(sampleIds);
+    for (const [sampleId, loaded] of [...this.samples.entries()]) {
+      if (loaded.sample.projectId === projectId && !keep.has(sampleId)) {
+        this.unloadSample(sampleId);
+      }
+    }
+  }
+
   unloadProject(projectId: string): void {
     if (this.activeProjectId === projectId) this.activeProjectId = undefined;
     for (const [sampleId, loaded] of this.samples.entries()) {

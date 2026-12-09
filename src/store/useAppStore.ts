@@ -7,6 +7,10 @@ import { normalizeBank } from "../utils/banks";
 import { prependMidiMessage } from "../utils/midiHistory";
 import { defaultUserSettings, normalizeMasterGain, normalizeUserSettings, type UserSettings } from "../utils/settings";
 
+function isPadIndex(value: unknown): boolean {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 16;
+}
+
 /** Distinguishes repeats of the same message so the live region re-announces. */
 let nextNoticeId = 1;
 
@@ -105,16 +109,21 @@ export const useAppStore = create<AppState>()(
   partialize: (state) => ({
     settings: state.settings,
     currentProjectId: state.currentProjectId,
-    selectedBank: state.selectedBank
+    selectedBank: state.selectedBank,
+    selectedPadIndex: state.selectedPadIndex
   }),
   merge: (persistedState, currentState) => {
     const persisted = typeof persistedState === "object" && persistedState !== null ? persistedState : {};
+    // A reload used to drop the selected pad and jump back to the first one, so
+    // a user working on pad 12 lost their place every time.
+    const persistedPadIndex = (persisted as { selectedPadIndex?: unknown }).selectedPadIndex;
     return {
       ...currentState,
       settings: normalizeUserSettings("settings" in persisted ? persisted.settings : undefined),
       currentProjectId:
         "currentProjectId" in persisted && typeof persisted.currentProjectId === "string" ? persisted.currentProjectId : undefined,
-      selectedBank: normalizeBank("selectedBank" in persisted ? persisted.selectedBank : undefined)
+      selectedBank: normalizeBank("selectedBank" in persisted ? persisted.selectedBank : undefined),
+      selectedPadIndex: isPadIndex(persistedPadIndex) ? (persistedPadIndex as number) : 0
     };
   }
 }));

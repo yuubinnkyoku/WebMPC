@@ -38,6 +38,71 @@ body {
   min-height: 100dvh;
 }
 
+/* Static shell from index.html. The module bundle needs seconds to parse on a
+   slow phone, and until it commits the page used to show nothing at all, which
+   reads as a broken app. Fixed, so removing it cannot shift the layout. */
+#boot {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 20px;
+  padding: 24px;
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-title-large-font);
+  font-size: var(--md-sys-typescale-title-large-size);
+  font-weight: var(--md-sys-typescale-title-large-weight);
+  line-height: var(--md-sys-typescale-title-large-line-height);
+  letter-spacing: var(--md-sys-typescale-title-large-tracking);
+}
+
+.boot-progress {
+  position: relative;
+  width: 160px;
+  height: 4px;
+  overflow: hidden;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-surface-container-highest);
+}
+
+.boot-progress::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 55%;
+  border-radius: inherit;
+  background: var(--md-sys-color-primary);
+  animation: boot-progress var(--md-sys-motion-duration-extra-long4) var(--md-sys-motion-easing-emphasized) infinite;
+}
+
+@keyframes boot-progress {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(182%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-progress::after {
+    width: 100%;
+    animation: none;
+    opacity: 0.4;
+  }
+}
+
+.boot-noscript {
+  max-width: 24ch;
+  font-family: var(--md-sys-typescale-body-medium-font);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  text-align: center;
+}
+
 h1,
 p {
   margin: 0;
@@ -917,7 +982,11 @@ m3e-button.recording m3e-icon {
   }
 
   .pad {
-    min-height: 72px;
+    /* A two-line name plus the MIDI note needs 102px; a square pad at 390px is
+       77px, so the note was clipped away entirely. The narrow layout lets the
+       pad grow rather than hiding either line. */
+    aspect-ratio: auto;
+    min-height: 104px;
     padding: 8px;
   }
 

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { toAppError } from "../i18n/translate";
+import { LocalizedError, toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { audioEngine } from "../services/audio";
 import { midiService } from "../services/midi";
 import { triggerPad } from "../services/padTrigger";
-import { applyMidiMapping, savePad } from "../services/storage";
+import { applyMidiMapping, patchPad } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { MidiMessage, Pad } from "../types/models";
 import { ActiveInputs } from "../utils/activeInputs";
@@ -56,7 +56,7 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
       try {
         const learned = padsRef.current.find((pad) => pad.bank === learning.bank && pad.padIndex === learning.padIndex);
         if (learned) {
-          await savePad({ ...learned, midiNote: message.data1 });
+          await patchPad(learned.id, { midiNote: message.data1 });
           await onRefreshRef.current();
         }
       } catch (error) {
@@ -108,7 +108,8 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
       setMidi(true, inputs.map((input) => input.name ?? input.id));
       setDenied(false);
     } catch (error) {
-      setDenied(true);
+      // A timeout is not a denial: the panel must not claim the user refused.
+      if (!(error instanceof LocalizedError && error.key === "error.midi.timeout")) setDenied(true);
       setError(toAppError(error, "error.midi.enable"));
     } finally {
       setEnabling(false);
