@@ -8,3 +8,5 @@ dist
 # material-normalize run artifacts (screenshots, capture scripts)
 reports/
 __pycache__/
+# stray capture output from evaluation scripts
+*.out
