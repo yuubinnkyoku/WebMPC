@@ -157,6 +157,9 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   }, [setError]);
 
   const ready = snapshot.projectId === project.id;
+  // Arming is independent of the transport, but nothing is captured until it
+  // plays. Saying "Recording" while stopped promised a take that could not exist.
+  const armedIdle = snapshot.recording && !snapshot.playing;
 
   return (
     <>
@@ -168,7 +171,11 @@ export function SequencerPanel({ project, pads, samples }: Props) {
           </m3e-button>
           <m3e-button variant="tonal" toggle selected={snapshot.recording} className={snapshot.recording ? "recording" : undefined} disabled={!ready || !audioReady} onClick={() => sequencer.setRecording(!snapshot.recording)}>
             <m3e-icon slot="icon" name="fiber_manual_record"></m3e-icon>
-            {snapshot.recording ? t("sequencer.recording") : t("sequencer.record")}
+            {snapshot.recording
+              ? armedIdle
+                ? t("sequencer.recordArmed")
+                : t("sequencer.recording")
+              : t("sequencer.record")}
           </m3e-button>
           <m3e-button variant="text" disabled={!ready || snapshot.events.length === 0} onClick={() => setConfirmClear(true)}>
             <m3e-icon slot="icon" name="delete"></m3e-icon>
@@ -176,9 +183,12 @@ export function SequencerPanel({ project, pads, samples }: Props) {
           </m3e-button>
         </PanelHeader>
         <div slot="content" className="panel-stack">
+          {/* The reason Play is disabled has to sit with the disabled buttons;
+              the audio card is a full screen away when the sequencer is in view. */}
+          {audioReady ? null : <p className="supporting-text">{t("sequencer.hintNoAudio")}</p>}
           <p className="supporting-text" aria-live="polite">
             {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: snapshot.events.length })}
-            {snapshot.recording ? ` · ${t("sequencer.armed")}` : ""}
+            {snapshot.recording ? ` · ${armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")}` : ""}
           </p>
           <div className="sequence-scroll" ref={scrollRef}>
             <div
@@ -243,11 +253,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
               })}
             </div>
           </div>
-          <p className="supporting-text sequence-hint">
-            {audioReady
-              ? t("sequencer.hintReady")
-              : t("sequencer.hintNoAudio")}
-          </p>
+          {audioReady ? <p className="supporting-text sequence-hint">{t("sequencer.hintReady")}</p> : null}
         </div>
       </m3e-card>
       {confirmClear ? (

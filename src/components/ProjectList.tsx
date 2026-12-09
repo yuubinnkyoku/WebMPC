@@ -26,7 +26,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
   const [name, setName] = useState(defaultName);
   const [pendingDelete, setPendingDelete] = useState<Project>();
   const creatingRef = useRef(false);
-  const lastCreatedName = useRef<string | undefined>(undefined);
+  const lastCreated = useRef<{ name: string; at: number } | undefined>(undefined);
   const nameInput = useRef<HTMLInputElement>(null);
   const lastDefaultName = useRef(defaultName);
 
@@ -42,26 +42,21 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
 
   async function create() {
     const normalized = normalizeProjectName(name);
-    // One intent, one project: ignore repeats while the write is in flight, and
-    // ignore a second press on the name that was just created. Otherwise a held
-    // Enter or a double click silently duplicates an identical project.
+    // One intent, one project: a write in flight and a press within a second of
+    // the last one are the same press. A deliberate second project with the same
+    // name is allowed, because storage has no uniqueness rule to enforce.
     if (creatingRef.current) return;
-    if (normalized === lastCreatedName.current) {
-      showNotice({ key: "snackbar.projectExists" });
-      return;
-    }
+    if (normalized === lastCreated.current?.name && Date.now() - lastCreated.current.at < 1000) return;
     creatingRef.current = true;
+    setError(undefined);
     try {
       const project = await createProject(normalized);
       // Local data is the only copy; ask the browser not to evict it.
       void requestPersistentStorage();
-      lastCreatedName.current = project.name;
+      lastCreated.current = { name: project.name, at: Date.now() };
       setName(project.name);
       await onRefresh(project.id);
       showNotice({ key: "snackbar.projectCreated", params: { name: project.name } });
-      // Keep the keyboard user in the flow: the new project is now selected and
-      // its row exists, so hand focus to the name field for the next edit.
-      nameInput.current?.focus();
     } catch (error) {
       setError(toAppError(error, "error.project.create"));
     } finally {
@@ -106,7 +101,6 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
               value={name}
               onChange={(value) => {
                 setName(value);
-                lastCreatedName.current = undefined;
               }}
               onKeyDown={(event) => {
                 if (event.key === "Enter") void create();

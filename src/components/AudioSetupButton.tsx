@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { audioEngine } from "../services/audio";
@@ -11,6 +12,17 @@ export function AudioSetupButton() {
   const masterGain = useAppStore((state) => state.settings.masterGain);
   const setAudio = useAppStore((state) => state.setAudio);
   const setError = useAppStore((state) => state.setError);
+
+  // The browser can suspend the context without asking; follow it instead of
+  // showing a stale "ready".
+  useEffect(
+    () =>
+      audioEngine.onStateChange((state) => {
+        setAudio(state);
+        if (!state.ready) sequencer.stop();
+      }),
+    [setAudio]
+  );
 
   async function start() {
     try {

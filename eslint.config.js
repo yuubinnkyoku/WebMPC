@@ -21,6 +21,7 @@ export default tseslint.config(
         FileReader: "readonly",
         URL: "readonly",
         crypto: "readonly",
+        console: "readonly",
         indexedDB: "readonly"
       }
     },

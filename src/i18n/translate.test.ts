@@ -46,7 +46,16 @@ describe("translate", () => {
   it("uses Japanese copy for the same key", () => {
     expect(translate("ja", "projects.count", { count: 3 })).toBe("3 件");
     expect(translate("ja", "sequencer.summary", { bpm: 120, steps: 16, bank: "A", hits: 4 })).toBe(
-      "120 BPM · 16 ステップ · バンク A · 4 ヒット"
+      "120 BPM · 16 ステップ · 4/4・1 小節 · バンク A · 4 ヒット"
+    );
+  });
+
+  it("states the meter without claiming a bar the pattern does not have", () => {
+    expect(translate("ja", "sequencer.summary", { bpm: 120, steps: 8, bank: "A", hits: 0 })).toBe(
+      "120 BPM · 8 ステップ · 4/4 · バンク A · 0 ヒット"
+    );
+    expect(translate("en", "sequencer.summary", { bpm: 120, steps: 16, bank: "A", hits: 0 })).toBe(
+      "120 BPM · 16 steps · 4/4, 1 bar · bank A · 0 hits"
     );
   });
 

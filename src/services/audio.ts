@@ -45,11 +45,45 @@ export class AudioEngine {
   private master?: GainNode;
   private workletNode?: AudioWorkletNode;
   private workletSetup?: Promise<void>;
+  private stateListeners = new Set<(state: AudioEngineState) => void>();
+  private starting = false;
   state: AudioEngineState = { ready: false, usingWorklet: false, message: { key: "audio.status.stopped" } };
 
+  /** Notified when the browser suspends or resumes the context on its own. */
+  onStateChange(listener: (state: AudioEngineState) => void): () => void {
+    this.stateListeners.add(listener);
+    return () => {
+      this.stateListeners.delete(listener);
+    };
+  }
+
+  private publishState(patch: Partial<AudioEngineState>): void {
+    this.state = { ...this.state, ...patch };
+    for (const listener of this.stateListeners) listener(this.state);
+  }
+
+  /**
+   * The context can stop on its own (device change, OS interruption, long
+   * suspension). Without this the app kept claiming readiness and accepted hits
+   * that produced no sound while the transport appeared to play.
+   */
+  private handleContextState = (): void => {
+    if (this.starting || !this.context) return;
+    if (this.context.state === "running") {
+      this.publishState({
+        ready: true,
+        message: { key: this.workletNode ? "audio.status.worklet" : "audio.status.buffer" }
+      });
+      return;
+    }
+    this.publishState({ ready: false, message: { key: "audio.status.interrupted" } });
+  };
+
   async start(): Promise<AudioEngineState> {
+    this.starting = true;
     if (!this.context) {
       this.context = new AudioContext();
+      this.context.addEventListener("statechange", this.handleContextState);
       this.master = this.context.createGain();
       this.master.gain.value = 0.9;
       this.master.connect(this.context.destination);
@@ -71,6 +105,7 @@ export class AudioEngine {
               : "audio.status.buffer"
       }
     };
+    this.starting = false;
     return this.state;
   }
 

@@ -232,10 +232,51 @@ Found, not changed here:
 - Text-only enlargement does nothing: all 20 type-scale sizes are px. Converting
   them to rem changes every layout that survives today at 200 % text, so it needs
   its own pass.
-- App bar is full-bleed while content is capped at 1600 px (168 px / 488 px
-  misalignment at 1920 / 2560).
 - The 2-column property grid leaves 622 px empty at 1024 because the sample card
   is 911 px tall next to a 289 px MIDI card.
 - `project.version` (a sync revision counter) is still shown as 「バージョン 5」.
 - `m3e-slider-thumb` overwrites `aria-valuetext`, so the master gain is announced
   as 0.9 rather than 90 %.
+
+## Evaluation round 6 (2026-12-09)
+
+Three independent evaluators ran against the production preview: a first-session
+cognitive walkthrough, a failure-injection pass, and a computed-style audit. The
+findings below changed behaviour; the ones left open are listed at the end.
+
+| Change | Why |
+| --- | --- |
+| The Audio card is rendered before a project exists | The documented first step is the audio gesture, and the first screen offered no way to learn whether the browser can make sound. Starting the context does not touch project state. |
+| Record armed while stopped reads 録音待機 / Armed, not 録音中 | Capture needs the transport (`sequencer.ts`), so the old label promised a take that could never be saved. The summary line states 再生すると録音します instead of the quantize note until playback starts. |
+| Creating a project no longer pulls focus into the rail's name field | The pad shortcuts are advertised in the same viewport; a focused text field turned the first `Q` into `q` appended to the next project's name. Focus stays on 作成, or in the field when the user pressed Enter there. |
+| The reason Play is disabled sits directly under the transport | At 1280 x 900 the previous hint was 956 px below the buttons and the Audio card 1 021 px above them. |
+| Pad shortcuts are not the only path: the same reason appears in the pad notice | Already true; kept as is. |
+| MIDI Learn is disabled until MIDI is enabled with an input, and says so | Arming it without Web MIDI left ラーニング中... waiting indefinitely; the explanation was in a different card. |
+| `engine.state` failure copy is localized instead of a raw DOMException | A full disk produced `The quota has been exceeded. QuotaExceededError: ...` in a Japanese interface, with no recovery step. `error.storage.quota` states that nothing was saved, that existing projects are intact, and what frees space. |
+| The audio engine subscribes to `statechange` | A context suspended by the OS kept saying オーディオ準備完了, accepted pad hits into a dead context, and left the transport showing 停止 while frozen. The Audio card now reports オーディオが中断されました and the transport disables itself; restarting audio restores both. |
+| The audio-load effect no longer depends on `t` and only retracts its own error | A language change re-ran the effect and deleted an unrelated banner, which regressed the round-5 fix. |
+| A new attempt clears the previous banner | A successful retry left the failure banner next to the success notice. |
+| A repeat press within one second is the same press; a deliberate same-name project is allowed | The old guard claimed 同じ名前のプロジェクトがすでにあります, a constraint storage does not have, and editing the field bypassed it. |
+| `toAppError` maps quota failures; MIDI denial throws `LocalizedError` | Both paths stored a translated string, which froze in the language they were raised in. |
+| A render failure shows a recovery surface instead of an empty page | `AppErrorBoundary` states that projects and samples are stored in this browser and offers one reload action. The durable data is untouched by a render crash, but the blank page read as data loss. |
+| Numeric surfaces use `font-variant-numeric: tabular-nums` | Pad numbers, MIDI notes, step numbers, dates and sample sizes change in place; proportional digits shifted the layout on every update. |
+| The app bar's content shares the body's centred column | The bar stayed full-bleed at x = 8 while the body capped at 1600 px, so the title was 168 px / 488 px off at 1920 / 2560 and 8 px off below that. `--app-max-width` now feeds both, and the measured title-to-rail offset is 0 at 320, 390, 1280, 1600, 1680, 1920 and 2560. |
+| The project header states that changes are saved in this browser | Local-first is the product promise; nothing on screen said a reload would keep the work. A timestamp was rejected: `projects.updatedAt` only moves on metadata edits, so it would have been stale after pad or sequence work. |
+
+Found, not changed here:
+
+- Import sits 2 013 px below the selected pad at 1280 x 900, after the whole
+  sequencer. Moving the sample card beside the pads changes the page structure,
+  so it belongs to `/redesign`.
+- Settings has no app-bar entry point and moves to y = 2 987 once a project
+  exists. Adding a persistent settings affordance is new navigation.
+- No in-app theme control: the interface follows the OS. Adding a 自動 / ライト /
+  ダーク control is a new setting.
+- Pads 1–4 show the same glyph as their shortcut chip (`1 1`). Renaming the pad
+  index to the `A1` form used by the sample card and the aria-labels is a small
+  change with a real cost for users who think in MPD218 pad numbers; left open.
+- The keyboard legend stays under the 4 x 4 grid (below the fold at 900 px).
+  Moving it above the pads adds height ahead of the primary surface.
+- A failed pad assignment can leave an imported sample unassigned. `importSample`
+  and `savePad` are separate transactions; making them one changes storage
+  semantics and needs its own pass.

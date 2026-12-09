@@ -128,6 +128,7 @@ m3e-button-segment {
 .app-shell {
   --app-bar-height: 65px;
   --app-gutter: 16px;
+  --app-max-width: 1600px;
 
   display: flex;
   min-height: 100dvh;
@@ -135,10 +136,29 @@ m3e-button-segment {
   background: var(--md-sys-color-surface);
 }
 
+/* Crash fallback: the app shell is gone once rendering failed, so this state
+   brings its own centring and surface. */
+.crash-shell {
+  display: grid;
+  min-height: 100dvh;
+  padding: 24px;
+  place-items: center;
+  background: var(--md-sys-color-surface);
+}
+
+.crash-card {
+  width: min(100%, 460px);
+}
+
 .app-bar {
   position: sticky;
   top: 0;
   z-index: 10;
+  /* The bar stays full-bleed, but its content has to sit on the same centred
+     column as the body, or the title drifts to the far left of a wide screen.
+     The component insets its slots 8px inside the host, so the host inset is
+     one gutter less than the column edge. */
+  padding-inline: max(8px, calc((100% - var(--app-max-width)) / 2 + 8px));
   padding-top: env(safe-area-inset-top);
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
@@ -152,7 +172,7 @@ m3e-button-segment {
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: 1600px;
+  max-width: var(--app-max-width);
   margin: 0 auto;
   padding: 8px 16px 0;
 }
@@ -185,7 +205,7 @@ m3e-button-segment {
 .app-body {
   display: grid;
   width: 100%;
-  max-width: 1600px;
+  max-width: var(--app-max-width);
   margin: 0 auto;
   padding: 16px;
   /* Rail, then the main column. The rail is dropped below 980px. It needs
@@ -529,6 +549,16 @@ m3e-button-segment {
 
 .pad.active .pad-note {
   color: var(--md-sys-color-on-primary-container);
+}
+
+/* Every numeric surface here changes in place, so proportional digits would
+   shift the surrounding layout each time a value updates. */
+.pad-index,
+.pad-note,
+.sequence-step-number,
+.project-row-date,
+.sample-meta {
+  font-variant-numeric: tabular-nums;
 }
 
 .sequence-scroll {

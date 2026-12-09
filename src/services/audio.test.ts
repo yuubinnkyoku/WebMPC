@@ -39,6 +39,13 @@ describe("audio project lifecycle", () => {
     } as unknown as AudioBuffer;
     class FallbackAudioContext {
       state = "running";
+      listeners = new Map<string, Array<() => void>>();
+      addEventListener(type: string, listener: () => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      dispatch(type: string) {
+        for (const listener of this.listeners.get(type) ?? []) listener();
+      }
       destination = {};
       currentTime = 2;
       createGain() {
@@ -111,6 +118,13 @@ describe("audio project lifecycle", () => {
     } as unknown as AudioBuffer;
     class ScheduledAudioContext {
       state = "running";
+      listeners = new Map<string, Array<() => void>>();
+      addEventListener(type: string, listener: () => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      dispatch(type: string) {
+        for (const listener of this.listeners.get(type) ?? []) listener();
+      }
       destination = {};
       currentTime = 2;
       createGain() {
@@ -183,6 +197,13 @@ describe("audio project lifecycle", () => {
     } as unknown as AudioBuffer;
     class WorkletAudioContext {
       state = "running";
+      listeners = new Map<string, Array<() => void>>();
+      addEventListener(type: string, listener: () => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      dispatch(type: string) {
+        for (const listener of this.listeners.get(type) ?? []) listener();
+      }
       destination = {};
       currentTime = 3;
       audioWorklet = { addModule: vi.fn().mockResolvedValue(undefined) };
@@ -265,6 +286,13 @@ describe("audio project lifecycle", () => {
     } as unknown as AudioBuffer;
     class FakeAudioContext {
       state = "running";
+      listeners = new Map<string, Array<() => void>>();
+      addEventListener(type: string, listener: () => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      dispatch(type: string) {
+        for (const listener of this.listeners.get(type) ?? []) listener();
+      }
       destination = {};
       currentTime = 0;
       createGain() {
@@ -291,5 +319,57 @@ describe("audio project lifecycle", () => {
     await expect(engine.playPad({ ...pad!, sampleId: sample.id })).rejects.toThrow(
       "Sample is not loaded into the audio engine."
     );
+  });
+
+  it("reports an interrupted context instead of a stale ready state", async () => {
+    const created: Array<{ state: string; dispatch: (type: string) => void }> = [];
+    class InterruptibleAudioContext {
+      state = "running";
+      destinations = 0;
+      listeners = new Map<string, Array<() => void>>();
+      destination = { connect: vi.fn(), disconnect: vi.fn() };
+      currentTime = 0;
+      constructor() {
+        created.push(this as unknown as { state: string; dispatch: (type: string) => void });
+      }
+      addEventListener(type: string, listener: () => void) {
+        this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+      }
+      dispatch(type: string) {
+        for (const listener of this.listeners.get(type) ?? []) listener();
+      }
+      createGain() {
+        return { gain: { value: 0 }, connect: vi.fn() };
+      }
+      resume() {
+        this.state = "running";
+        return Promise.resolve();
+      }
+    }
+    vi.stubGlobal("window", { setTimeout });
+    vi.stubGlobal("AudioContext", InterruptibleAudioContext);
+
+    const engine = new AudioEngine();
+    const started = await engine.start();
+    expect(started).toMatchObject({ ready: true, message: { key: "audio.status.buffer" } });
+
+    const seen: Array<{ ready: boolean; key: string }> = [];
+    const unsubscribe = engine.onStateChange((state) =>
+      seen.push({ ready: state.ready, key: state.message.key })
+    );
+
+    const context = created[0]!;
+    context.state = "suspended";
+    context.dispatch("statechange");
+    expect(seen.at(-1)).toEqual({ ready: false, key: "audio.status.interrupted" });
+
+    context.state = "running";
+    context.dispatch("statechange");
+    expect(seen.at(-1)).toEqual({ ready: true, key: "audio.status.buffer" });
+
+    unsubscribe();
+    context.state = "suspended";
+    context.dispatch("statechange");
+    expect(seen.at(-1)).toEqual({ ready: true, key: "audio.status.buffer" });
   });
 });

@@ -31,7 +31,9 @@ export class MidiService {
       access = await capable.requestMIDIAccess({ sysex: false });
     } catch (error) {
       const denied = error instanceof DOMException && (error.name === "NotAllowedError" || error.name === "SecurityError");
-      throw new Error(denied ? t("error.midi.permissionDenied") : error instanceof Error ? error.message : t("error.midi.enable"));
+      // A translated string would freeze in the language it was raised in.
+      if (denied) throw new LocalizedError("error.midi.permissionDenied");
+      throw new Error(error instanceof Error ? error.message : t("error.midi.enable"));
     }
     if (this.access) {
       this.access.onstatechange = null;

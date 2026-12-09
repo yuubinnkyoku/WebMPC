@@ -34,6 +34,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
   const [draftBpm, setDraftBpm] = useState("120");
   const [bpmError, setBpmError] = useState(false);
   const samplesRef = useRef(samples);
+  const raisedAudioError = useRef(false);
   const onRefreshRef = useRef(onRefresh);
   samplesRef.current = samples;
   onRefreshRef.current = onRefresh;
@@ -58,7 +59,15 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
     void audioEngine.activateProject(projectId, audioReady ? samplesRef.current : []).then(async (result) => {
       if (cancelled || !audioReady) return;
       const failure = formatSampleLoadFailureMessage("load", result.failed);
-      setError(failure ? { text: failure } : undefined);
+      // Only retract a load failure this effect raised; a quota error or a MIDI
+      // message from elsewhere is not ours to clear.
+      if (failure) {
+        raisedAudioError.current = true;
+        setError({ text: failure });
+      } else if (raisedAudioError.current) {
+        raisedAudioError.current = false;
+        setError(undefined);
+      }
       await onRefreshRef.current();
     }).catch((error: unknown) => {
       if (!cancelled) setError(toAppError(error, "error.project.loadAudio"));
@@ -66,7 +75,9 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [audioReady, project?.id, setError, t]);
+    // `t` is deliberately absent: a language change re-ran this effect and
+    // cleared an unrelated error.
+  }, [audioReady, project?.id, setError]);
 
   useEffect(() => () => audioEngine.deactivateProject(), []);
 
@@ -117,6 +128,10 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
             <p className="supporting-text">{t("project.noneHint")}</p>
           </div>
         </m3e-card>
+        {/* Starting audio does not need a project, and the documented first step
+            is the audio gesture. Without this card the first screen offered no
+            way to find out whether the browser can make sound. */}
+        <AudioSetupButton />
         <SettingsPanel onRefresh={onRefresh} />
       </main>
     );
@@ -131,6 +146,9 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
             <p className="supporting-text">
               {t("project.summary", { bpm: project.bpm, version: project.version })}
             </p>
+            {/* Local-first is the product's promise; nothing on screen said the
+                work survives closing the tab. */}
+            <p className="supporting-text">{t("project.savedLocally")}</p>
           </div>
           <div className="project-fields">
             <TextField label={t("project.name")} value={draftName} onChange={setDraftName} onBlur={() => void saveProjectMetadata({ name: draftName })} onKeyDown={saveOnEnter} />

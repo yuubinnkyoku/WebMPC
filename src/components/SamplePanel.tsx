@@ -24,6 +24,8 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   const selectedPadIndex = useAppStore((state) => state.selectedPadIndex);
   const setLearningPad = useAppStore((state) => state.setLearningPad);
   const learningPad = useAppStore((state) => state.learningPad);
+  const midiEnabled = useAppStore((state) => state.midiEnabled);
+  const midiInputs = useAppStore((state) => state.midiInputs);
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
   const [confirmDeleteSample, setConfirmDeleteSample] = useState(false);
@@ -40,6 +42,9 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
 
   async function handleFile(file?: File) {
     if (!file) return;
+    // A new attempt supersedes the last failure; otherwise a successful retry
+    // leaves its own error banner on screen next to the success notice.
+    setError(undefined);
     try {
       const durationMs = await audioEngine.decodeDurationMs(file).catch(() => undefined);
       const sample = await importSample(projectId, file, durationMs);
@@ -82,6 +87,9 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   if (!pad) return null;
 
   const learning = learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex;
+  // Learning waits for a MIDI note. Without an enabled input it waits forever,
+  // so the control that starts it says why it cannot start.
+  const canLearn = midiEnabled && midiInputs.length > 0;
   const midiSummary = `${t("sample.pad", { pad: `${pad.bank}${pad.padIndex + 1}` })} · ${
     pad.midiNote !== undefined ? t("sample.midiNote", { note: pad.midiNote }) : t("sample.midiUnmapped")
   }${learning ? ` · ${t("sample.waitingNote")}` : ""}`;
@@ -90,7 +98,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
     <>
       <m3e-card variant="outlined" className="panel">
         <PanelHeader title={t("sample.title")} subtitle={midiSummary}>
-          <m3e-button variant="tonal" onClick={() => setLearningPad({ bank: pad.bank, padIndex: pad.padIndex })}>
+          <m3e-button variant="tonal" disabled={!canLearn} onClick={() => setLearningPad({ bank: pad.bank, padIndex: pad.padIndex })}>
             <m3e-icon slot="icon" name="graphic_eq"></m3e-icon>
             {learning ? t("sample.learning") : t("sample.learn")}
           </m3e-button>
@@ -104,6 +112,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
           </m3e-button>
         </PanelHeader>
         <div slot="content" className="panel-stack">
+          {canLearn ? null : <p className="supporting-text">{t("sample.learnNeedsMidi")}</p>}
           <div className="button-row">
             <m3e-button variant="outlined" onClick={() => fileInput.current?.click()}>
               <m3e-icon slot="icon" name="upload"></m3e-icon>

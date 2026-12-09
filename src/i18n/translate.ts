@@ -69,11 +69,25 @@ export class LocalizedError extends Error {
 export type AppError = LocalizedMessage | { text: string };
 
 /**
+ * IndexedDB reports a full disk as a DOMException whose message is browser
+ * English. That message explains nothing the user can act on, so the known
+ * storage failures get their own copy. Anything else keeps its own text.
+ */
+function storageFailureKey(error: unknown): MessageKey | undefined {
+  if (!error || typeof error !== "object") return undefined;
+  const { name, code } = error as { name?: unknown; code?: unknown };
+  if (name === "QuotaExceededError" || code === 22) return "error.storage.quota";
+  return undefined;
+}
+
+/**
  * Normalizes anything thrown into something the banner can render, and later
  * re-render after a language change. Unexpected errors keep their own text.
  */
 export function toAppError(error: unknown, fallback: MessageKey): AppError {
   if (error instanceof LocalizedError) return { key: error.key, params: error.params };
+  const storageKey = storageFailureKey(error);
+  if (storageKey) return { key: storageKey };
   if (error instanceof Error && error.message) return { text: error.message };
   return { key: fallback };
 }
