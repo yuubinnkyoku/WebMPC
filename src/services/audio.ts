@@ -1,5 +1,5 @@
 import type { LocalizedMessage } from "../i18n/translate";
-import { t } from "../i18n/translate";
+import { LocalizedError } from "../i18n/translate";
 import type { Pad, Sample } from "../types/models";
 import { getPlaybackRate, getPlaybackWindow, getRenderedDurationSeconds } from "../utils/playbackWindow";
 import { formatSampleName } from "../utils/sampleLoadMessage";
@@ -88,11 +88,11 @@ export class AudioEngine {
 
   async loadSample(sample: Sample): Promise<void> {
     if (!this.context) {
-      throw new Error(t("error.audio.notStarted"));
+      throw new LocalizedError("error.audio.notStarted");
     }
     const blob = await getSampleBlob(sample.id);
     if (!blob) {
-      throw new Error(t("error.audio.sampleMissing", { name: formatSampleName(sample.name) }));
+      throw new LocalizedError("error.audio.sampleMissing", { name: formatSampleName(sample.name) });
     }
     const buffer = await this.context.decodeAudioData(await blob.arrayBuffer());
     await updateSampleDuration(sample.id, Math.round(buffer.duration * 1000));
@@ -169,14 +169,14 @@ export class AudioEngine {
 
   async playPad(pad: Pad, velocity = 1, options: PlayPadOptions = {}): Promise<void> {
     if (!this.context || !this.master) {
-      throw new Error(t("error.audio.playNotStarted"));
+      throw new LocalizedError("error.audio.playNotStarted");
     }
     if (!pad.sampleId) {
       return;
     }
     const loaded = this.samples.get(pad.sampleId);
     if (!loaded) {
-      throw new Error(t("error.audio.sampleNotLoaded"));
+      throw new LocalizedError("error.audio.sampleNotLoaded");
     }
 
     const startAt = options.when === undefined ? this.context.currentTime : Math.max(options.when, this.context.currentTime);

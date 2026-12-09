@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import type { LanguagePreference } from "../i18n/translate";
 import { SelectField, SliderField } from "../m3e/controls";
@@ -31,7 +32,7 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
       await onRefresh(project.id);
       showNotice({ key: "snackbar.projectImported", params: { name: project.name } });
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.project.import"));
+      setError(toAppError(error, "error.project.import"));
     }
   }
 
@@ -41,7 +42,7 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
       await downloadProject(projectId);
       showNotice({ key: "snackbar.projectExported" });
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.project.export"));
+      setError(toAppError(error, "error.project.export"));
     }
   }
 

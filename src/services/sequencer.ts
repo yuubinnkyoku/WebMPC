@@ -1,4 +1,4 @@
-import { t } from "../i18n/translate";
+import { LocalizedError } from "../i18n/translate";
 import type { Pad, SequenceEvent } from "../types/models";
 import {
   findSequenceEvent,
@@ -61,7 +61,7 @@ export class SequencerService {
   private positionTimers = new Map<number, number>();
   private activeGates = new Map<string, { pad: Pad; until: number }>();
 
-  onError?: (message: string) => void;
+  onError?: (error: unknown) => void;
 
   subscribe = (listener: (snapshot: SequencerSnapshot) => void): (() => void) => {
     this.listeners.add(listener);
@@ -122,10 +122,10 @@ export class SequencerService {
   start(): void {
     if (this.snapshot.playing) return;
     if (!this.snapshot.projectId) {
-      throw new Error(t("error.sequence.noProject"));
+      throw new LocalizedError("error.sequence.noProject");
     }
     if (!audioEngine.state.ready) {
-      throw new Error(t("error.sequence.audio"));
+      throw new LocalizedError("error.sequence.audio");
     }
     this.startTime = audioEngine.now() + SEQUENCER_START_DELAY_SECONDS;
     this.nextStep = 0;
@@ -276,7 +276,7 @@ export class SequencerService {
   }
 
   private reportError(error: unknown, fallback: string): void {
-    this.onError?.(error instanceof Error ? error.message : fallback);
+    this.onError?.(error instanceof Error ? error : new Error(fallback));
   }
 
   private update(patch: Partial<SequencerSnapshot>): void {

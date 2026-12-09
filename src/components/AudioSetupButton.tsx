@@ -1,3 +1,4 @@
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { audioEngine } from "../services/audio";
 import { sequencer } from "../services/sequencer";
@@ -18,7 +19,7 @@ export function AudioSetupButton() {
       audioEngine.setMasterGain(masterGain);
       setAudio(state);
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.audio.start"));
+      setError(toAppError(error, "error.audio.start"));
     }
   }
 

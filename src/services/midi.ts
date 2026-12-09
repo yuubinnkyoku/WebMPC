@@ -1,4 +1,4 @@
-import { t } from "../i18n/translate";
+import { LocalizedError, t } from "../i18n/translate";
 import type { MidiAccess, MidiCapableNavigator, MidiInput, MidiMessageEventLike } from "../types/webmidi";
 import type { MidiMessage } from "../types/models";
 import { makeId } from "../utils/id";
@@ -20,11 +20,11 @@ export class MidiService {
 
   async requestAccess(): Promise<MidiInput[]> {
     if (typeof navigator === "undefined") {
-      throw new Error(t("error.midi.unavailable"));
+      throw new LocalizedError("error.midi.unavailable");
     }
     const capable = navigator as unknown as MidiCapableNavigator;
     if (!capable.requestMIDIAccess) {
-      throw new Error(t("error.midi.unavailable"));
+      throw new LocalizedError("error.midi.unavailable");
     }
     let access: MidiAccess;
     try {

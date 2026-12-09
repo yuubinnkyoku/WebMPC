@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog } from "../m3e/controls";
 import { sequencer } from "../services/sequencer";
@@ -82,7 +83,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
           events
         });
       } catch (error) {
-        if (!cancelled) setError(error instanceof Error ? error.message : t("error.sequence.load"));
+        if (!cancelled) setError(toAppError(error, "error.sequence.load"));
       }
     })();
     return () => {
@@ -99,7 +100,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   }, [project.bpm]);
 
   useEffect(() => {
-    const handler = (message: string) => setError(message);
+    const handler = (error: unknown) => setError(toAppError(error, "error.sequence.start"));
     sequencer.onError = handler;
     return () => {
       if (sequencer.onError === handler) sequencer.onError = undefined;
@@ -151,9 +152,9 @@ export function SequencerPanel({ project, pads, samples }: Props) {
     try {
       sequencer.togglePlayback();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.sequence.start"));
+      setError(toAppError(error, "error.sequence.start"));
     }
-  }, [setError, t]);
+  }, [setError]);
 
   const ready = snapshot.projectId === project.id;
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
@@ -44,14 +45,14 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       const sample = await importSample(projectId, file, durationMs);
       await audioEngine.loadSample(sample).catch(() => {
         if (audioEngine.state.ready) {
-          setError(t("error.sample.importedNotLoaded", { name: formatSampleName(sample.name) }));
+          setError({ key: "error.sample.importedNotLoaded", params: { name: formatSampleName(sample.name) } });
         }
       });
       if (pad) await savePad({ ...pad, sampleId: sample.id });
       await onRefresh();
       showNotice({ key: "snackbar.sampleImported", params: { name: formatSampleName(sample.name) } });
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.sample.import"));
+      setError(toAppError(error, "error.sample.import"));
     }
   }
 
@@ -61,7 +62,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       await savePad({ ...pad, ...updates });
       await onRefresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.pad.update"));
+      setError(toAppError(error, "error.pad.update"));
     }
   }
 
@@ -74,7 +75,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       showNotice({ key: "snackbar.sampleDeleted", params: { name: formatSampleName(assignedSample.name) } });
       sampleSelect.current?.focus();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.sample.delete"));
+      setError(toAppError(error, "error.sample.delete"));
     }
   }
 

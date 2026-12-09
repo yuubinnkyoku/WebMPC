@@ -11,6 +11,8 @@ const text = (value: string | number | undefined): string => String(value ?? "")
 
 export const en = {
   "app.title": "WebMPC — local-first sampler",
+  "app.description":
+    "WebMPC is a local-first browser sampler for Chrome, USB MIDI controllers, and touch pads. Projects, samples, and sequences stay in your browser.",
   "app.skipToContent": "Skip to content",
   "app.subtitle": "Local-first sampler for Chrome, MPD218, and touch pads",
   "app.loadingProjects": "Loading projects",
@@ -23,13 +25,13 @@ export const en = {
   "projects.count": ({ count }) => `${number(count)} ${number(count) === 1 ? "project" : "projects"}`,
   "projects.newName": "New project name",
   "projects.create": "Create",
-  "projects.empty": "Create a project to start building a kit.",
+  "projects.empty": "Create a project, then assign samples to pads.",
   "projects.deleteAria": ({ name }) => `Delete ${text(name)}`,
   "projects.deleteTitle": "Delete project?",
   "projects.deleteMessage": ({ name }) =>
     `Delete "${text(name)}" and all of its local pads, samples, and sequence steps?`,
   "projects.deleteConfirm": "Delete",
-  "projects.defaultName": "New kit",
+  "projects.defaultName": "New project",
   "error.project.create": "Unable to create project.",
   "error.project.open": "Unable to open project.",
   "error.project.delete": "Unable to delete project.",
@@ -46,7 +48,7 @@ export const en = {
   "audio.status.stopped": "Audio stopped",
   "audio.status.worklet": "Audio ready",
   "audio.status.buffer": "Audio ready",
-  "audio.status.resumePending": "Audio initialized; tap a pad if Chrome is still resuming audio",
+  "audio.status.resumePending": "Audio initialized. If nothing plays, tap a pad.",
   "error.audio.start": "Unable to start audio.",
   "error.audio.notStarted": "Start audio before loading samples.",
   "error.audio.playNotStarted": "Start audio before playing.",
@@ -59,6 +61,7 @@ export const en = {
   "project.name": "Name",
   "project.bpm": "BPM",
   "project.bpmRange": "20-300",
+  "project.bpmError": "Enter a BPM between 20 and 300.",
 
   "pads.title": "Pads",
   "pads.bank": "Bank",
@@ -88,7 +91,7 @@ export const en = {
   "sample.midiUnmapped": "No MIDI note mapped",
   "sample.waitingNote": "waiting for note",
   "sample.clearMidi": "Clear MIDI",
-  "sample.importAudio": "Import audio",
+  "sample.importAudio": "Import sample",
   "sample.clearSample": "Clear sample",
   "sample.assigned": "Assigned sample",
   "sample.emptyOption": "Empty",
@@ -148,13 +151,13 @@ export const en = {
   "sequencer.recording": "Recording",
   "sequencer.clear": "Clear",
   "sequencer.summary": ({ bpm, steps, bank, hits }) =>
-    `${bpm} BPM · ${steps} steps · bank ${bank} · ${hits} hits`,
-  "sequencer.armed": "record armed (hits snap to the nearest step)",
+    `${bpm} BPM · ${number(steps)} ${number(steps) === 1 ? "step" : "steps"} · bank ${bank} · ${number(hits)} ${number(hits) === 1 ? "hit" : "hits"}`,
+  "sequencer.armed": "record armed (notes snap to the nearest step)",
   "sequencer.grid": "Step grid",
   "sequencer.padColumn": "Pad",
   "sequencer.stepColumn": ({ step }) => `Step ${step}`,
   "sequencer.noSample": "No sample assigned",
-  "sequencer.empty": "empty",
+  "sequencer.empty": "none",
   "sequencer.cellAria": ({ pad, step }) => `Pad ${pad}, step ${step}`,
   "sequencer.cellAriaOn": ({ pad, step }) => `Pad ${pad}, step ${step}, set`,
   "sequencer.cellTitle": ({ pad, step }) => `Pad ${pad} · step ${step}`,
@@ -238,7 +241,7 @@ export const en = {
   "snackbar.mappingApplied": "MPD218 mapping applied.",
   "snackbar.projectImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.projectExported": "Project exported.",
-  "snackbar.projectExists": "That project already exists.",
+  "snackbar.projectExists": "A project with that name already exists.",
   "snackbar.sampleImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.audioNeeded": "Start audio first to hear pads.",
 
@@ -264,7 +267,7 @@ export const en = {
       number(count) === 1 ? "sample" : "samples"
     }: ${text(names)}${number(remaining) > 0 ? `, and ${number(remaining)} more` : ""}`,
 
-  "error.bundle.invalidJson": "Project bundle is not valid JSON.",
+  "error.bundle.invalidJson": "The project file is not in a valid format.",
   "error.bundle.unsupportedFormat": "Unsupported project export format.",
   "error.bundle.missingExportMeta": "Project bundle is missing export metadata.",
   "error.bundle.missingProjectMeta": "Project bundle is missing project metadata.",
@@ -298,8 +301,10 @@ export type MessageKey = keyof typeof en;
 
 export const ja: Record<MessageKey, Message> = {
   "app.title": "WebMPC — ローカルファースト・サンプラー",
+  "app.description":
+    "WebMPC は Chrome・USB MIDI コントローラー・タッチ操作のパッドで使えるローカルファーストのブラウザサンプラーです。プロジェクト・サンプル・シーケンスはブラウザ内に保存されます。",
   "app.skipToContent": "本文へスキップ",
-  "app.subtitle": "Chrome・MPD218・タッチパッド対応のローカルファーストサンプラー",
+  "app.subtitle": "Chrome・MPD218・タッチ操作のパッドに対応したローカルファーストサンプラー",
   "app.loadingProjects": "プロジェクトを読み込み中",
   "app.errorTitle": "エラーが発生しました",
   "app.dismissError": "エラーを閉じる",
@@ -310,13 +315,13 @@ export const ja: Record<MessageKey, Message> = {
   "projects.count": ({ count }) => `${number(count)} 件`,
   "projects.newName": "新しいプロジェクト名",
   "projects.create": "作成",
-  "projects.empty": "プロジェクトを作成してキットを組み立てましょう。",
-  "projects.deleteAria": ({ name }) => `${text(name)}を削除`,
+  "projects.empty": "プロジェクトを作成して、パッドにサンプルを割り当てましょう。",
+  "projects.deleteAria": ({ name }) => `${text(name)} を削除`,
   "projects.deleteTitle": "プロジェクトを削除しますか？",
   "projects.deleteMessage": ({ name }) =>
     `「${text(name)}」と、そのパッド・サンプル・シーケンスをすべて削除しますか？`,
   "projects.deleteConfirm": "削除",
-  "projects.defaultName": "新しいキット",
+  "projects.defaultName": "新しいプロジェクト",
   "error.project.create": "プロジェクトを作成できませんでした。",
   "error.project.open": "プロジェクトを開けませんでした。",
   "error.project.delete": "プロジェクトを削除できませんでした。",
@@ -333,7 +338,7 @@ export const ja: Record<MessageKey, Message> = {
   "audio.status.stopped": "オーディオ停止中",
   "audio.status.worklet": "オーディオ準備完了",
   "audio.status.buffer": "オーディオ準備完了",
-  "audio.status.resumePending": "オーディオを初期化しました。Chrome が再開中の場合はパッドをタップしてください",
+  "audio.status.resumePending": "オーディオを初期化しました。音が出ないときはパッドをタップしてください。",
   "error.audio.start": "オーディオを開始できませんでした。",
   "error.audio.notStarted": "サンプルを読み込む前にオーディオを開始してください。",
   "error.audio.playNotStarted": "再生する前にオーディオを開始してください。",
@@ -346,10 +351,11 @@ export const ja: Record<MessageKey, Message> = {
   "project.name": "名前",
   "project.bpm": "BPM",
   "project.bpmRange": "20〜300",
+  "project.bpmError": "BPM は 20〜300 の範囲で入力してください。",
 
   "pads.title": "パッド",
   "pads.bank": "バンク",
-  "pads.hintReady": "パッドをクリックするか、1-4・Q W E R・A S D F・Z X C V で演奏できます。矢印キーでパッド間を移動できます。",
+  "pads.hintReady": "パッドをクリックするか、1〜4・Q W E R・A S D F・Z X C V で演奏できます。矢印キーでパッド間を移動できます。",
   "pads.hintNoAudio": "パッドを鳴らして録音するには、オーディオを開始してください。",
   "pads.bankGrid": ({ bank }) => `パッド、バンク ${text(bank)}`,
   "error.pad.play": "パッドを再生できませんでした。",
@@ -377,7 +383,7 @@ export const ja: Record<MessageKey, Message> = {
   "sample.midiUnmapped": "MIDI ノート未設定",
   "sample.waitingNote": "ノート待機中",
   "sample.clearMidi": "MIDI を解除",
-  "sample.importAudio": "オーディオを読み込む",
+  "sample.importAudio": "サンプルを読み込む",
   "sample.clearSample": "サンプルを解除",
   "sample.assigned": "割り当て済みサンプル",
   "sample.emptyOption": "なし",
@@ -386,8 +392,8 @@ export const ja: Record<MessageKey, Message> = {
   "sample.field.gain": "ゲイン",
   "sample.field.pan": "パン",
   "sample.field.pitch": "ピッチ",
-  "sample.field.start": "開始位置 (ms)",
-  "sample.field.end": "終了位置 (ms)",
+  "sample.field.start": "開始位置（ms）",
+  "sample.field.end": "終了位置（ms）",
   "sample.field.note": "MIDI ノート",
   "sample.field.choke": "チョークグループ",
   "sample.field.chokeNone": "なし",
@@ -439,12 +445,12 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.clear": "クリア",
   "sequencer.summary": ({ bpm, steps, bank, hits }) =>
     `${bpm} BPM · ${steps} ステップ · バンク ${bank} · ${hits} ヒット`,
-  "sequencer.armed": "録音待機（ヒットは最寄りのステップに量子化）",
+  "sequencer.armed": "録音待機（ノートは最寄りのステップにクオンタイズ）",
   "sequencer.grid": "ステップグリッド",
   "sequencer.padColumn": "パッド",
   "sequencer.stepColumn": ({ step }) => `ステップ ${step}`,
   "sequencer.noSample": "サンプル未割り当て",
-  "sequencer.empty": "空",
+  "sequencer.empty": "なし",
   "sequencer.cellAria": ({ pad, step }) => `パッド ${pad}、ステップ ${step}`,
   "sequencer.cellAriaOn": ({ pad, step }) => `パッド ${pad}、ステップ ${step}、設定済み`,
   "sequencer.cellTitle": ({ pad, step }) => `パッド ${pad} · ステップ ${step}`,
@@ -453,7 +459,7 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.hintNoAudio":
     "セルをクリックするとステップを切り替えます。再生・録音の前にオーディオを開始してください。",
   "sequencer.clearTitle": "シーケンスをクリアしますか？",
-  "sequencer.clearMessage": "このパターンのすべてのステップを削除しますか？この操作は取り消せません。",
+  "sequencer.clearMessage": "このシーケンスのすべてのステップを削除しますか？この操作は取り消せません。",
   "error.sequence.load": "シーケンスを読み込めませんでした。",
   "error.sequence.start": "シーケンスを開始できませんでした。",
   "error.sequence.noProject": "シーケンスを再生する前にプロジェクトを選択してください。",
@@ -464,13 +470,13 @@ export const ja: Record<MessageKey, Message> = {
   "sync.title": "同期",
   "sync.now": "今すぐ同期",
   "sync.loadRemote": "リモートを読み込む",
-  "sync.lastSynced": ({ time }) => `最終同期: ${text(time)}`,
+  "sync.lastSynced": ({ time }) => `最終同期：${text(time)}`,
   "sync.notSynced": "未同期",
   "sync.email": "PocketBase メールアドレス",
   "sync.password": "PocketBase パスワード",
   "sync.signIn": "サインイン",
   "sync.signOut": "サインアウト",
-  "sync.sampleCount": ({ count }) => `${number(count)} 個のサンプル`,
+  "sync.sampleCount": ({ count }) => `${number(count)} 件のサンプル`,
   "sync.restoreAria": ({ name }) => `${text(name)} を復元`,
   "sync.restore": "復元",
   "sync.status.configured": "PocketBase 設定済み",
@@ -523,11 +529,11 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.projectDeleted": ({ name }) => `「${text(name)}」を削除しました`,
   "snackbar.projectCreated": ({ name }) => `「${text(name)}」を作成しました`,
   "snackbar.sampleDeleted": ({ name }) => `サンプル「${text(name)}」を削除しました`,
-  "snackbar.sequenceCleared": "シーケンスを消去しました",
+  "snackbar.sequenceCleared": "シーケンスをクリアしました",
   "snackbar.mappingApplied": "MPD218 のマッピングを適用しました",
   "snackbar.projectImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.projectExported": "プロジェクトを書き出しました",
-  "snackbar.projectExists": "同じ名前のプロジェクトは作成済みです",
+  "snackbar.projectExists": "同じ名前のプロジェクトがすでにあります",
   "snackbar.sampleImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.audioNeeded": "パッドを鳴らすにはオーディオを開始してください",
 
@@ -537,23 +543,23 @@ export const ja: Record<MessageKey, Message> = {
   "format.unnamedSample": "名称未設定のサンプル",
 
   "error.samples.load": ({ count, names, remaining }) =>
-    `${number(count)} 件のサンプルを読み込めませんでした: ${text(names)}${
+    `${number(count)} 件のサンプルを読み込めませんでした：${text(names)}${
       number(remaining) > 0 ? ` ほか ${number(remaining)} 件` : ""
-    }`,
+    }。`,
   "error.samples.export": ({ count, names, remaining }) =>
-    `書き出しに必要なサンプルデータが ${number(count)} 件ありません: ${text(names)}${
+    `書き出しに必要なサンプルデータが ${number(count)} 件ありません：${text(names)}${
       number(remaining) > 0 ? ` ほか ${number(remaining)} 件` : ""
-    }`,
+    }。`,
   "error.samples.restore": ({ count, names, remaining }) =>
-    `復元に必要なリモートのサンプルデータが ${number(count)} 件ありません: ${text(names)}${
+    `復元に必要なリモートのサンプルデータが ${number(count)} 件ありません：${text(names)}${
       number(remaining) > 0 ? ` ほか ${number(remaining)} 件` : ""
-    }`,
+    }。`,
   "error.samples.upload": ({ count, names, remaining }) =>
-    `アップロードに必要なサンプルデータが ${number(count)} 件ありません: ${text(names)}${
+    `アップロードに必要なサンプルデータが ${number(count)} 件ありません：${text(names)}${
       number(remaining) > 0 ? ` ほか ${number(remaining)} 件` : ""
-    }`,
+    }。`,
 
-  "error.bundle.invalidJson": "プロジェクトファイルが正しい JSON ではありません。",
+  "error.bundle.invalidJson": "プロジェクトファイルの形式が正しくありません。",
   "error.bundle.unsupportedFormat": "対応していないプロジェクト形式です。",
   "error.bundle.missingExportMeta": "プロジェクトファイルに書き出し情報がありません。",
   "error.bundle.missingProjectMeta": "プロジェクトファイルにプロジェクト情報がありません。",

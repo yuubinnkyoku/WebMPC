@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppSnackbar } from "./components/AppSnackbar";
 import { ProjectEditor } from "./components/ProjectEditor";
 import { ProjectList } from "./components/ProjectList";
+import { toAppError } from "./i18n/translate";
 import { useT } from "./i18n/useT";
 import { ensureDefaultMapping, getPads, getProject, getSamples, listProjects } from "./services/storage";
 import { useAppStore } from "./store/useAppStore";
@@ -14,7 +15,6 @@ export default function App() {
   const setCurrentProjectId = useAppStore((state) => state.setCurrentProjectId);
   const error = useAppStore((state) => state.error);
   const errorId = useAppStore((state) => state.errorId);
-  const errorLang = useAppStore((state) => state.errorLang);
   const setError = useAppStore((state) => state.setError);
   const notice = useAppStore((state) => state.notice);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -63,7 +63,7 @@ export default function App() {
 
   useEffect(() => {
     void ensureDefaultMapping().then(() => refresh()).catch((error: unknown) => {
-      setError(error instanceof Error ? error.message : t("error.app.init"));
+      setError(toAppError(error, "error.app.init"));
       setLoading(false);
     });
   }, [refresh, setError, t]);
@@ -86,7 +86,9 @@ export default function App() {
           <m3e-callout variant="error" className="error-callout">
             <m3e-icon slot="icon" name="error"></m3e-icon>
             <span slot="label">{t("app.errorTitle")}</span>
-            <span className="error-message" lang={errorLang}>{error}</span>
+            <span className="error-message">
+              {"key" in error ? t(error.key, error.params) : error.text}
+            </span>
           </m3e-callout>
           <m3e-icon-button aria-label={t("app.dismissError")} onClick={() => setError(undefined)}>
             <m3e-icon name="close"></m3e-icon>

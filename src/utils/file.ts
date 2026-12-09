@@ -1,4 +1,4 @@
-import { t } from "../i18n/translate";
+import { LocalizedError } from "../i18n/translate";
 
 export function blobToDataUrl(blob: Blob): Promise<string> {
   return blob.arrayBuffer().then((buffer) => `data:${blob.type || "application/octet-stream"};base64,${arrayBufferToBase64(buffer)}`);
@@ -6,7 +6,7 @@ export function blobToDataUrl(blob: Blob): Promise<string> {
 
 export async function dataUrlToBlob(dataUrl: string): Promise<Blob> {
   if (!isAudioDataUrl(dataUrl)) {
-    throw new Error(t("error.sample.dataUrl"));
+    throw new LocalizedError("error.sample.dataUrl");
   }
   const response = await fetch(dataUrl);
   return response.blob();

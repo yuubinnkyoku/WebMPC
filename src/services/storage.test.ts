@@ -1,5 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { t } from "../i18n/translate";
 import { sha256Blob } from "../utils/hash";
 import { exportProject, formatProjectExportFilename, importProjectFile, parseExportedProject, validateProjectBundlePayload } from "./exportImport";
 import {
@@ -898,7 +899,7 @@ describe("local storage and project bundles", () => {
       }))
     );
 
-    expect(() => parseExportedProject("{")).toThrow("Project bundle is not valid JSON.");
+    expect(() => parseExportedProject("{")).toThrow(t("error.bundle.invalidJson"));
     expect(() => parseExportedProject(JSON.stringify({ format: "other" }))).toThrow("Unsupported project export format.");
     expect(() => parseExportedProject(JSON.stringify({ format: "webmpc-project", exportedAt: Number.NaN }))).toThrow(
       "Project bundle is missing export metadata."

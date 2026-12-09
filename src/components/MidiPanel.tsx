@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { audioEngine } from "../services/audio";
 import { midiService } from "../services/midi";
@@ -59,7 +60,7 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
           await onRefreshRef.current();
         }
       } catch (error) {
-        setError(error instanceof Error ? error.message : t("error.midi.learn"));
+        setError(toAppError(error, "error.midi.learn"));
       } finally {
         setLearningPad(undefined);
       }
@@ -74,9 +75,9 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
       flashPad(pad.bank, pad.padIndex);
       await triggerPad(pad, velocityToGain(message.data2));
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.midi.trigger"));
+      setError(toAppError(error, "error.midi.trigger"));
     }
-  }, [flashPad, pushMidiMessage, setError, setLearningPad, t]);
+  }, [flashPad, pushMidiMessage, setError, setLearningPad]);
 
   useEffect(() => {
     padsRef.current = pads;
@@ -108,7 +109,7 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
       setDenied(false);
     } catch (error) {
       setDenied(true);
-      setError(error instanceof Error ? error.message : t("error.midi.enable"));
+      setError(toAppError(error, "error.midi.enable"));
     } finally {
       setEnabling(false);
     }
@@ -120,7 +121,7 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
       await onRefresh();
       showNotice({ key: "snackbar.mappingApplied" });
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.midi.applyMapping"));
+      setError(toAppError(error, "error.midi.applyMapping"));
     }
   }
 

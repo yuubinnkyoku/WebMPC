@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { LocalizedMessage, LanguagePreference } from "../i18n/translate";
+import type { AppError, LocalizedMessage, LanguagePreference } from "../i18n/translate";
 import type { AudioEngineState } from "../services/audio";
 import type { Bank, MidiMessage } from "../types/models";
 import { prependMidiMessage } from "../utils/midiHistory";
@@ -30,11 +30,9 @@ type AppState = {
   sync: SyncViewState;
   settings: SettingsState;
   triggeredPads: Record<string, number>;
-  error?: string;
+  error?: AppError;
   /** Bumped per failure so a repeated identical error is announced again. */
   errorId: number;
-  /** Language the current message was raised in; thrown text cannot retranslate. */
-  errorLang?: string;
   notice?: LocalizedMessage & { id: number };
   setCurrentProjectId: (id?: string) => void;
   setSelectedBank: (bank: Bank) => void;
@@ -47,7 +45,7 @@ type AppState = {
   setMasterGain: (masterGain: number) => void;
   setLanguage: (language: LanguagePreference) => void;
   flashPad: (bank: Bank, padIndex: number) => void;
-  setError: (error?: string) => void;
+  setError: (error?: AppError) => void;
   showNotice: (notice: LocalizedMessage) => void;
   dismissNotice: () => void;
 };
@@ -95,8 +93,7 @@ export const useAppStore = create<AppState>()(
   setError: (error) =>
     set((state) => ({
       error,
-      errorId: error ? state.errorId + 1 : state.errorId,
-      errorLang: error ? document.documentElement.lang || undefined : undefined
+      errorId: error ? state.errorId + 1 : state.errorId
     })),
   showNotice: (notice) => set({ notice: { ...notice, id: nextNoticeId++ } }),
   dismissNotice: () => set({ notice: undefined })

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { SegmentedControl } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
@@ -68,9 +69,9 @@ export function PadGrid({ pads, samples }: Props) {
       flashPad(pad.bank, pad.padIndex);
       await triggerPad(pad, 1);
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.pad.play"));
+      setError(toAppError(error, "error.pad.play"));
     }
-  }, [audioReady, flashPad, setError, setSelectedPadIndex, showNotice, t]);
+  }, [audioReady, flashPad, setError, setSelectedPadIndex, showNotice]);
 
   const stop = useCallback((pad: Pad) => {
     if (!pad.oneShot) {
@@ -123,7 +124,7 @@ export function PadGrid({ pads, samples }: Props) {
   }, [setSelectedPadIndex, stop, trigger, visiblePads]);
 
   return (
-    <m3e-card variant="outlined" className="panel">
+    <m3e-card variant="outlined" className="panel pad-panel">
       <PanelHeader title={t("pads.title")}>
         <SegmentedControl
           label={t("pads.bank")}

@@ -29,12 +29,15 @@ type TextFieldProps = {
   error?: boolean;
   /** Shown as the form-field hint, or as the error message when `error` is set. */
   supportingText?: string;
+  /** Replaces `supportingText` in the error slot, so the hint and the failure differ. */
+  errorText?: string;
   onBlur?: () => void;
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-export function TextField({ label, value, onChange, type = "text", min, max, step, placeholder, autoComplete, disabled, inputRef, error, supportingText, onBlur, onKeyDown }: TextFieldProps) {
+export function TextField({ label, value, onChange, type = "text", min, max, step, placeholder, autoComplete, disabled, inputRef, error, supportingText, errorText, onBlur, onKeyDown }: TextFieldProps) {
   const id = useId();
+  const helper = error && errorText ? errorText : supportingText;
 
   return (
     <m3e-form-field variant="outlined" error={error}>
@@ -57,7 +60,7 @@ export function TextField({ label, value, onChange, type = "text", min, max, ste
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}
       />
-      {supportingText ? <span slot={error ? "error" : "hint"}>{supportingText}</span> : null}
+      {helper ? <span slot={error ? "error" : "hint"}>{helper}</span> : null}
     </m3e-form-field>
   );
 }

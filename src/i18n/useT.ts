@@ -15,6 +15,11 @@ export function useT(): Translate {
     if (typeof document === "undefined") return;
     document.documentElement.lang = locale;
     document.title = translate(locale, "app.title");
+    // Link previews and browser translation read the served meta tag, so it
+    // has to follow the language too, not just the in-app copy.
+    document
+      .querySelector('meta[name="description"]')
+      ?.setAttribute("content", translate(locale, "app.description"));
   }, [locale]);
 
   return useMemo<Translate>(

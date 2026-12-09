@@ -1,4 +1,4 @@
-import { t } from "../i18n/translate";
+import { LocalizedError, t } from "../i18n/translate";
 import type { ExportedProject, MidiMapping, Pad, Project, Sample, SequenceEvent, SequencePattern } from "../types/models";
 import { dataUrlToBlob, blobToDataUrl, downloadJson, isAudioDataUrl } from "../utils/file";
 import { makeId } from "../utils/id";
@@ -10,7 +10,7 @@ import { db, getMidiMappings, getSequenceEvents, getSequencePattern, replaceProj
 
 export async function exportProject(projectId: string): Promise<ExportedProject> {
   const project = await db.projects.get(projectId);
-  if (!project) throw new Error(t("error.project.notFound"));
+  if (!project) throw new LocalizedError("error.project.notFound");
   const pads = await db.pads.where("projectId").equals(projectId).toArray();
   const samples = await db.samples.where("projectId").equals(projectId).toArray();
   const blobs = await db.sampleBlobs.where("projectId").equals(projectId).toArray();
@@ -119,13 +119,13 @@ export function parseExportedProject(text: string): ExportedProject {
   try {
     parsed = JSON.parse(text);
   } catch {
-    throw new Error(t("error.bundle.invalidJson"));
+    throw new LocalizedError("error.bundle.invalidJson");
   }
   if (!isRecord(parsed) || parsed.format !== "webmpc-project") {
-    throw new Error(t("error.bundle.unsupportedFormat"));
+    throw new LocalizedError("error.bundle.unsupportedFormat");
   }
   if (!isFiniteNumber(parsed.exportedAt) || parsed.exportedAt < 0) {
-    throw new Error(t("error.bundle.missingExportMeta"));
+    throw new LocalizedError("error.bundle.missingExportMeta");
   }
   validateProjectBundlePayload({
     project: parsed.project,
@@ -161,7 +161,7 @@ export function validateProjectBundlePayload(payload: {
     payload.project.updatedAt < 0 ||
     !isIntegerInRange(payload.project.version, 1, Number.MAX_SAFE_INTEGER)
   ) {
-    throw new Error(t("error.bundle.missingProjectMeta"));
+    throw new LocalizedError("error.bundle.missingProjectMeta");
   }
   const midiMappings = payload.midiMappings ?? [];
   const patterns = payload.patterns ?? [];
@@ -173,39 +173,39 @@ export function validateProjectBundlePayload(payload: {
     !Array.isArray(patterns) ||
     !Array.isArray(sequenceEvents)
   ) {
-    throw new Error(t("error.bundle.missingArrays"));
+    throw new LocalizedError("error.bundle.missingArrays");
   }
   if (!payload.pads.every(isExportedPad)) {
-    throw new Error(t("error.bundle.invalidPads"));
+    throw new LocalizedError("error.bundle.invalidPads");
   }
   if (!payload.samples.every((sample) => isExportedSample(sample, Boolean(payload.requireSampleDataUrl)))) {
-    throw new Error(t("error.bundle.invalidSamples"));
+    throw new LocalizedError("error.bundle.invalidSamples");
   }
   if (!midiMappings.every(isExportedMidiMapping)) {
-    throw new Error(t("error.bundle.invalidMidiMappings"));
+    throw new LocalizedError("error.bundle.invalidMidiMappings");
   }
   if (!patterns.every(isExportedSequencePattern)) {
-    throw new Error(t("error.bundle.invalidPatterns"));
+    throw new LocalizedError("error.bundle.invalidPatterns");
   }
   if (!sequenceEvents.every(isExportedSequenceEvent)) {
-    throw new Error(t("error.bundle.invalidEvents"));
+    throw new LocalizedError("error.bundle.invalidEvents");
   }
   const samples = payload.samples as Sample[];
   const pads = payload.pads as Pad[];
   const project = payload.project as Project;
   if (pads.some((pad) => pad.projectId !== project.id) || samples.some((sample) => sample.projectId !== project.id)) {
-    throw new Error(t("error.bundle.otherProject"));
+    throw new LocalizedError("error.bundle.otherProject");
   }
   if (!hasCompletePadSet(pads)) {
-    throw new Error(t("error.bundle.missingPads"));
+    throw new LocalizedError("error.bundle.missingPads");
   }
   const midiNotes = pads.flatMap((pad) => (pad.midiNote === undefined ? [] : [pad.midiNote]));
   if (new Set(midiNotes).size !== midiNotes.length) {
-    throw new Error(t("error.bundle.duplicateNotes"));
+    throw new LocalizedError("error.bundle.duplicateNotes");
   }
   const sampleIds = new Set(samples.map((sample) => sample.id));
   if (pads.some((pad) => pad.sampleId !== undefined && !sampleIds.has(pad.sampleId))) {
-    throw new Error(t("error.bundle.missingSampleRefs"));
+    throw new LocalizedError("error.bundle.missingSampleRefs");
   }
   validateSequenceReferences(project, pads, patterns as SequencePattern[], sequenceEvents as SequenceEvent[]);
 }
@@ -221,7 +221,7 @@ function validateSequenceReferences(
   const stepCountByPattern = new Map<string, number>();
   for (const pattern of patterns) {
     if (pattern.projectId !== project.id || patternIds.has(pattern.id)) {
-      throw new Error(t("error.bundle.duplicatePatterns"));
+      throw new LocalizedError("error.bundle.duplicatePatterns");
     }
     patternIds.add(pattern.id);
     stepCountByPattern.set(pattern.id, pattern.stepCount);
@@ -241,7 +241,7 @@ function validateSequenceReferences(
       event.lengthSteps > stepCount ||
       occupied.has(key)
     ) {
-      throw new Error(t("error.bundle.duplicateEvents"));
+      throw new LocalizedError("error.bundle.duplicateEvents");
     }
     eventIds.add(event.id);
     occupied.add(key);

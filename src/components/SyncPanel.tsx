@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { TextField } from "../m3e/controls";
 import { getSyncMetadata } from "../services/storage";
@@ -41,7 +42,7 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
     try {
       setSync(await signIn(email, password));
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.sync.signIn"));
+      setError(toAppError(error, "error.sync.signIn"));
     }
   }
 
@@ -54,7 +55,7 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
       await onRefresh();
     } catch (error) {
       setSync({ ...getSyncState(), message: { key: "sync.status.syncFailed" } });
-      setError(error instanceof Error ? error.message : t("error.sync.sync"));
+      setError(toAppError(error, "error.sync.sync"));
     }
   }
 
@@ -67,7 +68,7 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
       setSync({ ...getSyncState(), message: { key: "sync.status.loaded", params: { count: projects.length } } });
     } catch (error) {
       setSync({ ...getSyncState(), message: { key: "sync.status.remoteListFailed" } });
-      setError(error instanceof Error ? error.message : t("error.sync.listRemote"));
+      setError(toAppError(error, "error.sync.listRemote"));
     }
   }
 
@@ -81,7 +82,7 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
       setSync({ ...getSyncState(), message: { key: "sync.status.restored", params: { name: project.name } } });
     } catch (error) {
       setSync({ ...getSyncState(), message: { key: "sync.status.restoreFailed" } });
-      setError(error instanceof Error ? error.message : t("error.sync.restore"));
+      setError(toAppError(error, "error.sync.restore"));
     }
   }
 

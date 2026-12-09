@@ -1,4 +1,4 @@
-import { t, type LocalizedMessage } from "../i18n/translate";
+import { LocalizedError, t, type LocalizedMessage } from "../i18n/translate";
 import type { SampleFailureKind } from "../utils/sampleLoadMessage";
 import PocketBase, { type RecordModel } from "pocketbase";
 import type { Pad, Project, Sample } from "../types/models";
@@ -53,7 +53,7 @@ export function getSyncState(): SyncState {
 }
 
 export async function signIn(email: string, password: string): Promise<SyncState> {
-  if (!pb) throw new Error(t("error.sync.notConfigured"));
+  if (!pb) throw new LocalizedError("error.sync.notConfigured");
   await pb.collection("users").authWithPassword(email, password);
   return { ...getSyncState(), message: { key: "sync.status.signedIn" } };
 }
@@ -67,7 +67,7 @@ export async function syncProject(projectId: string): Promise<SyncState> {
   if (!pb) return { ...getSyncState(), message: { key: "sync.status.notConfigured" } };
   if (!pb.authStore.isValid) return { ...getSyncState(), message: { key: "sync.status.signInFirst" } };
   const project = await db.projects.get(projectId);
-  if (!project) throw new Error(t("error.project.notFound"));
+  if (!project) throw new LocalizedError("error.project.notFound");
   const pads = await getPads(projectId);
   const samples = await getSamples(projectId);
   const sampleBlobs = await getRequiredSampleBlobs(samples, "upload");
@@ -121,8 +121,8 @@ function isNotFoundResponse(error: unknown): boolean {
 }
 
 export async function listRemoteProjects(): Promise<RemoteProjectSummary[]> {
-  if (!pb) throw new Error(t("error.sync.notConfigured"));
-  if (!pb.authStore.isValid) throw new Error(t("error.sync.signInToList"));
+  if (!pb) throw new LocalizedError("error.sync.notConfigured");
+  if (!pb.authStore.isValid) throw new LocalizedError("error.sync.signInToList");
   const records = await pb.collection<RemoteProjectRecord>("webmpc_projects").getFullList({
     sort: "-updated"
   });
@@ -130,17 +130,17 @@ export async function listRemoteProjects(): Promise<RemoteProjectSummary[]> {
 }
 
 export async function restoreRemoteProject(remoteId: string): Promise<Project> {
-  if (!pb) throw new Error(t("error.sync.notConfigured"));
-  if (!pb.authStore.isValid) throw new Error(t("error.sync.signInToRestore"));
+  if (!pb) throw new LocalizedError("error.sync.notConfigured");
+  if (!pb.authStore.isValid) throw new LocalizedError("error.sync.signInToRestore");
   const record = await pb.collection<RemoteProjectRecord>("webmpc_projects").getOne(remoteId);
   if (!record.project || !Array.isArray(record.pads) || !Array.isArray(record.samples)) {
-    throw new Error(t("error.sync.remoteFields"));
+    throw new LocalizedError("error.sync.remoteFields");
   }
   try {
     validateProjectBundlePayload({ project: record.project, pads: record.pads, samples: record.samples, midiMappings: [] });
   } catch (error) {
     const message = error instanceof Error ? error.message : "Remote project contains invalid WebMPC data.";
-    throw new Error(t("error.sync.remoteInvalid", { detail: message }));
+    throw new LocalizedError("error.sync.remoteInvalid", { detail: message });
   }
 
   const now = Date.now();
@@ -200,7 +200,7 @@ async function uploadSampleFiles(remoteProjectId: string, samples: Sample[], blo
           await pb.collection("webmpc_samples").create(data);
         }
       } catch {
-        throw new Error(t("error.sync.upload", { name: formatSampleName(sample.name) }));
+        throw new LocalizedError("error.sync.upload", { name: formatSampleName(sample.name) });
       }
     })
   );
@@ -268,7 +268,7 @@ export function assignRemoteProjectId(project: Project, remoteId: string): Proje
 
 async function persistRemoteProjectId(projectId: string, remoteId: string): Promise<void> {
   const updated = await db.projects.update(projectId, { remoteId });
-  if (updated === 0) throw new Error(t("error.project.notFound"));
+  if (updated === 0) throw new LocalizedError("error.project.notFound");
 }
 
 export function toRestoredProjectBundle(

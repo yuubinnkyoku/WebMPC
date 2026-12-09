@@ -1,4 +1,5 @@
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
@@ -56,10 +57,11 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
     let cancelled = false;
     void audioEngine.activateProject(projectId, audioReady ? samplesRef.current : []).then(async (result) => {
       if (cancelled || !audioReady) return;
-      setError(formatSampleLoadFailureMessage("load", result.failed));
+      const failure = formatSampleLoadFailureMessage("load", result.failed);
+      setError(failure ? { text: failure } : undefined);
       await onRefreshRef.current();
     }).catch((error: unknown) => {
-      if (!cancelled) setError(error instanceof Error ? error.message : t("error.project.loadAudio"));
+      if (!cancelled) setError(toAppError(error, "error.project.loadAudio"));
     });
     return () => {
       cancelled = true;
@@ -82,7 +84,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
       });
       await onRefresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : t("error.project.update"));
+      setError(toAppError(error, "error.project.update"));
     }
   }
 
@@ -140,6 +142,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
               value={draftBpm}
               error={bpmError}
               supportingText={t("project.bpmRange")}
+              errorText={t("project.bpmError")}
               onChange={(value) => {
                 setDraftBpm(value);
               }}
