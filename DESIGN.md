@@ -187,8 +187,55 @@ Found, not changed here:
 - Mobile first paint: the pad surface starts at 793 px on a 390x844 phone (rail 267 + header 190 + audio 135). Leading with the pads, or folding the rail into a drawer, is a `/redesign` change to the section order.
 - Landscape 844x390 is a ten-screen column, for the same reason.
 - The snackbar overlaps the top of the first pad row when the pads begin at the fold.
-- Error text raised as a thrown string keeps the language it was raised in; only new errors follow the active locale.
+- Sample-load failure summaries (`error.samples.*`) are built from a formatted
+  string, so only they still keep the language they were raised in.
 - `m3e-dialog` exposes no description hook, so the consequence text is not the dialog's `aria-describedby`.
 - `m3e-slider-thumb` overwrites `aria-valuetext`, so the master gain is announced as 0.9 rather than 90 %.
 - The select row inside a form field is 27 px tall; the field host is the tap target.
 - No online/offline indicator, and the app still ships as one 228 KB gzip chunk.
+
+### Round 5 (copy quality, untested viewports and visual consistency)
+
+Three evaluators, none repeating a previous lens: a Japanese-copy/localization
+auditor, a viewport/magnification pass (768, 820, 1024, 1920, 2560, a 1 px width
+sweep, 125–400 % zoom, text-only scaling), and a measured visual-consistency
+audit. 1 + 5 + 9 findings, no blockers.
+
+Fixed here:
+
+| Finding | Change |
+| --- | --- |
+| Error banner froze in the language it was raised in | Services throw `LocalizedError(key, params)`; the banner stores `{key, params}` and translates on render, so a language switch re-renders an open error. `errorLang` is gone. |
+| Every `@m3e/web` control had no hover state | `--md-sys-state-*-state-layer-opacity` was unitless (`.08`), which `color-mix()` ignores. Now `8%`/`10%`/`16%`; measured hover delta 0 → visible on buttons, lists and icon buttons. |
+| English lost every M3 line-height | The compatibility block repeated weight, line-height and tracking as `--x: var(--x)`, i.e. 60 self-referential declarations. Removed; English body-small is 20 px again instead of `normal`. |
+| Empty step cells at 1.62:1 | Cell border uses the `outline` role (4.33:1 light, 5.87:1 dark) with a darker 2 px downbeat rule. |
+| Rail 7 px below its neighbour | The sticky offset (88 px) exceeded the resting offset (81 px). Both now derive from `--app-bar-height` + `--app-gutter`; measured 81/81. |
+| Long project lists unreachable | A sticky rail taller than the viewport pinned its first rows. Above 981 px it is now a bounded scroll container (803 px at 900 px tall); the last of 12 projects is reachable and page scroll is unaffected. |
+| Pads card had three left edges | The header, surface and hint share one 760 px column (600 px on short screens); title, bank control and grid now start and end on the same pixels. |
+| Default project name froze at mount | The field follows the locale while it still holds the untouched default. |
+| BPM error was the range hint | New `project.bpmError` string in the error slot; the hint stays for the idle state. |
+| `meta[name=description]` stayed Japanese | `useT` now updates it with the active locale alongside the title. |
+
+Copy, all in both locales: キット → プロジェクト; 空 → なし next to the pads'
+own label; オーディオを読み込む → サンプルを読み込む in the サンプル card;
+パターン → シーケンス inside one dialog; 消去 → クリア; `1-4` → `1〜4`;
+half-width `(ms)` → `（ms）`; ASCII colons → `：` with a closing 「。」; samples
+counted in 件; `${name} を削除` keeps the Latin↔Japanese space; ヒット → ノート;
+「タッチパッド」 (a laptop touchpad) → タッチ操作のパッド; EN `1 hits` → `1 hit`.
+
+Found, not changed here:
+
+- The 981–1265 px band shows 10–15 of 16 steps. The grid needs 864 px and the
+  editor column is 656 px at 1024 once the rail is present. Stacking the rail
+  would show all 16 but push the pads down, which is worse for the main task, so
+  the panel scrolls. A `/redesign` decision, not a normalization one.
+- Text-only enlargement does nothing: all 20 type-scale sizes are px. Converting
+  them to rem changes every layout that survives today at 200 % text, so it needs
+  its own pass.
+- App bar is full-bleed while content is capped at 1600 px (168 px / 488 px
+  misalignment at 1920 / 2560).
+- The 2-column property grid leaves 622 px empty at 1024 because the sample card
+  is 911 px tall next to a 289 px MIDI card.
+- `project.version` (a sync revision counter) is still shown as 「バージョン 5」.
+- `m3e-slider-thumb` overwrites `aria-valuetext`, so the master gain is announced
+  as 0.9 rather than 90 %.
