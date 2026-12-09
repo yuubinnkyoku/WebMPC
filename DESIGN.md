@@ -263,6 +263,19 @@ findings below changed behaviour; the ones left open are listed at the end.
 | The app bar's content shares the body's centred column | The bar stayed full-bleed at x = 8 while the body capped at 1600 px, so the title was 168 px / 488 px off at 1920 / 2560 and 8 px off below that. `--app-max-width` now feeds both, and the measured title-to-rail offset is 0 at 320, 390, 1280, 1600, 1680, 1920 and 2560. |
 | The project header states that changes are saved in this browser | Local-first is the product promise; nothing on screen said a reload would keep the work. A timestamp was rejected: `projects.updatedAt` only moves on metadata edits, so it would have been stale after pad or sequence work. |
 
+### Design-system audit (same round)
+
+| Change | Measurement |
+| --- | --- |
+| The armed record pill uses `--m3e-tonal-button-selected-*`, not three `--m3e-filled-tonal-*` names that do not exist in @m3e/web 2.14.1 | The dead names left the library's secondary fill while the rule painted an `error` icon; `#b3261e` on `#625b71` measured 1.01:1. With `error-container`/`on-error-container` the pair is 12.77:1. |
+| The pad border uses the `outline` role | The fill sits 1.16:1 from the card, so the hairline is the only boundary. `outline-variant` measured 1.62:1 light / 1.99:1 dark; `outline` measures 6.12:1 / 10.91:1. |
+| The four light-scope `on-*-container` roles were the `*-fixed-variant` values | Restored to the M3 baseline: the selected row pair went 7.19:1 to 13.24:1, `.pad.active` 7.23:1 to 13.32:1, the error pair 7.17:1 to 12.77:1. The dark scope already matched. |
+| Every rule that takes a type role now takes all five metrics | 15 rules had size only, so step numbers rendered weight 400 where label-small is 500, and the skip link inherited body-large's 23.8 px line box on 14 px text. `.pad-name` keeps label-large's weight on purpose and says so. |
+| `.pad` and `.sequence-cell` set `font: inherit`; the cell sets `padding: 0` | They were the only rendered boxes on Chrome's UA 13.3333px Arial, and the cell kept the UA 1px/6px padding. |
+| The selected project row shapes through `--m3e-list-item-container-shape` | The radius was on the host; the painted surface inside the shadow root stayed 0 px, so the "you are here" band was the only square surface in a 12 px card. |
+| Step columns floor at 48 px, not 44 px | The cells measured 44 x 48 at 390 px against a documented 48 x 48. The matrix scrolls inside its card either way; at 1280 x 900 the extra floor costs a 50 px internal scroll and no page overflow. |
+| Focus and pressed state layers are 12 %, hover stays 8 % | MD3 spec values; pressed previously equalled hover at 10 %, so pressing gave no additional feedback. |
+
 Found, not changed here:
 
 - Import sits 2 013 px below the selected pad at 1280 x 900, after the whole

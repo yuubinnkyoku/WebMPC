@@ -170,6 +170,15 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
 10. Program and record sequence steps, reload the page, and confirm the steps remain.
 11. Delete the project and confirm its sequence pattern and events are removed with it.
 12. Create the first project and confirm `navigator.storage.persisted()` reports `true` in a normal (non-incognito) profile, or that the app continues normally when the browser refuses.
+13. Arm `録音` before pressing `再生` and confirm the transport button reads `録音待機`
+    and the summary reads `再生すると録音します`; after `再生` it reads `録音中`.
+14. Suspend the audio context while the transport plays (`await ctx.suspend()` in the
+    console) and confirm the Audio card reports `オーディオが中断されました。…`, the
+    transport buttons disable, and `オーディオを開始` restores both.
+15. Fill the profile's storage quota and create a project; confirm the banner states
+    that nothing was saved and that existing projects are intact, in the active language.
+16. Select `English` while that banner is open and confirm the message translates instead
+    of disappearing.
 
 ## Import / Export Checks
 

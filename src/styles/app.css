@@ -116,6 +116,8 @@ m3e-button-segment {
   font-family: var(--md-sys-typescale-label-large-font);
   font-size: var(--md-sys-typescale-label-large-size);
   font-weight: var(--md-sys-typescale-label-large-weight);
+  line-height: var(--md-sys-typescale-label-large-line-height);
+  letter-spacing: var(--md-sys-typescale-label-large-tracking);
   text-decoration: none;
 }
 
@@ -186,6 +188,8 @@ m3e-button-segment {
   font-family: var(--md-sys-typescale-title-small-font);
   font-size: var(--md-sys-typescale-title-small-size);
   font-weight: var(--md-sys-typescale-title-small-weight);
+  line-height: var(--md-sys-typescale-title-small-line-height);
+  letter-spacing: var(--md-sys-typescale-title-small-tracking);
 }
 
 .error-message {
@@ -398,7 +402,10 @@ m3e-button-segment {
   --m3e-list-item-container-color: var(--md-sys-color-secondary-container);
   --m3e-list-item-label-text-color: var(--md-sys-color-on-secondary-container);
   --m3e-list-item-leading-color: var(--md-sys-color-on-secondary-container);
-  border-radius: var(--md-sys-shape-corner-medium);
+  /* The highlight is painted by the shadow root's base element; a radius on
+     the host rounded nothing and the selected row was the only square
+     surface in a 12 px card. */
+  --m3e-list-item-container-shape: var(--md-sys-shape-corner-medium);
 }
 
 .pad-grid {
@@ -446,7 +453,13 @@ m3e-button-segment {
   justify-content: space-between;
   gap: 4px;
   padding: 12px;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  /* The documented native-button exception is about the element, not its
+     metrics: without this the pad box keeps Chrome's UA 13.33px font. */
+  font: inherit;
+  /* The fill sits 1.16:1 from the card, so the hairline is the only boundary a
+     pad has. outline-variant measured 1.62:1 light / 1.99:1 dark; the outline
+     role the step cells use measures 4.33:1 / 5.87:1. */
+  border: 1px solid var(--md-sys-color-outline);
   border-radius: var(--md-sys-shape-corner-medium);
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
@@ -522,6 +535,8 @@ m3e-button-segment {
   font-family: var(--md-sys-typescale-label-small-font);
   font-size: var(--md-sys-typescale-label-small-size);
   font-weight: var(--md-sys-typescale-label-small-weight);
+  line-height: var(--md-sys-typescale-label-small-line-height);
+  letter-spacing: var(--md-sys-typescale-label-small-tracking);
   text-align: center;
 }
 
@@ -536,15 +551,20 @@ m3e-button-segment {
   overflow-wrap: anywhere;
   font-family: var(--md-sys-typescale-body-medium-font);
   font-size: var(--md-sys-typescale-body-medium-size);
+  /* body-medium's own weight is 400; the pad name is the label of the whole
+     surface, so it takes label-large's weight on purpose. */
   font-weight: var(--md-sys-typescale-label-large-weight);
   line-height: var(--md-sys-typescale-body-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-body-medium-tracking);
 }
 
 .pad-note {
   color: var(--md-sys-color-on-surface-variant);
   font-family: var(--md-sys-typescale-body-small-font);
   font-size: var(--md-sys-typescale-body-small-size);
+  font-weight: var(--md-sys-typescale-body-small-weight);
   line-height: var(--md-sys-typescale-body-small-line-height);
+  letter-spacing: var(--md-sys-typescale-body-small-tracking);
 }
 
 .pad.active .pad-note {
@@ -594,7 +614,7 @@ m3e-button-segment {
 }
 
 .sequence-grid {
-  min-width: calc(var(--sequence-label-width) + var(--sequence-step-count, 16) * 44px + var(--sequence-step-count, 16) * 4px);
+  min-width: calc(var(--sequence-label-width) + var(--sequence-step-count, 16) * 48px + var(--sequence-step-count, 16) * 4px);
 }
 
 @media (max-width: 1340px) {
@@ -607,7 +627,9 @@ m3e-button-segment {
   color: var(--md-sys-color-on-surface-variant);
   font-family: var(--md-sys-typescale-label-small-font);
   font-size: var(--md-sys-typescale-label-small-size);
+  font-weight: var(--md-sys-typescale-label-small-weight);
   line-height: var(--md-sys-typescale-label-small-line-height);
+  letter-spacing: var(--md-sys-typescale-label-small-tracking);
   text-align: center;
 }
 
@@ -641,6 +663,8 @@ m3e-button-segment {
   color: var(--md-sys-color-on-surface-variant);
   font-family: var(--md-sys-typescale-label-medium-font);
   font-size: var(--md-sys-typescale-label-medium-size);
+  font-weight: var(--md-sys-typescale-label-medium-weight);
+  letter-spacing: var(--md-sys-typescale-label-medium-tracking);
   line-height: var(--md-sys-typescale-label-medium-line-height);
 }
 
@@ -654,19 +678,23 @@ m3e-button-segment {
    filled Play button. A recording arm also switches its label and icon color so
    the state is readable without reading the summary line. */
 m3e-button.recording {
-  --m3e-filled-tonal-button-label-text-color: var(--md-sys-color-on-error-container);
-  --m3e-filled-tonal-button-container-color: var(--md-sys-color-error-container);
-  --m3e-filled-tonal-button-icon-color: var(--md-sys-color-on-error-container);
+  --m3e-tonal-button-selected-container-color: var(--md-sys-color-error-container);
+  --m3e-tonal-button-selected-label-text-color: var(--md-sys-color-on-error-container);
+  --m3e-tonal-button-selected-icon-color: var(--md-sys-color-on-error-container);
 }
 
+/* The library's own icon rule wins over the variable for this variant, and an
+   error-red icon on the secondary fill measured 1.01:1. */
 m3e-button.recording m3e-icon {
-  color: var(--md-sys-color-error);
+  color: var(--md-sys-color-on-error-container);
 }
 
 .sequence-cell {
   position: relative;
   min-width: 0;
   min-height: 48px;
+  padding: 0;
+  font: inherit;
   /* The 1px border is the only cue that an empty step exists: the cell fill sits
      1.09:1 from the card, so outline-variant (1.62:1) left the grid reading as
      blank paper. The outline role measures 4.33:1 light / 5.87:1 dark. */
@@ -801,6 +829,7 @@ m3e-button.recording m3e-icon {
   font-size: var(--md-sys-typescale-title-small-size);
   font-weight: var(--md-sys-typescale-title-small-weight);
   line-height: var(--md-sys-typescale-title-small-line-height);
+  letter-spacing: var(--md-sys-typescale-title-small-tracking);
 }
 
 .dialog-title {
@@ -812,7 +841,9 @@ m3e-button.recording m3e-icon {
   color: var(--md-sys-color-on-surface-variant);
   font-family: var(--md-sys-typescale-body-medium-font);
   font-size: var(--md-sys-typescale-body-medium-size);
+  font-weight: var(--md-sys-typescale-body-medium-weight);
   line-height: var(--md-sys-typescale-body-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-body-medium-tracking);
 }
 
 .dialog-actions {

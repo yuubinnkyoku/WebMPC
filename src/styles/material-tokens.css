@@ -255,19 +255,19 @@
   --md-sys-color-inverse-surface: #322f35;
   --md-sys-color-on-background: #1d1b20;
   --md-sys-color-on-error: #ffffff;
-  --md-sys-color-on-error-container: #8c1d18;
+  --md-sys-color-on-error-container: #410e0b;
   --md-sys-color-on-primary: #ffffff;
-  --md-sys-color-on-primary-container: #4f378b;
+  --md-sys-color-on-primary-container: #21005d;
   --md-sys-color-on-primary-fixed: #21005d;
   --md-sys-color-on-primary-fixed-variant: #4f378b;
   --md-sys-color-on-secondary: #ffffff;
-  --md-sys-color-on-secondary-container: #4a4458;
+  --md-sys-color-on-secondary-container: #1d192b;
   --md-sys-color-on-secondary-fixed: #1d192b;
   --md-sys-color-on-secondary-fixed-variant: #4a4458;
   --md-sys-color-on-surface: #1d1b20;
   --md-sys-color-on-surface-variant: #49454f;
   --md-sys-color-on-tertiary: #ffffff;
-  --md-sys-color-on-tertiary-container: #633b48;
+  --md-sys-color-on-tertiary-container: #31111d;
   --md-sys-color-on-tertiary-fixed: #31111d;
   --md-sys-color-on-tertiary-fixed-variant: #633b48;
   --md-sys-color-outline: #79747e;
@@ -630,9 +630,9 @@
   --md-sys-state-focus-indicator-inner-offset: -3px;
   --md-sys-state-focus-indicator-outer-offset: 2px;
   --md-sys-state-focus-indicator-thickness: 3px;
-  --md-sys-state-focus-state-layer-opacity: 10%;
+  --md-sys-state-focus-state-layer-opacity: 12%;
   --md-sys-state-hover-state-layer-opacity: 8%;
-  --md-sys-state-pressed-state-layer-opacity: 10%;
+  --md-sys-state-pressed-state-layer-opacity: 12%;
 
   /* ---- Motion (md.sys.motion.*) : durations, easings, springs ---- */
   /* motion scheme: Standard */
