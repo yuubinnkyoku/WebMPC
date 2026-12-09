@@ -437,6 +437,14 @@ m3e-button-segment {
   min-width: 0;
 }
 
+/* The toast is 344 px wide by default, which is wider than a 320 px viewport at
+   400 % zoom: it ran 24 px off-screen and its hit area covered four controls.
+   The library exposes its width tokens, so let it shrink to the viewport. */
+m3e-snackbar {
+  --m3e-snackbar-max-width: calc(100vw - 32px);
+  --m3e-snackbar-min-width: 0;
+}
+
 .project-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 112px;
@@ -961,8 +969,15 @@ m3e-button.recording m3e-icon {
     grid-template-columns: minmax(0, 1fr);
   }
 
+  /* The rail grows with the project count: twelve projects put the first pad
+     1 873px down an 844px screen. Bound it on compact widths too, so the
+     instrument starts at the same place whether there is one project or twenty. */
   .project-rail {
     position: static;
+    max-height: 40dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
   }
 }
 
@@ -1000,7 +1015,15 @@ m3e-button.recording m3e-icon {
     line-height: var(--md-sys-typescale-label-small-line-height);
   }
 
-  .project-fields {
+  /* The toast is 344 px wide by default, which is wider than a 320 px viewport at
+   400 % zoom: it ran 24 px off-screen and its hit area covered four controls.
+   The library exposes its width tokens, so let it shrink to the viewport. */
+m3e-snackbar {
+  --m3e-snackbar-max-width: calc(100vw - 32px);
+  --m3e-snackbar-min-width: 0;
+}
+
+.project-fields {
     grid-template-columns: minmax(0, 1fr) 96px;
   }
 
@@ -1017,6 +1040,53 @@ m3e-button.recording m3e-icon {
   }
 }
 
+
+/* Forced colours replace every background fill with Canvas and drop shadows, so
+   the states that were carried by colour alone disappeared: a filled step and an
+   empty step were both white with a black border, and the selected pad kept the
+   same border as its neighbours. Re-state each state with system colours. */
+@media (forced-colors: active) {
+  .pad.selected {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
+
+  .pad.active {
+    border-color: Highlight;
+  }
+
+  .sequence-cell.beat {
+    border-inline-start-width: 3px;
+    border-inline-start-color: CanvasText;
+  }
+
+  .sequence-cell.filled {
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background: Highlight;
+  }
+
+  .sequence-cell.filled::after {
+    background: HighlightText;
+  }
+
+  .sequence-cell.current {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    background: CanvasText;
+  }
+
+  .sequence-cell.filled.current::after {
+    background: Canvas;
+  }
+
+  /* The arm state switches the button's colours, which the OS would flatten. */
+  m3e-button.recording {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+}
 
 /* Japanese typography: M3 CJK guidance drops positive tracking and opens up
    line height. Scoped to :lang(ja) so the English UI keeps its Latin metrics. */
@@ -1062,4 +1132,14 @@ html[lang="ja"] .sequence-pad-label {
   line-break: strict;
   word-break: auto-phrase;
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 420px) {
+  /* Two columns at 320 px leave the name field 78 px wide, and its label is
+     clipped (16 px of text lost) because the field cannot wrap its label. Both
+     rows stack here so the label has the full width. */
+  .project-fields,
+  .new-project {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

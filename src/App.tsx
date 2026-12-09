@@ -19,6 +19,7 @@ export default function App() {
   const errorId = useAppStore((state) => state.errorId);
   const setError = useAppStore((state) => state.setError);
   const notice = useAppStore((state) => state.notice);
+  const showNotice = useAppStore((state) => state.showNotice);
   const [projects, setProjects] = useState<Project[]>([]);
   const [pads, setPads] = useState<Pad[]>([]);
   const [samples, setSamples] = useState<Sample[]>([]);
@@ -100,14 +101,19 @@ export default function App() {
       if (timer !== undefined) return;
       timer = window.setTimeout(() => {
         timer = undefined;
-        void refresh();
+        const before = useAppStore.getState().currentProjectId;
+        void refresh().then(() => {
+          // The tab used to slide into the empty state with no explanation.
+          const after = useAppStore.getState().currentProjectId;
+          if (before && before !== after) showNotice({ key: "snackbar.dataChangedElsewhere" });
+        });
       }, 120);
     });
     return () => {
       if (timer !== undefined) window.clearTimeout(timer);
       unsubscribe();
     };
-  }, [refresh]);
+  }, [refresh, showNotice]);
 
   useEffect(() => {
     void ensureDefaultMapping().then(() => refresh()).catch((error: unknown) => {

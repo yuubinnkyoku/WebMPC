@@ -265,6 +265,8 @@ export const en = {
   "snackbar.projectExists": "A project with that name already exists.",
   "snackbar.sampleImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.audioNeeded": "Start audio first to hear pads.",
+  "snackbar.dataChangedElsewhere":
+    "This project was changed or deleted in another tab, so this tab reloaded the latest data.",
 
   "format.unknownDuration": "Unknown duration",
   "format.unknownTime": "Unknown time",
@@ -578,6 +580,8 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.projectExists": "同じ名前のプロジェクトがすでにあります",
   "snackbar.sampleImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.audioNeeded": "パッドを鳴らすにはオーディオを開始してください",
+  "snackbar.dataChangedElsewhere":
+    "ほかのタブでこのプロジェクトが変更または削除されたため、最新の状態に更新しました",
 
   "format.unknownDuration": "長さ不明",
   "format.unknownTime": "日時不明",
