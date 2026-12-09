@@ -4,7 +4,9 @@ import reactRefresh from "eslint-plugin-react-refresh";
 import tseslint from "typescript-eslint";
 
 export default tseslint.config(
-  { ignores: ["dist", ".agents"] },
+  // reports/ holds gitignored evaluation artefacts, including throwaway browser
+  // scripts written in a different dialect; linting them says nothing about the app.
+  { ignores: ["dist", ".agents", "reports"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {

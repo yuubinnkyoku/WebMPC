@@ -3,6 +3,7 @@ import { persist } from "zustand/middleware";
 import type { AppError, LocalizedMessage, LanguagePreference } from "../i18n/translate";
 import type { AudioEngineState } from "../services/audio";
 import type { Bank, MidiMessage } from "../types/models";
+import { normalizeBank } from "../utils/banks";
 import { prependMidiMessage } from "../utils/midiHistory";
 import { defaultUserSettings, normalizeMasterGain, normalizeUserSettings, type UserSettings } from "../utils/settings";
 
@@ -50,7 +51,9 @@ type AppState = {
   dismissNotice: () => void;
 };
 
-type PersistedAppState = Pick<AppState, "settings">;
+// The open project and the visible bank are session state too: coming back to
+// a reload in a different project than the one you left reads as data loss.
+type PersistedAppState = Pick<AppState, "settings" | "currentProjectId" | "selectedBank">;
 
 export const useAppStore = create<AppState>()(
   persist<AppState, [], [], PersistedAppState>((set) => ({
@@ -99,13 +102,19 @@ export const useAppStore = create<AppState>()(
   dismissNotice: () => set({ notice: undefined })
 }), {
   name: "webmpc-settings",
-  partialize: (state) => ({ settings: state.settings }),
-  merge: (persistedState, currentState) => ({
-    ...currentState,
-    settings: normalizeUserSettings(
-      typeof persistedState === "object" && persistedState !== null && "settings" in persistedState
-        ? persistedState.settings
-        : undefined
-    )
-  })
+  partialize: (state) => ({
+    settings: state.settings,
+    currentProjectId: state.currentProjectId,
+    selectedBank: state.selectedBank
+  }),
+  merge: (persistedState, currentState) => {
+    const persisted = typeof persistedState === "object" && persistedState !== null ? persistedState : {};
+    return {
+      ...currentState,
+      settings: normalizeUserSettings("settings" in persisted ? persisted.settings : undefined),
+      currentProjectId:
+        "currentProjectId" in persisted && typeof persisted.currentProjectId === "string" ? persisted.currentProjectId : undefined,
+      selectedBank: normalizeBank("selectedBank" in persisted ? persisted.selectedBank : undefined)
+    };
+  }
 }));

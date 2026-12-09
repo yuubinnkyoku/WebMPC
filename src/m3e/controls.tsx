@@ -182,7 +182,7 @@ export function SliderField({ label, value, min, max, step, onInput }: SliderFie
   });
 
   return (
-    <m3e-slider ref={sliderRef} min={min} max={max} step={step} labelled aria-label={label}>
+    <m3e-slider ref={sliderRef} min={min} max={max} step={step} labelled>
       <m3e-slider-thumb ref={thumbRef} value={value} aria-label={label} />
     </m3e-slider>
   );

@@ -293,3 +293,52 @@ Found, not changed here:
 - A failed pad assignment can leave an imported sample unassigned. `importSample`
   and `savePad` are separate transactions; making them one changes storage
   semantics and needs its own pass.
+
+## Evaluation round 7 (2026-12-09)
+
+Lenses this round: assistive-technology semantics, runtime performance on a
+throttled CPU, and the returning user with twelve projects and forty samples.
+The accessibility and "heavy data" evaluators returned PASS-WITH-ISSUES; the
+performance evaluator returned FAIL on first paint (see below).
+
+| Change | Measurement |
+| --- | --- |
+| One live region, mounted once; the text is cleared and re-set instead of remounting the region with a new `key` | A live region that is replaced per message is invisible to assistive tech. The region now stays and a duplicate notice is still announced because its text empties first. |
+| The sequencer summary ends with 再生中 / 停止中 and counts only the visible bank's hits | Transport start and stop were announced nowhere; the counter read 25 hits over a bank holding 24. |
+| `.sequence-cell` has no colour transition | The playhead moves the `.current` class 8×/s and each transitioned background repaints 16 cells. At 4× CPU: 40 long tasks / 3 863 ms blocked / 20 fps before, 0 long tasks / 60 fps after (300 frames in 5 s, worst frame 17 ms). |
+| The step grid floors at 44 px per column, not 48 px | At 1280×900 the pane gives the grid 878 px; the 48 px floor needed 928 px and hid step 16 behind the fade. The grid now fits at every width ≥ 1280. |
+| The playhead follows inside the step pane while the transport runs | At 390×844 the pane shows 4 of 16 steps: without following, three quarters of the loop played off-screen. Column geometry is cached on resize so the follow costs no layout read per step. |
+| Project rows tighten the list-item spacing (`leading/trailing/between-space`) | The project name had 71 px of a 271 px row, so every real title clipped to ~10 characters. It has 103 px now, plus a `title` tooltip with the full name. |
+| The open project and the visible bank persist across reload | Reload dropped you into the most recently modified project with bank A visible, which reads as data loss. |
+| Creating a project shows a pending state (disabled, 作成中…, `aria-busy`) | The write takes ~450 ms locally; the press looked ignored. |
+| Sample-panel number fields commit after 250 ms and flush on blur | Typing `0.8` fired three commits, ten IndexedDB transactions and a full refresh per keystroke. |
+| The panel-header trailing count reserves 4ch and is always rendered | Measured CLS 0.0084 from the count landing after first paint. |
+| `document.title` leads with the open project's name and is owned by the shell | `useT` set the title from every component that used it, so any later mount overwrote the project title with the generic one. |
+| The slider host no longer carries a redundant `aria-label` | The real control is `m3e-slider-thumb`; the label on the role-less host was an `aria-prohibited-attr` violation. |
+| The `.sequence-corner` header uses visually-hidden text instead of `aria-label` | `empty-table-header` fired on every editor surface; the accessible name is unchanged. |
+| Step cells dropped their `title`, which duplicated their accessible name | Each cell's position was spoken twice. |
+| The projects rail title is a level-2 heading | The rail's heading was a `span`, so the heading outline started below it with no entry for the project list. |
+
+Found, not changed here (with the reason):
+
+- **First paint waits for a 960 KB chunk.** Nothing renders until React commits
+  (FCP 776 ms local, 2 264 ms Slow 4G, 3 492 ms at 4× CPU; the first control
+  arrives at 4 862 ms at 4× CPU + Slow 4G, behind a 1.6 s long task). Fixing it
+  means route-level code splitting, a prerendered shell or an SSR pass, which
+  changes how the app boots, so it is a `/redesign` item.
+- **Below 980 px the instrument sits under the project list.** At 390×844 with
+  twelve projects the rail is 1 323 px and the pad surface starts at 1 836 px;
+  at 320×844 the first pad starts at 817 px even with one project. Reordering
+  sections on compact windows is a structural change (and would make the visual
+  order differ from the DOM order for screen readers), so it needs the user's
+  decision: either the pad surface moves above the rail on compact, or the rail
+  collapses into a drawer.
+- Pad-level parameters (gain, pan, pitch, trim, choke) have no cue on the pad
+  surface, and the built-in "settings dialog" the evaluator expected does not
+  exist: settings are a card in the side column.
+- Text scaling: the type scale is px, and the library's form field fixes its box
+  at 56 px with no part or height hook, so scaling the tokens in rem made the
+  label collide with the value from an 18 px root up. Measured and reverted;
+  page zoom still scales everything.
+- The master-gain slider still writes localStorage on every pointer move, and
+  the Material layer is 57 % of script bytes. Both are noted for a later pass.

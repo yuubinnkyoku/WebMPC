@@ -193,12 +193,43 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   );
 }
 
+// Typing "0.8" fires three change events. Each commit rewrote the pad row,
+// re-read the project and re-rendered every panel, so a single field edit cost
+// ten IndexedDB transactions. Holding the commit for half a second collapses a
+// burst of keystrokes - including the ~300 ms rhythm of phone typing - into one
+// write, and leaving the field commits at once.
+const COMMIT_DELAY_MS = 500;
+
 function NumberField({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState(String(value));
+  const pending = useRef<number | undefined>(undefined);
+  const queued = useRef<number | undefined>(undefined);
+  const latest = useRef(onChange);
+  latest.current = onChange;
 
   useEffect(() => {
     setDraft(String(value));
   }, [value]);
+
+  // A queued edit must survive the field going away with the panel.
+  useEffect(
+    () => () => {
+      window.clearTimeout(pending.current);
+      if (queued.current !== undefined) latest.current(queued.current);
+    },
+    []
+  );
+
+  function commit(next: string) {
+    const parsed = parseRequiredNumberInput(next);
+    window.clearTimeout(pending.current);
+    if (parsed === undefined || parsed === value) return;
+    queued.current = parsed;
+    pending.current = window.setTimeout(() => {
+      queued.current = undefined;
+      latest.current(parsed);
+    }, COMMIT_DELAY_MS);
+  }
 
   return (
     <TextField
@@ -210,10 +241,15 @@ function NumberField({ label, value, min, max, step, onChange }: { label: string
       step={step}
       onChange={(next) => {
         setDraft(next);
-        const parsed = parseRequiredNumberInput(next);
-        if (parsed !== undefined && parsed !== value) onChange(parsed);
+        commit(next);
       }}
-      onBlur={() => setDraft(String(value))}
+      onBlur={() => {
+        window.clearTimeout(pending.current);
+        queued.current = undefined;
+        const parsed = parseRequiredNumberInput(draft);
+        if (parsed !== undefined && parsed !== value) onChange(parsed);
+        setDraft(String(value));
+      }}
     />
   );
 }
@@ -234,10 +270,33 @@ function OptionalNumberField({
   onChange: (value?: number) => void;
 }) {
   const [draft, setDraft] = useState(value === undefined ? "" : String(value));
+  const pending = useRef<number | undefined>(undefined);
+  const queued = useRef<number | undefined>(undefined);
+  const latest = useRef(onChange);
+  latest.current = onChange;
 
   useEffect(() => {
     setDraft(value === undefined ? "" : String(value));
   }, [value]);
+
+  useEffect(
+    () => () => {
+      window.clearTimeout(pending.current);
+      if (queued.current !== undefined) latest.current(queued.current);
+    },
+    []
+  );
+
+  function commit(next: string) {
+    const parsed = parseOptionalNumberInput(next);
+    window.clearTimeout(pending.current);
+    if (parsed === value) return;
+    queued.current = parsed;
+    pending.current = window.setTimeout(() => {
+      queued.current = undefined;
+      latest.current(parsed);
+    }, COMMIT_DELAY_MS);
+  }
 
   return (
     <TextField
@@ -249,10 +308,15 @@ function OptionalNumberField({
       step={step}
       onChange={(next) => {
         setDraft(next);
-        const parsed = parseOptionalNumberInput(next);
-        if (parsed !== value) onChange(parsed);
+        commit(next);
       }}
-      onBlur={() => setDraft(value === undefined ? "" : String(value))}
+      onBlur={() => {
+        window.clearTimeout(pending.current);
+        queued.current = undefined;
+        const parsed = parseOptionalNumberInput(draft);
+        if (parsed !== value) onChange(parsed);
+        setDraft(value === undefined ? "" : String(value));
+      }}
     />
   );
 }

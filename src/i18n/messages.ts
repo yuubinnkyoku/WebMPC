@@ -11,6 +11,7 @@ const text = (value: string | number | undefined): string => String(value ?? "")
 
 export const en = {
   "app.title": "WebMPC — local-first sampler",
+  "app.titleProject": ({ name }) => `${name} · WebMPC`,
   "app.description":
     "WebMPC is a local-first browser sampler for Chrome, USB MIDI controllers, and touch pads. Projects, samples, and sequences stay in your browser.",
   "app.skipToContent": "Skip to content",
@@ -30,6 +31,7 @@ export const en = {
   "projects.count": ({ count }) => `${number(count)} ${number(count) === 1 ? "project" : "projects"}`,
   "projects.newName": "New project name",
   "projects.create": "Create",
+  "projects.creating": "Creating…",
   "projects.empty": "Create a project, then assign samples to pads.",
   "projects.deleteAria": ({ name }) => `Delete ${text(name)}`,
   "projects.deleteTitle": "Delete project?",
@@ -157,6 +159,8 @@ export const en = {
   "sequencer.stop": "Stop",
   "sequencer.record": "Record",
   "sequencer.recording": "Recording",
+  "sequencer.playing": "playing",
+  "sequencer.stopped": "stopped",
   "sequencer.clear": "Clear",
   "sequencer.summary": ({ bpm, steps, bank, hits }) =>
     `${bpm} BPM · ${number(steps)} ${number(steps) === 1 ? "step" : "steps"} · ${number(steps) === 16 ? "4/4, 1 bar" : "4/4"} · bank ${bank} · ${number(hits)} ${number(hits) === 1 ? "hit" : "hits"}`,
@@ -170,7 +174,6 @@ export const en = {
   "sequencer.empty": "none",
   "sequencer.cellAria": ({ pad, step }) => `Pad ${pad}, step ${step}`,
   "sequencer.cellAriaOn": ({ pad, step }) => `Pad ${pad}, step ${step}, set`,
-  "sequencer.cellTitle": ({ pad, step }) => `Pad ${pad} · step ${step}`,
   "sequencer.hintReady":
     "Click a cell to toggle a step. Arm Record while playing to capture pad, keyboard, and MIDI hits on this bank.",
   "sequencer.hintNoAudio":
@@ -311,6 +314,7 @@ export type MessageKey = keyof typeof en;
 
 export const ja: Record<MessageKey, Message> = {
   "app.title": "WebMPC — ローカルファースト・サンプラー",
+  "app.titleProject": ({ name }) => `${name} · WebMPC`,
   "app.description":
     "WebMPC は Chrome・USB MIDI コントローラー・タッチ操作のパッドで使えるローカルファーストのブラウザサンプラーです。プロジェクト・サンプル・シーケンスはブラウザ内に保存されます。",
   "app.skipToContent": "本文へスキップ",
@@ -330,6 +334,7 @@ export const ja: Record<MessageKey, Message> = {
   "projects.count": ({ count }) => `${number(count)} 件`,
   "projects.newName": "新しいプロジェクト名",
   "projects.create": "作成",
+  "projects.creating": "作成中…",
   "projects.empty": "プロジェクトを作成して、パッドにサンプルを割り当てましょう。",
   "projects.deleteAria": ({ name }) => `${text(name)} を削除`,
   "projects.deleteTitle": "プロジェクトを削除しますか？",
@@ -460,6 +465,8 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.stop": "停止",
   "sequencer.record": "録音",
   "sequencer.recording": "録音中",
+  "sequencer.playing": "再生中",
+  "sequencer.stopped": "停止中",
   "sequencer.clear": "クリア",
   "sequencer.summary": ({ bpm, steps, bank, hits }) =>
     `${bpm} BPM · ${steps} ステップ · ${steps === 16 ? "4/4・1 小節" : "4/4"} · バンク ${bank} · ${hits} ヒット`,
@@ -473,7 +480,6 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.empty": "なし",
   "sequencer.cellAria": ({ pad, step }) => `パッド ${pad}、ステップ ${step}`,
   "sequencer.cellAriaOn": ({ pad, step }) => `パッド ${pad}、ステップ ${step}、設定済み`,
-  "sequencer.cellTitle": ({ pad, step }) => `パッド ${pad} · ステップ ${step}`,
   "sequencer.hintReady":
     "セルをクリックするとステップを切り替えます。再生中に録音を有効にすると、このバンクのパッド・キーボード・MIDI のヒットを録音します。",
   "sequencer.hintNoAudio":

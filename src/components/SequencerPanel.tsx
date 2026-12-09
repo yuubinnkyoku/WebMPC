@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
@@ -27,6 +27,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeCell, setActiveCell] = useState({ row: 0, step: 0 });
+  const focusCell = useCallback((row: number, step: number) => setActiveCell({ row, step }), []);
   const [confirmClear, setConfirmClear] = useState(false);
   const padsRef = useRef(pads);
   const projectRef = useRef(project);
@@ -36,10 +37,32 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
   const steps = useMemo(() => Array.from({ length: snapshot.stepCount }, (_, index) => index), [snapshot.stepCount]);
   const sampleById = useMemo(() => new Map(samples.map((sample) => [sample.id, sample])), [samples]);
+  // The grid shows one bank, so the count next to it has to be that bank's: a
+  // project-wide total reads "25 hits" over a bank holding 24.
+  const bankHits = useMemo(() => {
+    const ids = new Set(visiblePads.map((pad) => pad.id));
+    return snapshot.events.filter((event) => ids.has(event.padId)).length;
+  }, [snapshot.events, visiblePads]);
+
+  // Geometry is measured on resize only and cached, because the transport reads
+  // it eight times a second: a getBoundingClientRect per step would force a
+  // layout of all 256 cells on every tick.
+  const metrics = useRef({ gutter: 0, stepWidth: 0, viewport: 0, content: 0 });
 
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
+    const measure = () => {
+      const gutter = element.querySelector<HTMLElement>(".sequence-corner")?.offsetWidth ?? 0;
+      const numbers = element.querySelectorAll<HTMLElement>(".sequence-step-number");
+      const stepWidth = numbers.length > 1 ? numbers[1].offsetLeft - numbers[0].offsetLeft : 0;
+      metrics.current = {
+        gutter,
+        stepWidth,
+        viewport: element.clientWidth,
+        content: element.scrollWidth
+      };
+    };
     // The right-edge fade is a cue for hidden steps, so it may only appear when
     // the grid really overflows, and must clear once the end is reached.
     const sync = () => {
@@ -48,15 +71,40 @@ export function SequencerPanel({ project, pads, samples }: Props) {
       element.dataset.overflow = overflow ? "true" : "false";
       element.dataset.atEnd = atEnd ? "true" : "false";
     };
-    sync();
+    const update = () => {
+      sync();
+      measure();
+    };
+    update();
     element.addEventListener("scroll", sync, { passive: true });
-    const observer = new ResizeObserver(sync);
+    const observer = new ResizeObserver(update);
     observer.observe(element);
     return () => {
       element.removeEventListener("scroll", sync);
       observer.disconnect();
     };
-  }, []);
+  }, [snapshot.stepCount]);
+
+  // Follow the playhead. The grid needs 864px, so on a phone the pane shows 4 of
+  // 16 steps: without this the transport would run three quarters of the loop
+  // with nothing moving on screen. The move is one column wide per step and
+  // instant, so it can never lag behind the transport, and the sticky row gutter
+  // is added to the left edge so the column does not slide under it.
+  useEffect(() => {
+    if (!snapshot.playing) return;
+    const element = scrollRef.current;
+    const { gutter, stepWidth, viewport, content } = metrics.current;
+    if (!element || stepWidth <= 0 || content <= viewport + 1) return;
+    const left = gutter + snapshot.position * stepWidth;
+    const margin = 8;
+    const maxScroll = content - viewport;
+    const current = element.scrollLeft;
+    if (left + stepWidth > current + viewport - margin) {
+      element.scrollLeft = Math.min(maxScroll, left + stepWidth - viewport + margin);
+    } else if (left < current + gutter + margin) {
+      element.scrollLeft = Math.max(0, left - gutter - margin);
+    }
+  }, [snapshot.position, snapshot.playing]);
 
   useEffect(() => {
     setActiveCell((current) => {
@@ -187,7 +235,8 @@ export function SequencerPanel({ project, pads, samples }: Props) {
               the audio card is a full screen away when the sequencer is in view. */}
           {audioReady ? null : <p className="supporting-text">{t("sequencer.hintNoAudio")}</p>}
           <p className="supporting-text" aria-live="polite">
-            {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: snapshot.events.length })}
+            {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: bankHits })}
+            {` · ${snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped")}`}
             {snapshot.recording ? ` · ${armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")}` : ""}
           </p>
           <div className="sequence-scroll" ref={scrollRef}>
@@ -202,7 +251,9 @@ export function SequencerPanel({ project, pads, samples }: Props) {
               onKeyDown={moveCellFocus}
             >
               <div className="sequence-row" role="row" aria-rowindex={1}>
-                <span className="sequence-corner" role="columnheader" aria-label={t("sequencer.padColumn")} />
+                <span className="sequence-corner" role="columnheader">
+                  <span className="visually-hidden">{t("sequencer.padColumn")}</span>
+                </span>
                 {steps.map((step) => (
                   <span
                     key={step}
@@ -226,25 +277,22 @@ export function SequencerPanel({ project, pads, samples }: Props) {
                     {steps.map((step) => {
                       const event = findSequenceEvent(snapshot.events, pad.id, step);
                       return (
-                        <button
+                        <StepCell
                           key={step}
-                          type="button"
-                          role="gridcell"
-                          aria-selected={Boolean(event)}
-                          aria-current={snapshot.position === step ? "true" : undefined}
-                          className={`sequence-cell${step % 4 === 0 ? " beat" : ""}${event ? " filled" : ""}${snapshot.position === step ? " current" : ""}`}
-                          aria-label={
+                          pad={pad}
+                          row={row}
+                          step={step}
+                          set={Boolean(event)}
+                          current={snapshot.position === step}
+                          beat={step % 4 === 0}
+                          focusable={activeCell.row === row && activeCell.step === step}
+                          disabled={!ready}
+                          label={
                             event
                               ? t("sequencer.cellAriaOn", { pad: pad.padIndex + 1, step: step + 1 })
                               : t("sequencer.cellAria", { pad: pad.padIndex + 1, step: step + 1 })
                           }
-                          title={t("sequencer.cellTitle", { pad: pad.padIndex + 1, step: step + 1 })}
-                          data-row={row}
-                          data-step={step}
-                          tabIndex={activeCell.row === row && activeCell.step === step ? 0 : -1}
-                          disabled={!ready}
-                          onFocus={() => setActiveCell({ row, step })}
-                          onClick={() => void sequencer.toggleStep(pad, step)}
+                          onFocus={focusCell}
                         />
                       );
                     })}
@@ -278,3 +326,40 @@ export function SequencerPanel({ project, pads, samples }: Props) {
     </>
   );
 }
+
+type StepCellProps = {
+  pad: Pad;
+  row: number;
+  step: number;
+  set: boolean;
+  current: boolean;
+  beat: boolean;
+  focusable: boolean;
+  disabled: boolean;
+  label: string;
+  onFocus: (row: number, step: number) => void;
+};
+
+/**
+ * One step. Extracted and memoised because the transport advances eight times a
+ * second: re-rendering the 256 inline cells rewrote 66 DOM nodes per tick, and
+ * only the two columns whose highlight moved actually change.
+ */
+const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, focusable, disabled, label, onFocus }: StepCellProps) {
+  return (
+    <button
+      type="button"
+      role="gridcell"
+      aria-selected={set}
+      aria-current={current ? "true" : undefined}
+      className={`sequence-cell${beat ? " beat" : ""}${set ? " filled" : ""}${current ? " current" : ""}`}
+      aria-label={label}
+      data-row={row}
+      data-step={step}
+      tabIndex={focusable ? 0 : -1}
+      disabled={disabled}
+      onFocus={() => onFocus(row, step)}
+      onClick={() => void sequencer.toggleStep(pad, step)}
+    />
+  );
+});

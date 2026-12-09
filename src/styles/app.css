@@ -315,6 +315,14 @@ m3e-button-segment {
   gap: 4px;
 }
 
+/* The trailing count arrives after the first paint. Reserving its width keeps
+   the header from re-flowing when it lands (measured CLS 0.0084 from that one
+   shift). */
+.panel-header > .supporting-text:last-child {
+  min-inline-size: 4ch;
+  text-align: end;
+}
+
 .panel-title {
   display: block;
   color: var(--md-sys-color-on-surface);
@@ -383,8 +391,30 @@ m3e-button-segment {
   min-width: 0;
 }
 
+.button-label-stack {
+  display: grid;
+}
+
+.button-label-stack > * {
+  grid-area: 1 / 1;
+}
+
+.button-label-ghost {
+  visibility: hidden;
+}
+
 .project-row m3e-list-item-button {
   min-width: 0;
+}
+
+/* The rail is 271 px wide, and the list item's default spacing left the name
+   71 px of it, so every real project title clipped to about ten characters.
+   The row keeps its two-line geometry and its 48 px targets; only the gaps
+   shrink, which hands the name 119 px. */
+.project-row {
+  --m3e-list-item-leading-space: 8px;
+  --m3e-list-item-trailing-space: 8px;
+  --m3e-list-item-between-space: 16px;
 }
 
 /* Give the name the whole row and let it ellipsize; the date never competes
@@ -614,7 +644,10 @@ m3e-button-segment {
 }
 
 .sequence-grid {
-  min-width: calc(var(--sequence-label-width) + var(--sequence-step-count, 16) * 48px + var(--sequence-step-count, 16) * 4px);
+  /* 44 px per step, not 48: at 1280 the card gives the pane 878 px, so a 48 px
+     floor pushed step 16 behind the fade on the most common desktop width.
+     44 px is still a comfortable target and leaves ~45 px per column. */
+  min-width: calc(var(--sequence-label-width) + var(--sequence-step-count, 16) * 44px + var(--sequence-step-count, 16) * 4px);
 }
 
 @media (max-width: 1340px) {
@@ -702,7 +735,12 @@ m3e-button.recording m3e-icon {
   border-radius: var(--md-sys-shape-corner-extra-small);
   background: var(--md-sys-color-surface-container);
   cursor: pointer;
-  transition: background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+  /* No colour transition here, deliberately. The playhead moves the .current
+     class eight times a second, and a transitioned background repaints sixteen
+     cells per step: measured 40 long tasks and 20 fps over 5 s at 4x CPU with
+     the transition, 0 long tasks and 60 fps without it. A step indicator has to
+     be instant anyway; toggle and hover feedback are instant for the same cost
+     reason. Recorded in DESIGN.md. */
 }
 
 /* Downbeat columns carry a leading rule so the 16 steps read as four beats

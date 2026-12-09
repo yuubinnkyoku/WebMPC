@@ -4,7 +4,10 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   server: {
-    allowedHosts: ["asus.tail4fb972.ts.net"]
+    allowedHosts: ["asus.tail4fb972.ts.net"],
+    // Playwright profiles and screenshots land here during evaluation runs; a
+    // locked Chromium SQLite file kills the watcher, so keep the tree out.
+    watch: { ignored: ["**/reports/**"] }
   },
   preview: {
     allowedHosts: ["asus.tail4fb972.ts.net"]

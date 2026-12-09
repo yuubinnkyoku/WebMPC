@@ -25,6 +25,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
   const defaultName = t("projects.defaultName");
   const [name, setName] = useState(defaultName);
   const [pendingDelete, setPendingDelete] = useState<Project>();
+  const [creating, setCreating] = useState(false);
   const creatingRef = useRef(false);
   const lastCreated = useRef<{ name: string; at: number } | undefined>(undefined);
   const nameInput = useRef<HTMLInputElement>(null);
@@ -48,6 +49,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
     if (creatingRef.current) return;
     if (normalized === lastCreated.current?.name && Date.now() - lastCreated.current.at < 1000) return;
     creatingRef.current = true;
+    setCreating(true);
     setError(undefined);
     try {
       const project = await createProject(normalized);
@@ -61,6 +63,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
       setError(toAppError(error, "error.project.create"));
     } finally {
       creatingRef.current = false;
+      setCreating(false);
     }
   }
 
@@ -90,8 +93,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
       <m3e-card variant="outlined" className="panel">
         <PanelHeader
           title={t("projects.title")}
-          heading={false}
-          trailing={loading ? undefined : t("projects.count", { count: projects.length })}
+          trailing={t("projects.count", { count: projects.length })}
         />
         <div slot="content" className="panel-stack">
           <div className="new-project">
@@ -106,9 +108,18 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
                 if (event.key === "Enter") void create();
               }}
             />
-            <m3e-button variant="filled" onClick={() => void create()}>
+            {/* The write takes ~450 ms on a slow device; without a pending
+                state the press looks ignored and invites a second one. */}
+            <m3e-button variant="filled" onClick={() => void create()} disabled={creating} aria-busy={creating || undefined}>
               <m3e-icon slot="icon" name="add"></m3e-icon>
-              {t("projects.create")}
+              {/* Both labels occupy one grid cell so the button keeps the wider
+                  width while it works, instead of jumping 25 px and back. */}
+              <span className="button-label-stack">
+                <span>{creating ? t("projects.creating") : t("projects.create")}</span>
+                <span className="button-label-ghost" aria-hidden="true">
+                  {t("projects.creating")}
+                </span>
+              </span>
             </m3e-button>
           </div>
           {projects.length === 0 ? (
@@ -121,7 +132,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
                   <m3e-list-item key={project.id} className={current ? "project-row project-row-current" : "project-row"}>
                     <m3e-list-item-button aria-current={current ? "page" : undefined} onClick={() => void select(project)}>
                       {current ? <m3e-icon slot="leading" name="check"></m3e-icon> : null}
-                      <span className="project-row-name">{project.name}</span>
+                      <span className="project-row-name" title={project.name}>{project.name}</span>
                       <span slot="supporting-text" className="project-row-date">
                         {formatShortDate(project.updatedAt)}
                       </span>

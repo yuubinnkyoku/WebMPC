@@ -14,7 +14,9 @@ export function useT(): Translate {
     setActiveLocale(locale);
     if (typeof document === "undefined") return;
     document.documentElement.lang = locale;
-    document.title = translate(locale, "app.title");
+    // The document title belongs to the app shell, which knows the open
+    // project: every component calls useT, so setting it here meant any later
+    // mount overwrote the project-specific title with the generic one.
     // Link previews and browser translation read the served meta tag, so it
     // has to follow the language too, not just the in-app copy.
     document
