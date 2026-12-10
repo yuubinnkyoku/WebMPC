@@ -171,6 +171,7 @@ export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
               onSelect={() => setSelectedPadIndex(pad.padIndex)}
               onTrigger={() => trigger(pad)}
               onStop={() => stop(pad)}
+              onCancel={() => audioEngine.stopPad(pad)}
             />
           ))}
         </div>

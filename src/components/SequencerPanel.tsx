@@ -335,7 +335,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
         <ConfirmDialog
           open
           title={t("sequencer.clearTitle")}
-          message={t("sequencer.clearMessage")}
+          message={t("sequencer.clearMessage", { hits: snapshot.events.length })}
           confirmLabel={t("sequencer.clear")}
           onCancel={() => setConfirmClear(false)}
           onConfirm={async () => {

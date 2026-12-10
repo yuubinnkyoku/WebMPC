@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { PointerEvent } from "react";
 import type { Pad, Sample } from "../types/models";
 import { formatPadAriaLabel, formatPadMidiLabel, formatPadSampleLabel } from "../utils/padLabel";
@@ -12,21 +13,46 @@ type Props = {
   onSelect: () => void;
   onTrigger: () => void;
   onStop: () => void;
+  onCancel: () => void;
 };
 
-export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, onSelect, onTrigger, onStop }: Props) {
+export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, onSelect, onTrigger, onStop, onCancel }: Props) {
   const sampleName = formatPadSampleLabel(sample);
   const midiLabel = formatPadMidiLabel(pad);
+  const gesture = useRef<{ id: number; x: number; y: number; cancelled: boolean } | null>(null);
 
   function press(event: PointerEvent<HTMLButtonElement>) {
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
+    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, cancelled: false };
     onSelect();
     void onTrigger();
   }
 
+  // A scroll that starts on a pad still fires the pad (touchstart latency is
+  // the point of a sampler). Once the finger travels far enough that the
+  // browser is scrolling, cut the voice instead of letting a 3 s sample run.
+  function move(event: PointerEvent<HTMLButtonElement>) {
+    const current = gesture.current;
+    if (!current || current.cancelled || event.pointerType !== "touch" || event.pointerId !== current.id) return;
+    if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > 10) {
+      current.cancelled = true;
+      onCancel();
+    }
+  }
+
+  function cancel(event: PointerEvent<HTMLButtonElement>) {
+    const current = gesture.current;
+    gesture.current = null;
+    // A move past the threshold already stopped the voice; cancel is the same
+    // gesture ending, not a second abort.
+    if (!current?.cancelled) onCancel();
+    release(event);
+  }
+
   function release(event: PointerEvent<HTMLButtonElement>) {
+    gesture.current = null;
     if (
       typeof event.currentTarget.hasPointerCapture === "function" &&
       typeof event.currentTarget.releasePointerCapture === "function" &&
@@ -51,8 +77,9 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, o
           void onTrigger();
         }
       }}
-      onPointerCancel={release}
+      onPointerCancel={cancel}
       onPointerDown={press}
+      onPointerMove={move}
       onPointerUp={release}
       onContextMenu={(event) => {
         event.preventDefault();

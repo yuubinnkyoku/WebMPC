@@ -48,7 +48,7 @@ export const en = {
   "projects.deleteAria": ({ name }) => `Delete ${text(name)}`,
   "projects.deleteTitle": "Delete project?",
   "projects.deleteMessage": ({ name }) =>
-    `Delete "${text(name)}" and all of its local pads, samples, and sequence steps?`,
+    `Delete "${text(name)}" and all of its local pads, samples, and sequence steps? This cannot be undone.`,
   "projects.deleteConfirm": "Delete",
   "projects.defaultName": "New project",
   "error.project.create": "Unable to create project.",
@@ -139,7 +139,9 @@ export const en = {
   "sample.field.chokeNone": "None",
   "sample.field.oneShot": "One-shot",
   "sample.deleteTitle": "Delete sample?",
-  "sample.deleteMessage": ({ name }) => `Delete "${text(name)}" and clear any pads using it?`,
+  "sample.deleteMessage": ({ name, pads }) =>
+    `Delete "${text(name)}" and clear it from ${text(pads)}? This cannot be undone.`,
+  "sample.deletePadsFallback": "the pads using it",
   "sample.deleteConfirm": "Delete sample",
   "error.sample.import": "Unable to import sample.",
   "error.sample.decode": ({ name }) =>
@@ -203,7 +205,7 @@ export const en = {
   "sequencer.hintNoAudio":
     "Click a cell to toggle a step. Click Start audio before playing or recording the sequence.",
   "sequencer.clearTitle": "Clear sequence?",
-  "sequencer.clearMessage": "Remove every step from this pattern? This cannot be undone.",
+  "sequencer.clearMessage": ({ hits }) => `Remove all ${hits} hits from this pattern? This cannot be undone.`,
   "error.sequence.load": "Unable to load the sequence.",
   "error.sequence.start": "Unable to start the sequence.",
   "error.sequence.noProject": "Select a project before playing the sequence.",
@@ -376,7 +378,7 @@ export const ja: Record<MessageKey, Message> = {
   "projects.deleteAria": ({ name }) => joinJapanese(text(name), "を削除"),
   "projects.deleteTitle": "プロジェクトを削除しますか？",
   "projects.deleteMessage": ({ name }) =>
-    `「${text(name)}」と、そのパッド・サンプル・シーケンスをすべて削除しますか？`,
+    `「${text(name)}」と、そのパッド・サンプル・シーケンスをすべて削除しますか？この操作は取り消せません。`,
   "projects.deleteConfirm": "削除",
   "projects.defaultName": "新しいプロジェクト",
   "error.project.create": "プロジェクトを作成できませんでした。",
@@ -469,8 +471,9 @@ export const ja: Record<MessageKey, Message> = {
   "sample.field.chokeNone": "なし",
   "sample.field.oneShot": "ワンショット",
   "sample.deleteTitle": "サンプルを削除しますか？",
-  "sample.deleteMessage": ({ name }) =>
-    `「${text(name)}」を削除し、使用しているパッドの割り当ても解除しますか？`,
+  "sample.deleteMessage": ({ name, pads }) =>
+    `「${text(name)}」を削除し、${text(pads)} の割り当ても解除しますか？この操作は取り消せません。`,
+  "sample.deletePadsFallback": "使用中のパッド",
   "sample.deleteConfirm": "サンプルを削除",
   "error.sample.import": "サンプルを読み込めませんでした。",
   "error.sample.decode": ({ name }) =>
@@ -534,7 +537,7 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.hintNoAudio":
     "セルをクリックするとステップを切り替えます。再生・録音の前にオーディオを開始してください。",
   "sequencer.clearTitle": "シーケンスをクリアしますか？",
-  "sequencer.clearMessage": "このシーケンスのすべてのステップを削除しますか？この操作は取り消せません。",
+  "sequencer.clearMessage": ({ hits }) => `このパターンの${hits}件のヒットを削除しますか？この操作は取り消せません。`,
   "error.sequence.load": "シーケンスを読み込めませんでした。",
   "error.sequence.start": "シーケンスを開始できませんでした。",
   "error.sequence.noProject": "シーケンスを再生する前にプロジェクトを選択してください。",

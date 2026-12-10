@@ -3,6 +3,7 @@ import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
+import { sequencer } from "../services/sequencer";
 import { deleteSample, getSampleBlob, importSample, patchPad } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
@@ -100,6 +101,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       audioEngine.unloadSample(assignedSample.id);
       await deleteSample(assignedSample.id);
       await onRefresh();
+      await sequencer.reloadEvents();
       showNotice({ key: "snackbar.sampleDeleted", params: { name: formatSampleName(assignedSample.name) } });
       sampleSelect.current?.focus();
     } catch (error) {
@@ -203,7 +205,14 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
         <ConfirmDialog
           open
           title={t("sample.deleteTitle")}
-          message={t("sample.deleteMessage", { name: assignedSampleName ?? "" })}
+          message={t("sample.deleteMessage", {
+            name: assignedSampleName ?? "",
+            pads:
+              pads
+                .filter((item) => item.sampleId === assignedSample.id)
+                .map((item) => `${item.bank}${item.padIndex + 1}`)
+                .join(" · ") || t("sample.deletePadsFallback")
+          })}
           confirmLabel={t("sample.deleteConfirm")}
           onCancel={() => setConfirmDeleteSample(false)}
           onConfirm={() => {

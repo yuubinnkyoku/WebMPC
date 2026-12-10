@@ -679,3 +679,22 @@ Found, not changed here:
 Rejected finding: the dense-pattern evaluator reported that an out-of-range BPM "reverts to 120 with no error text, no `aria-invalid`, no announcement". On the same build, typing 5, 19, 301, 400 and 9999 and pressing Enter produced the error slot 「BPM は 20〜300 の範囲で入力してください。」 and `aria-invalid="true"` every time; the field-level error was already there.
 
 Dense pattern held up: 96 clicks produced exactly 96 selected cells; trigger messages were 98.4–100 % of nominal at all three tempos; 10 recorded taps quantized correctly with 1.8–3.4 ms tap-to-trigger; Stop took 55 ms; the playhead stayed inside the grid at 1280×900.
+
+## Evaluation round 16 (2026-12-11)
+
+Three lenses that had not been used before: touch gestures and accidental activation, editing while the transport plays, and destructive-dialog safety. No blocker, two majors, six minors. Both majors and four minors are fixed; the remaining two are navigation/design decisions recorded below.
+
+| Decision | Evidence |
+|---|---|
+| A scroll that starts on a pad stops that pad's voice | The pad still fires on `pointerdown` (latency), but a touch that travels more than 10 px, or a `pointercancel`, now sends `stopPad`. A 3 s sample swiped from pad A1 measured `trigger` at 5 073 ms and `stopPad` at 5 107 ms (34 ms), with one stop message; before, a one-shot kept playing because `stopPad` was skipped for one-shots. |
+| A tempo change keeps the pattern's phase | `setBpm` re-anchored the last scheduled step instead of `stop()` + `start()`. At a 120→90 commit the playhead continued 3→4→5→6 at 166 ms intervals (no step 1, no skipped step); 120→174 continued 9→10→11 at 83 ms, and the measured rate was 11.5 steps/s at 174 BPM. The playhead is now driven by one `requestAnimationFrame` loop reading the audio clock, not one `setTimeout` per step. |
+| Deleting a sample also removes the steps that pointed at it | The transaction now deletes `sequenceEvents` for the affected pads, and the panel asks the sequencer to re-read them. While playing, deleting pad A1's sample left `sequenceEvents` 0, the summary `0 ヒット`, and 0 filled cells (was 8 dead events, "8 ヒット", 0 triggers). |
+| Destructive dialogs say what is lost | Project delete appends 「この操作は取り消せません。」; Clear names the number of hits (「このパターンの8件のヒットを…」); sample delete names the pads (`…「r16_pad0.wav」を削除し、A1 の割り当ても解除しますか？`). |
+
+Found, not changed here:
+
+- **Switching banks while playing keeps sounding the old bank** while the grid shows the new bank and its hit count: 51/51 triggers stayed on A1 at ~4/s across A/B/C/D, with the summary reading 「バンク B · 0 ヒット」. Whether a bank switch should stop the transport or the pattern should be per-bank is a `/redesign` decision.
+- **The first Tab after a dialog opens is swallowed** for about 250 ms: focus is `BODY` at 182/227 ms and reaches キャンセル at 277 ms, the component's open animation. The dialog still focuses キャンセル before 削除, and immediate Enter/Enter at 60 ms deletes nothing.
+- The residual visual lag between the worklet trigger message and the painted column was not separately proven after the rAF change; the playhead rate and phase were.
+
+Destructive-dialog safety held up: both dialogs focus キャンセル first (the danger button is never initial), 12 Tabs and 12 Shift+Tabs never leave the dialog, immediate Enter/Space do not delete, Escape and scrim clicks cancel and restore focus to the opener, double-click opens one dialog, sample deletion leaves no dangling `sampleId`, and a colliding import keeps the existing project and appends `… 2`.

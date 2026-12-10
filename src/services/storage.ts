@@ -331,10 +331,13 @@ export async function deleteSample(sampleId: string): Promise<void> {
   const sample = await db.samples.get(sampleId);
   if (!sample) return;
   const now = Date.now();
-  await db.transaction("rw", db.samples, db.sampleBlobs, db.pads, db.projects, async () => {
+  await db.transaction("rw", [db.samples, db.sampleBlobs, db.pads, db.projects, db.sequenceEvents], async () => {
     const assignedPads = await db.pads.where("sampleId").equals(sampleId).toArray();
     if (assignedPads.length > 0) {
       await db.pads.bulkPut(assignedPads.map((pad) => ({ ...pad, sampleId: undefined, updatedAt: now })));
+      // A step that pointed at this sample can never sound again. Leaving it
+      // kept a dead event in the grid and a stale hit count.
+      await db.sequenceEvents.where("padId").anyOf(assignedPads.map((pad) => pad.id)).delete();
     }
     await db.samples.delete(sampleId);
     await db.sampleBlobs.delete(sampleId);

@@ -2,6 +2,7 @@ import { LocalizedError } from "../i18n/translate";
 import type { Pad, SequenceEvent } from "../types/models";
 import {
   findSequenceEvent,
+  getPlayheadStep,
   getSequenceGateSeconds,
   getStepDurationSeconds,
   groupSequenceEventsByStep,
@@ -17,11 +18,10 @@ import {
   SEQUENCER_MAX_STEPS_PER_TICK,
   SEQUENCER_START_DELAY_SECONDS,
   SEQUENCER_STEP_COUNT,
-  SEQUENCER_TICK_MS,
-  type PlannedSequenceStep
+  SEQUENCER_TICK_MS
 } from "../utils/sequencer";
 import { audioEngine } from "./audio";
-import { clearSequenceEvents, deleteSequenceEvent, saveSequenceEvent } from "./storage";
+import { clearSequenceEvents, deleteSequenceEvent, getSequenceEvents, saveSequenceEvent } from "./storage";
 
 export type SequencerSnapshot = {
   projectId?: string;
@@ -58,7 +58,7 @@ export class SequencerService {
   private startTime = 0;
   private nextStep = 0;
   private timer?: number;
-  private positionTimers = new Map<number, number>();
+  private positionFrame?: number;
   private activeGates = new Map<string, { pad: Pad; until: number }>();
 
   onError?: (error: unknown) => void;
@@ -97,13 +97,30 @@ export class SequencerService {
     this.padsById = new Map(pads.map((pad) => [pad.id, pad]));
   }
 
+  /** Re-reads the pattern after a cascade (sample deletion) without stopping. */
+  async reloadEvents(): Promise<void> {
+    const { projectId } = this.snapshot;
+    if (!projectId) return;
+    const events = await getSequenceEvents(projectId);
+    if (this.snapshot.projectId !== projectId) return;
+    this.applyEvents(events);
+  }
+
   setBpm(bpm: number): void {
     const nextBpm = normalizeBpm(bpm);
     if (nextBpm === this.snapshot.bpm) return;
-    const wasPlaying = this.snapshot.playing;
-    if (wasPlaying) this.stop();
+    if (!this.snapshot.playing) {
+      this.update({ bpm: nextBpm });
+      return;
+    }
+    // Re-anchor the cursor instead of stopping: a tempo change during playback
+    // used to jump the playhead back to step 1 and drop the pattern's phase.
+    const stepDuration = getStepDurationSeconds(nextBpm);
+    // Re-anchor the last scheduled step (not the cursor) so the playhead keeps
+    // showing the step that is sounding and the next one follows a beat later.
+    const currentStep = Math.max(0, this.nextStep - 1);
+    this.startTime = audioEngine.now() - currentStep * stepDuration;
     this.update({ bpm: nextBpm });
-    if (wasPlaying) this.start();
   }
 
   unload(): void {
@@ -132,6 +149,7 @@ export class SequencerService {
     this.eventsByStep = groupSequenceEventsByStep(this.snapshot.events, this.snapshot.stepCount);
     this.update({ playing: true, position: 0 });
     this.timer = window.setInterval(() => this.tick(), SEQUENCER_TICK_MS);
+    this.scheduleFrame();
     this.tick();
   }
 
@@ -140,10 +158,10 @@ export class SequencerService {
       window.clearInterval(this.timer);
       this.timer = undefined;
     }
-    for (const timer of this.positionTimers.values()) {
-      window.clearTimeout(timer);
+    if (this.positionFrame !== undefined) {
+      if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(this.positionFrame);
+      this.positionFrame = undefined;
     }
-    this.positionTimers.clear();
     this.releaseActiveGates();
     if (!this.snapshot.playing && this.snapshot.position === -1) return;
     this.update({ playing: false, position: -1 });
@@ -252,19 +270,22 @@ export class SequencerService {
         }
         void audioEngine.playPad(pad, event.velocity, { when: step.time, gateSeconds }).catch(() => undefined);
       }
-      this.schedulePosition(step);
     }
   }
 
-  private schedulePosition(step: PlannedSequenceStep): void {
-    if (this.positionTimers.has(step.absoluteStep)) return;
-    const delay = Math.max(0, (step.time - audioEngine.now()) * 1000);
-    const timer = window.setTimeout(() => {
-      this.positionTimers.delete(step.absoluteStep);
-      if (!this.snapshot.playing) return;
-      this.update({ position: step.patternStep });
-    }, delay);
-    this.positionTimers.set(step.absoluteStep, timer);
+  /** The playhead follows the audio clock, not one timer per step. */
+  private frame = (): void => {
+    if (!this.snapshot.playing) return;
+    const elapsed = audioEngine.now() - this.startTime;
+    const position = getPlayheadStep(elapsed, getStepDurationSeconds(this.snapshot.bpm), this.snapshot.stepCount);
+    if (position !== this.snapshot.position) this.update({ position });
+    this.scheduleFrame();
+  };
+
+  private scheduleFrame(): void {
+    // jsdom has no rAF; the sequencer tests exercise the scheduler without it.
+    if (typeof window.requestAnimationFrame !== "function") return;
+    this.positionFrame = window.requestAnimationFrame(this.frame);
   }
 
   private releaseActiveGates(): void {

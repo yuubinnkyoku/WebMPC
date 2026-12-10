@@ -155,6 +155,16 @@ describe("local storage and project bundles", () => {
     const targetPad = pads.find((pad) => pad.bank === "A" && pad.padIndex === 2);
     expect(targetPad).toBeDefined();
     await savePad({ ...targetPad!, sampleId: sample.id });
+    const pattern = await ensureSequencePattern(project.id);
+    await saveSequenceEvent({
+      projectId: project.id,
+      patternId: pattern.id,
+      padId: targetPad!.id,
+      step: 0,
+      velocity: 1,
+      lengthSteps: 1
+    });
+    expect(await getSequenceEvents(project.id)).toHaveLength(1);
 
     await deleteSample(sample.id);
     const samples = await getSamples(project.id);
@@ -164,6 +174,8 @@ describe("local storage and project bundles", () => {
     expect(samples).toHaveLength(0);
     expect(blob).toBeUndefined();
     expect(updatedPads.find((pad) => pad.id === targetPad!.id)?.sampleId).toBeUndefined();
+    // A step pointing at the deleted sample can never sound again.
+    expect(await getSequenceEvents(project.id)).toHaveLength(0);
   });
 
   it("updates decoded sample duration after audio loading", async () => {
