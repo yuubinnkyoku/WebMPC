@@ -60,6 +60,44 @@ describe("sequence timing", () => {
     expect(plan.nextStep).toBeGreaterThan(64);
   });
 
+  it("drops steps that are already late by more than the tolerance", () => {
+    const plan = planSequenceSteps({
+      startTime: 0,
+      nextStep: 0,
+      horizon: 1.3,
+      stepDuration: 0.125,
+      stepCount: 16,
+      now: 1
+    });
+    expect(plan.steps.map((step) => step.time)).toEqual([1, 1.125, 1.25]);
+    expect(plan.nextStep).toBe(11);
+  });
+
+  it("keeps a step that is only just late", () => {
+    const plan = planSequenceSteps({
+      startTime: 0,
+      nextStep: 0,
+      horizon: 0.125,
+      stepDuration: 0.125,
+      stepCount: 16,
+      now: 0.03
+    });
+    expect(plan.steps.map((step) => step.time)).toEqual([0, 0.125]);
+  });
+
+  it("resumes a long stall at the current step without a burst", () => {
+    const plan = planSequenceSteps({
+      startTime: 0,
+      nextStep: 8,
+      horizon: 12.1,
+      stepDuration: 0.125,
+      stepCount: 16,
+      now: 12
+    });
+    expect(plan.steps.map((step) => step.time)).toEqual([12]);
+    expect(plan.nextStep).toBe(97);
+  });
+
   it("caps the number of steps scheduled per tick", () => {
     const plan = planSequenceSteps({ startTime: 0, nextStep: 10, horizon: 2, stepDuration: 0.125, stepCount: 16, maxSteps: 4 });
     expect(plan.steps).toHaveLength(4);

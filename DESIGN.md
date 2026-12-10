@@ -658,3 +658,24 @@ Found, not changed here:
 - Landscape structural items and the export/import location recorded in round 13 are unchanged.
 
 Correction to round 10: the storage growth attributed to unreleased IndexedDB pages was `navigator.storage.estimate()` lag. With a 2 s settle, importing a 2.66 MB WAV raises usage from 3 045 572 to 5 712 068 bytes, and deleting the project returns it to exactly 3 045 572 on all four cycles. The app retains no blob or page.
+
+## Evaluation round 15 (2026-12-10)
+
+Three lenses that had not been used before: tab visibility and background audio, a fully dense pattern (96 events) at 20/120/300 BPM, and browser navigation/page lifecycle. No blocker, one major, seven minor. The major is fixed; the minors are either browser semantics or visual timing, recorded below.
+
+| Decision | Evidence |
+|---|---|
+| A stalled tick can no longer fire the missed steps as a burst | `planSequenceSteps` skipped only when more than a whole pattern was behind, so a 1 s stall re-fired up to eight steps with `delaySeconds = 0`: 74 of 101 triggers late, 54 identical-onset pairs, and a 12 s freeze produced 8 simultaneous hits and 136 of 188 playhead gaps under 5 ms. Steps now older than `now − 50 ms` are dropped and the cursor realigns: after a 12 s freeze the next 400 ms had 0 triggers and 3 playhead changes, the following 3 s had 10 triggers, 0 zero-delay and 0 identical onsets with 23 playhead changes, and a 30 ms stall still played all 8 hits in 2 s. Three unit tests cover the tolerance, the just-late step and the 12 s resume. |
+
+Found, not changed here:
+
+- **A bank switch under 4× CPU blocks 144–173 ms** and the playing column skips 2–5 columns before catching up. The pad surface re-renders 16 pads; memoizing the grid is the likely fix, not a normalization.
+- **The playing column trails the audio command by 55.8–75.9 ms** at every tempo (110.5 ms before the column change at 120 BPM, 14.1 ms at 300 BPM). The position timers are wall-clock `setTimeout`s; a rAF-driven playhead keyed to the audio clock would tighten it.
+- **Browser Back does not close an open dialog; it leaves the site** (dialog open, `history.length = 2`, Back lands on `about:blank`). Standard SPA behaviour without a router; adding history entries for dialogs would be a navigation redesign.
+- **Reload during the first ~40 ms of a sample import keeps the sample and blob but drops the pad assignment** (sample still selectable, no corruption), and **reload while Record is armed drops the arm silently**. Both are session-state semantics, not data loss.
+- **bfcache eligibility could not be measured**: the harness's own same-origin image→image control also failed to restore, so `persisted` never became true. The app registers `pagehide` only and does not set `no-store`.
+- **A truly hidden tab was not producible in this Chromium session** (second page, minimized window and `Page.setWebLifecycleState('frozen')` all left `visibilityState = 'visible'`). The evaluator reproduced the level that actually breaks this app — the main thread not being scheduled — with calibrated 1 s stalls, 12 s and 25 s blocks, and 4× CPU throttling.
+
+Rejected finding: the dense-pattern evaluator reported that an out-of-range BPM "reverts to 120 with no error text, no `aria-invalid`, no announcement". On the same build, typing 5, 19, 301, 400 and 9999 and pressing Enter produced the error slot 「BPM は 20〜300 の範囲で入力してください。」 and `aria-invalid="true"` every time; the field-level error was already there.
+
+Dense pattern held up: 96 clicks produced exactly 96 selected cells; trigger messages were 98.4–100 % of nominal at all three tempos; 10 recorded taps quantized correctly with 1.8–3.4 ms tap-to-trigger; Stop took 55 ms; the playhead stayed inside the grid at 1280×900.

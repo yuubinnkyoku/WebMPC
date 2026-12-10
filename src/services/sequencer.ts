@@ -231,13 +231,15 @@ export class SequencerService {
   private tick(): void {
     if (!this.snapshot.playing) return;
     const stepDuration = getStepDurationSeconds(this.snapshot.bpm);
+    const now = audioEngine.now();
     const { steps, nextStep } = planSequenceSteps({
       startTime: this.startTime,
       nextStep: this.nextStep,
-      horizon: audioEngine.now() + SEQUENCER_LOOKAHEAD_SECONDS,
+      horizon: now + SEQUENCER_LOOKAHEAD_SECONDS,
       stepDuration,
       stepCount: this.snapshot.stepCount,
-      maxSteps: SEQUENCER_MAX_STEPS_PER_TICK
+      maxSteps: SEQUENCER_MAX_STEPS_PER_TICK,
+      now
     });
     this.nextStep = nextStep;
     for (const step of steps) {

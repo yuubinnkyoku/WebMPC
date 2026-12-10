@@ -6,6 +6,8 @@ export const SEQUENCER_LOOKAHEAD_SECONDS = 0.1;
 export const SEQUENCER_TICK_MS = 25;
 export const SEQUENCER_START_DELAY_SECONDS = 0.06;
 export const SEQUENCER_MAX_STEPS_PER_TICK = 32;
+/** A step later than this is dropped: playing it would arrive as a burst. */
+export const SEQUENCER_LATE_TOLERANCE_SECONDS = 0.05;
 
 export type PlannedSequenceStep = {
   absoluteStep: number;
@@ -43,9 +45,10 @@ export function normalizeLengthSteps(value: number, stepCount = SEQUENCER_STEP_C
  * Schedules every step whose playback time is not later than `horizon`.
  * `nextStep` is an absolute step counter; the pattern position wraps with `patternStep`.
  *
- * If the caller fell more than one full pattern behind (background tab throttling,
- * a long main-thread task), the plan skips ahead instead of firing a burst of
- * stale notes, and realigns the cursor to the grid.
+ * If the caller fell behind (background tab throttling, a long main-thread
+ * task), steps that are already later than `now` plus the tolerance are dropped
+ * and the cursor realigns to the grid instead of firing a burst of stale notes.
+ * Passing the whole pattern behind still skips as a second line of defence.
  */
 export function planSequenceSteps(input: {
   startTime: number;
@@ -54,6 +57,8 @@ export function planSequenceSteps(input: {
   stepDuration: number;
   stepCount?: number;
   maxSteps?: number;
+  /** Current audio time, so a stalled tick cannot schedule steps in the past. */
+  now?: number;
 }): StepPlan {
   const stepCount = normalizeStepCount(input.stepCount ?? SEQUENCER_STEP_COUNT);
   const stepDuration = input.stepDuration;
@@ -62,7 +67,8 @@ export function planSequenceSteps(input: {
   }
 
   let nextStep = Math.max(0, Math.floor(input.nextStep));
-  const earliestUseful = input.horizon - stepCount * stepDuration;
+  const now = Number.isFinite(input.now) ? (input.now as number) : Number.NEGATIVE_INFINITY;
+  const earliestUseful = Math.max(input.horizon - stepCount * stepDuration, now - SEQUENCER_LATE_TOLERANCE_SECONDS);
   if (input.startTime + nextStep * stepDuration < earliestUseful) {
     nextStep = Math.max(0, Math.ceil((earliestUseful - input.startTime) / stepDuration));
   }
