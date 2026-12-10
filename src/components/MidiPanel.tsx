@@ -133,13 +133,13 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
           <m3e-icon slot="icon" name="tune"></m3e-icon>
           {t("midi.applyPreset")}
         </m3e-button>
-        <m3e-button variant="tonal" disabled={!midiSupported || enabling} onClick={() => void enable()}>
+        <m3e-button variant="tonal" disabled={!midiSupported || enabling} aria-describedby="midi-reason" onClick={() => void enable()}>
           <m3e-icon slot="icon" name="refresh"></m3e-icon>
           {enabling ? t("midi.requesting") : midiEnabled ? t("midi.refresh") : t("midi.enable")}
         </m3e-button>
       </PanelHeader>
       <div slot="content" className="panel-stack">
-        <p className="supporting-text">
+        <p className="supporting-text" id="midi-reason">
           {!midiSupported ? t("midi.unavailable") : denied ? t("midi.denied") : t("midi.available")}
         </p>
         <p className="supporting-text">{midiInputs.length === 0 ? t("midi.noInputs") : midiInputs.join(" · ")}</p>

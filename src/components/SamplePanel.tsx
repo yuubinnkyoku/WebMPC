@@ -3,9 +3,10 @@ import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { deleteSample, importSample, patchPad } from "../services/storage";
+import { deleteSample, getSampleBlob, importSample, patchPad } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
+import { canDecodeAudioBlob } from "../utils/audioDecode";
 import { formatBytes, formatDurationMs } from "../utils/format";
 import { parseOptionalNumberInput, parseRequiredNumberInput } from "../utils/numberInput";
 import { formatSampleName } from "../utils/sampleLoadMessage";
@@ -50,16 +51,28 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       // there. Decoding it here as well doubled the cost of an import
       // (measured 277 ms at 1x CPU for a 5 MB file).
       const sample = await importSample(projectId, file);
-      try {
-        await audioEngine.loadSample(sample);
-      } catch {
-        if (audioEngine.state.ready) {
-          // A file the engine cannot decode is not a sample: keeping it left a
-          // dead row and a pad that looked assigned but never sounded, while
-          // the success toast contradicted the error banner.
-          await deleteSample(sample.id).catch(() => undefined);
-          await onRefresh();
-          setError({ key: "error.sample.decode", params: { name: formatSampleName(sample.name) } });
+      const reject = async () => {
+        // A file the engine cannot decode is not a sample: keeping it left a
+        // dead row and a pad that looked assigned but never sounded, while
+        // the success toast contradicted the error banner.
+        await deleteSample(sample.id).catch(() => undefined);
+        await onRefresh();
+        setError({ key: "error.sample.decode", params: { name: formatSampleName(sample.name) } });
+      };
+      if (audioEngine.state.ready) {
+        try {
+          await audioEngine.loadSample(sample);
+        } catch {
+          await reject();
+          return;
+        }
+      } else {
+        // Importing before Start audio is normal. Probe with an
+        // OfflineAudioContext so a corrupt file is rejected now instead of
+        // being announced as imported and failing only when audio starts.
+        const blob = await getSampleBlob(sample.id);
+        if (!blob || !(await canDecodeAudioBlob(blob))) {
+          await reject();
           return;
         }
       }

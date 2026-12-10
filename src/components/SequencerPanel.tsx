@@ -29,6 +29,8 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   const [activeCell, setActiveCell] = useState({ row: 0, step: 0 });
   const focusCell = useCallback((row: number, step: number) => setActiveCell({ row, step }), []);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [transportAnnouncement, setTransportAnnouncement] = useState("");
+  const announcedTransport = useRef<string | null>(null);
   const padsRef = useRef(pads);
   const projectRef = useRef(project);
   padsRef.current = pads;
@@ -209,6 +211,28 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   // plays. Saying "Recording" while stopped promised a take that could not exist.
   const armedIdle = snapshot.recording && !snapshot.playing;
 
+  // Announce the changed verb, not the whole summary: the summary is a long
+  // context line that was re-read on every Play/Stop and could mask the Clear
+  // confirmation that followed it.
+  useEffect(() => {
+    const next = !snapshot.playing
+      ? t("sequencer.stopped")
+      : snapshot.recording
+        ? armedIdle
+          ? t("sequencer.recordArmed")
+          : t("sequencer.recording")
+        : t("sequencer.playing");
+    if (announcedTransport.current === null) {
+      announcedTransport.current = next;
+      return;
+    }
+    if (announcedTransport.current === next) return;
+    announcedTransport.current = next;
+    setTransportAnnouncement("");
+    const timer = window.setTimeout(() => setTransportAnnouncement(next), 50);
+    return () => window.clearTimeout(timer);
+  }, [armedIdle, snapshot.playing, snapshot.recording, t]);
+
   return (
     <>
       <m3e-card variant="outlined" className="panel sequence-panel">
@@ -234,11 +258,14 @@ export function SequencerPanel({ project, pads, samples }: Props) {
           {/* The reason Play is disabled has to sit with the disabled buttons;
               the audio card is a full screen away when the sequencer is in view. */}
           {audioReady ? null : <p className="supporting-text">{t("sequencer.hintNoAudio")}</p>}
-          <p className="supporting-text" aria-live="polite">
+          <p className="supporting-text">
             {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: bankHits })}
             {` · ${snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped")}`}
             {snapshot.recording ? ` · ${armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")}` : ""}
           </p>
+          <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
+            {transportAnnouncement}
+          </span>
           {audioReady ? <p className="supporting-text sequence-hint">{t("sequencer.hintReady")}</p> : null}
           <div className="sequence-scroll" ref={scrollRef}>
             <div

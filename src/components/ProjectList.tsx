@@ -62,6 +62,12 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }:
       setName(project.name);
       await onRefresh(project.id);
       showNotice({ key: "snackbar.projectCreated", params: { name: project.name } });
+      // The create button is disabled during the write and blurs. Put focus on
+      // the new row so the next Tab continues from the project, not the top.
+      window.setTimeout(() => {
+        const row = document.querySelector<HTMLElement>(".project-row-current m3e-list-item-button");
+        (row ?? nameInput.current)?.focus();
+      }, 0);
     } catch (error) {
       setError(toAppError(error, "error.project.create"));
     } finally {

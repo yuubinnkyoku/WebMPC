@@ -589,3 +589,49 @@ Verification: `bun install --frozen-lockfile`, `typecheck`, `lint`, `build`
 (0 findings). Twelve viewport/scheme combinations (320/390/768/1280/1920/2560 ×
 light/dark) each showed 16 pads, 256 step cells, 0 px document overflow, no
 error banner, no console error and no boot shell.
+
+## Evaluation round 13 (2026-12-10)
+
+Three lenses not used before: the export/import journey, phones in landscape,
+and an announcement audit of every live region. Verdicts: PASS-WITH-ISSUES (2
+major, 3 minor), PASS-WITH-ISSUES (3 major, 5 minor), FAIL (2 major, 6 minor).
+All four fixable majors and five of the six minor announcements were fixed; the
+landscape majors need a layout that the current single column cannot provide.
+
+| Change | Measurement |
+| --- | --- |
+| A corrupt file is rejected even when audio has not started | Round 12 only decoded when the engine was ready; importing before Start audio announced 「…を読み込みました」, assigned pad A1 and kept the row (`長さ不明 · 152 B`). The pre-audio path now probes the stored blob with an `OfflineAudioContext`: the banner is 「「corrupt.wav」を音声としてデコードできませんでした…」, pad A1 stays `なし`, the selector has no entry and no success toast appears. A valid WAV imported before audio still assigns pad 1 and announces its name. |
+| Deleting with a toast on screen announces again | The round-12 keyboard fix dismissed any toast when an input received focus; the delete handler focuses the name field after showing the confirmation, so the polite region was emptied and never refilled (project and sample delete, 4/4). The dismissal is gone; the field-centring handler keeps the focused control above the toast, so the keyboard case still measures 3/3 hit points on the input. The delete now announces 「新しいプロジェクト」を削除しました. |
+| The transport announces the verb, not the whole summary | The summary was an always-live paragraph: every Play/Stop re-read 45–70 characters, and Clear fired the summary 56–64 ms before its own confirmation. The summary is now static; a visually hidden polite status announces only 再生中 / 停止中 / 録音中 (measured: 再生中 at Play, 停止中 at Stop, summary `aria-live` null). |
+| The snackbar no longer exposes a second status region | Its host carried `role=status` in the AX tree even after `aria-live` was set to off. It now sets `role="presentation"`: the visual toast remains, and the persistent region is the single announcement source. |
+| Imported copies get unique, localized names | The same bundle imported twice produced two rows both `Round Trip Kit import`. The suffix is now `（読み込み）` in Japanese and ` import` in English, and `nextAvailableName` adds ` 2`, ` 3`: the measured rail is `Round Trip Kit（読み込み） 2`, `Round Trip Kit（読み込み）`, `Round Trip Kit`. Two unit tests cover the suffix and the 120-character limit. |
+| Export names its file and states that it is working | The 20 MB bundle took 2.9 s with one 2.55 s long task and no feedback; the button now switches to `書き出し中…`, disables and sets `aria-busy` before serialisation, and the confirmation names the file: 「round-trip-kit.webmpc.json」を書き出しました. A rAF log for a 20 021 444 B WAV recorded two busy frames and a 1 391 ms gap, then a 26 717 518 B download in 1.82 s. |
+| Focus after create lands on the new project | The create button is disabled during the write and blurred to `body`. The new row now receives focus: `M3E-LIST-ITEM-BUTTON` named 「新しいプロジェクト 2026/12/10」. |
+| Audio state and the MIDI reason reach assistive tech | The audio card subtitle is a polite status (停止中 → 準備完了 measured), and the MIDI enable button is described by `midi-reason`, which carries the unsupported/permission explanation. |
+
+Found, not changed here:
+
+- **Landscape phones remain a single column.** At 844×390 the pad grid starts
+  600 px below the fold, Play sits at 1 442 px (2.7 screens down), and four of
+  sixteen pads fit at once; tapping a mid step leaves Play 313 px above the
+  viewport. Fixing it means a two-column landscape layout or an 8×2 pad bank,
+  which is a `/redesign` decision, not a normalization.
+- **Export and import live in Settings**, 3 539 px down a 1280-page once a
+  project exists; the empty state is the only place import is near the top.
+  A permanent entry point is part of the same navigation redesign.
+- **The export freeze is explained, not removed.** Serialising a 28 MB bundle
+  still blocks the main thread for 1.4–2.6 s; a worker would be needed to keep
+  the page responsive.
+- **`Creating…` is still not announced** (A3): the button's `aria-busy` and
+  label change are the only cues, and adding a toast for a 0.5 s write would
+  compete with the completion message.
+- Landscape minors: steps 15–16 need a pan (14/12/10/15 whole steps visible),
+  the rail's 200 px cap cuts the selected row, 40 px icon buttons miss the 44 px
+  target, the dialog scrim leaves the app bar undimmed, and rotation keeps the
+  raw scroll offset.
+
+Verification: `bun install --frozen-lockfile`, `typecheck`, `lint`, `build`
+(`tsc -b`), **207 tests**, `docker compose config`, and `check_material.py src`
+(0 findings). Twelve viewport/scheme combinations each showed 16 pads, 256 step
+cells, 0 px document overflow, no error banner, no console error and no boot
+shell; an offline reload still rendered 16 pads.

@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import type { LanguagePreference } from "../i18n/translate";
@@ -23,6 +23,7 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
   const fileInput = useRef<HTMLInputElement>(null);
+  const [exporting, setExporting] = useState(false);
 
   async function importFile(file?: File) {
     if (!file) return;
@@ -37,12 +38,18 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
   }
 
   async function exportCurrent() {
-    if (!projectId) return;
+    if (!projectId || exporting) return;
+    setExporting(true);
+    // Serialising a 28 MB bundle blocks the main thread for seconds. Paint the
+    // busy label before that work starts, so the freeze is at least explained.
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     try {
-      await downloadProject(projectId);
-      showNotice({ key: "snackbar.projectExported" });
+      const filename = await downloadProject(projectId);
+      showNotice({ key: "snackbar.projectExported", params: { name: filename } });
     } catch (error) {
       setError(toAppError(error, "error.project.export"));
+    } finally {
+      setExporting(false);
     }
   }
 
@@ -83,9 +90,15 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
           {t("settings.importExport")}
         </m3e-heading>
         <div className="button-row">
-          <m3e-button variant="outlined" disabled={!projectId} aria-label={t("settings.exportAria")} onClick={() => void exportCurrent()}>
+          <m3e-button
+            variant="outlined"
+            disabled={!projectId || exporting}
+            aria-busy={exporting || undefined}
+            aria-label={t("settings.exportAria")}
+            onClick={() => void exportCurrent()}
+          >
             <m3e-icon slot="icon" name="download"></m3e-icon>
-            {t("settings.export")}
+            {exporting ? t("settings.exporting") : t("settings.export")}
           </m3e-button>
           <m3e-button variant="outlined" onClick={() => fileInput.current?.click()}>
             <m3e-icon slot="icon" name="upload"></m3e-icon>

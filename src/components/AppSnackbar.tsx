@@ -15,8 +15,12 @@ export function AppSnackbar() {
   const dismissNotice = useAppStore((state) => state.dismissNotice);
   const ref = useRef<SnackbarElement | null>(null);
 
+  const noticeId = notice?.id;
   useElementEvent(ref, "toggle", (element) => {
-    if (!element.open) dismissNotice();
+    // The element closing must only clear the notice it was showing. A new
+    // notice can replace this one while the old close event is still queued;
+    // clearing unconditionally swallowed the confirmation of a delete.
+    if (!element.open && useAppStore.getState().notice?.id === noticeId) dismissNotice();
   });
 
   // m3e-snackbar sets `aria-live="polite"` in connectedCallback. The persistent
@@ -29,21 +33,8 @@ export function AppSnackbar() {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") dismissNotice();
     }
-    // A toast anchored to the bottom of the layout viewport sits on the field
-    // being edited once the keyboard opens. Editing outranks the message, and
-    // it has already been announced by the persistent live region.
-    function onFocusIn(event: FocusEvent) {
-      const target = event.target;
-      if (target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) {
-        dismissNotice();
-      }
-    }
     window.addEventListener("keydown", onKeyDown);
-    document.addEventListener("focusin", onFocusIn);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("focusin", onFocusIn);
-    };
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, [dismissNotice]);
 
   if (!notice) return null;
@@ -56,6 +47,7 @@ export function AppSnackbar() {
       duration={6000}
       close-label={t("dialog.close")}
       aria-live="off"
+      role="presentation"
     >
       {t(notice.key, notice.params)}
     </m3e-snackbar>

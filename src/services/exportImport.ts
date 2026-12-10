@@ -3,7 +3,7 @@ import type { ExportedProject, MidiMapping, Pad, Project, Sample, SequenceEvent,
 import { dataUrlToBlob, blobToDataUrl, downloadJson, isAudioDataUrl } from "../utils/file";
 import { makeId } from "../utils/id";
 import { stripProjectRemoteId, stripSampleRemoteFileId } from "../utils/localSyncMetadata";
-import { normalizeProjectName } from "../utils/projectName";
+import { nextAvailableName, normalizeProjectName } from "../utils/projectName";
 import { findMissingSampleBlobNames } from "../utils/remoteSamples";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
 import { db, getMidiMappings, getSequenceEvents, getSequencePattern, replaceProjectBundle } from "./storage";
@@ -41,9 +41,11 @@ export async function exportProject(projectId: string): Promise<ExportedProject>
   };
 }
 
-export async function downloadProject(projectId: string): Promise<void> {
+export async function downloadProject(projectId: string): Promise<string> {
   const exported = await exportProject(projectId);
-  downloadJson(formatProjectExportFilename(exported.project.name), exported);
+  const filename = formatProjectExportFilename(exported.project.name);
+  downloadJson(filename, exported);
+  return filename;
 }
 
 export function formatProjectExportFilename(projectName: string): string {
@@ -63,7 +65,10 @@ export async function importProjectFile(file: File): Promise<Project> {
   const project: Project = {
     ...stripProjectRemoteId(parsed.project),
     id: makeId("project"),
-    name: normalizeProjectName(`${parsed.project.name} import`),
+    name: nextAvailableName(
+      normalizeProjectName(`${parsed.project.name}${t("project.importSuffix")}`),
+      (await db.projects.toArray()).map((item) => item.name)
+    ),
     createdAt: now,
     updatedAt: now
   };

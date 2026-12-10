@@ -51,7 +51,7 @@ export function AudioSetupButton({ primary = true }: Props) {
 
   return (
     <m3e-card variant="outlined" className="panel">
-      <PanelHeader title={t("audio.title")} subtitle={t(audio.message.key, audio.message.params)}>
+      <PanelHeader title={t("audio.title")} subtitle={t(audio.message.key, audio.message.params)} status>
         <m3e-button variant={primary ? "filled" : "tonal"} onClick={() => void start()}>
           <m3e-icon slot="icon" name="volume_up"></m3e-icon>
           {audio.ready ? t("audio.restart") : t("audio.start")}

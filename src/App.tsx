@@ -189,7 +189,7 @@ export default function App() {
           onCreateProject={() => setCreateRequest((count) => count + 1)}
         />
       </div>
-      {notice ? <AppSnackbar /> : null}
+      {notice ? <AppSnackbar key={notice.id} /> : null}
     </div>
   );
 }
