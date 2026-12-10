@@ -18,6 +18,8 @@ import { PanelHeader } from "./PanelHeader";
 type Props = {
   pads: Pad[];
   samples: Sample[];
+  /** Opens the sample import file chooser from the empty pad card. */
+  onRequestSampleImport?: () => void;
 };
 
 /** A modal dialog owns the keyboard; pad shortcuts must not play behind it. */
@@ -25,7 +27,7 @@ function hasOpenDialog(): boolean {
   return document.querySelector("m3e-dialog[open]") !== null;
 }
 
-export function PadGrid({ pads, samples }: Props) {
+export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
   const t = useT();
   const activeKeyboardPads = useRef(new ActiveInputs<Pad>());
   const gridRef = useRef<HTMLDivElement>(null);
@@ -65,13 +67,19 @@ export function PadGrid({ pads, samples }: Props) {
       showNotice({ key: "snackbar.audioNeeded" });
       return;
     }
+    if (!samples.some((sample) => sample.id === pad.sampleId)) {
+      // An empty pad is the most obvious object on the working screen. Without
+      // this, a press changed only the selection ring and read as broken.
+      showNotice({ key: "snackbar.padEmpty" });
+      return;
+    }
     try {
       flashPad(pad.bank, pad.padIndex);
       await triggerPad(pad, 1);
     } catch (error) {
       setError(toAppError(error, "error.pad.play"));
     }
-  }, [audioReady, flashPad, setError, setSelectedPadIndex, showNotice]);
+  }, [audioReady, flashPad, samples, setError, setSelectedPadIndex, showNotice]);
 
   const stop = useCallback((pad: Pad) => {
     if (!pad.oneShot) {
@@ -134,6 +142,15 @@ export function PadGrid({ pads, samples }: Props) {
         />
       </PanelHeader>
       <div slot="content" className="panel-stack">
+        {samples.length === 0 && onRequestSampleImport ? (
+          <div className="sample-callout">
+            <p className="supporting-text">{t("pads.noSamples")}</p>
+            <m3e-button variant="tonal" onClick={onRequestSampleImport}>
+              <m3e-icon slot="icon" name="upload"></m3e-icon>
+              {t("sample.importAudio")}
+            </m3e-button>
+          </div>
+        ) : null}
         <div
           ref={gridRef}
           className="pad-grid"

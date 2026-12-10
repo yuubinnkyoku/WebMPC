@@ -116,7 +116,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
         <div slot="content" className="panel-stack">
           {canLearn ? null : <p className="supporting-text">{t("sample.learnNeedsMidi")}</p>}
           <div className="button-row">
-            <m3e-button variant="outlined" onClick={() => fileInput.current?.click()}>
+            <m3e-button id="sample-import" variant="outlined" onClick={() => fileInput.current?.click()}>
               <m3e-icon slot="icon" name="upload"></m3e-icon>
               {t("sample.importAudio")}
             </m3e-button>

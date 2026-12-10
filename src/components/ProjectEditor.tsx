@@ -23,9 +23,11 @@ type Props = {
   pads: Pad[];
   samples: Sample[];
   onRefresh: (projectId?: string) => Promise<void>;
+  /** Creates a project with the rail's current name; the rail owns the write. */
+  onCreateProject?: () => void;
 };
 
-export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
+export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject }: Props) {
   const t = useT();
   const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
@@ -137,6 +139,16 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
           <div slot="content" className="panel-stack">
             <h1 className="page-title">{t("project.none")}</h1>
             <p className="supporting-text">{t("project.noneHint")}</p>
+            <div className="button-row">
+              <m3e-button variant="filled" disabled={!onCreateProject} onClick={onCreateProject}>
+                <m3e-icon slot="icon" name="add"></m3e-icon>
+                {t("project.createFirst")}
+              </m3e-button>
+              <m3e-button variant="outlined" onClick={() => document.getElementById("project-import")?.click()}>
+                <m3e-icon slot="icon" name="upload"></m3e-icon>
+                {t("project.importFirst")}
+              </m3e-button>
+            </div>
           </div>
         </m3e-card>
         {/* Starting audio does not need a project, and the documented first step
@@ -184,7 +196,16 @@ export function ProjectEditor({ project, pads, samples, onRefresh }: Props) {
       <AudioSetupButton />
       <div className="workspace">
         <div className="stage">
-          <PadGrid pads={pads} samples={samples} />
+          <PadGrid
+            pads={pads}
+            samples={samples}
+            onRequestSampleImport={() => {
+              // Open the same file chooser the sample card uses; scrolling to a
+              // button that then has to be pressed again made the label a lie.
+              const importButton = document.getElementById("sample-import") as HTMLElement | null;
+              importButton?.click();
+            }}
+          />
         </div>
         <SequencerPanel project={project} pads={pads} samples={samples} />
         <div className="side">

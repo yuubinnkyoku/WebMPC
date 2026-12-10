@@ -24,6 +24,9 @@ export default function App() {
   const [pads, setPads] = useState<Pad[]>([]);
   const [samples, setSamples] = useState<Sample[]>([]);
   const [loading, setLoading] = useState(true);
+  // The empty state asks the rail to create a project with the name already in
+  // its field, so both creation paths share one write and one dedupe guard.
+  const [createRequest, setCreateRequest] = useState(0);
   const refreshCoordinator = useRef(new ProjectRefreshCoordinator());
 
   const currentProject = useMemo(() => projects.find((project) => project.id === currentProjectId), [currentProjectId, projects]);
@@ -171,9 +174,15 @@ export default function App() {
       ) : null}
       <div className="app-body">
         <aside className="project-rail" aria-label={t("app.projectsLabel")}>
-          <ProjectList projects={projects} loading={loading} onRefresh={refresh} />
+          <ProjectList projects={projects} loading={loading} onRefresh={refresh} createRequest={createRequest} />
         </aside>
-        <ProjectEditor project={currentProject} pads={pads} samples={samples} onRefresh={refresh} />
+        <ProjectEditor
+          project={currentProject}
+          pads={pads}
+          samples={samples}
+          onRefresh={refresh}
+          onCreateProject={() => setCreateRequest((count) => count + 1)}
+        />
       </div>
       {notice ? <AppSnackbar /> : null}
     </div>

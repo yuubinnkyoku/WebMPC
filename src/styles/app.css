@@ -561,6 +561,37 @@ m3e-snackbar {
   margin-inline: auto;
 }
 
+/* The first thing a new project needs is a sound, but the sample card sits
+   below the sequencer. Say it in the pad card, where the empty pads are. */
+.sample-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 12px 16px;
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.sample-callout .supporting-text {
+  margin: 0;
+  color: var(--md-sys-color-on-surface);
+}
+
+.sample-callout m3e-button {
+  flex: 0 0 auto;
+}
+
+@media (max-width: 480px) {
+  .sample-callout {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
 /* One column for the whole pads card. Constraining the surface alone left the
    title at the card edge, the bank control past the last pad, and the hint in
    the middle: three different left and right edges in one card. */
@@ -1160,6 +1191,7 @@ html[lang="ja"] .dialog-title {
 }
 
 html[lang="ja"] p,
+html[lang="ja"] .page-title,
 html[lang="ja"] .supporting-text,
 html[lang="ja"] .pad-name,
 html[lang="ja"] .sequence-pad-label {

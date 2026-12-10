@@ -453,8 +453,86 @@ Found, not changed here (with the reason):
   released 1.39 MB). Our own re-measure shows the heap grows ~550 KB per
   create-delete cycle even when no sample was ever imported, so this is not the
   decoded-buffer path the soak pointed at; attributing it needs a heap-snapshot
-  diff, which is the next soak run's first job.
+  diff, which is the next soak run's first job. (Closed in round 11: both numbers
+  are cache warm-up, not a leak — see the 60-cycle and 100-cycle measurements
+  below.)
 - **The preview server does not compress.** Every "slow network" number taken
   against :5300 is missing the nginx gzip the product actually serves (973 KB
   instead of 232 KB of script). This round measured against a gzip server on
   :5310 for that reason; future network lenses should do the same.
+
+## Evaluation round 11 (2026-12-10)
+
+Three lenses not used before: information encoding under colour-vision
+deficiency and grayscale, Japanese locale and typography, and first contact with
+an empty browser profile. Verdicts: PASS-WITH-ISSUES (2 major, 3 minor),
+PASS-WITH-ISSUES (5 minor), FAIL (2 high, 2 medium, 4 low). Every blocker and
+major was either fixed below or rejected on a re-measurement recorded here.
+
+| Change | Measurement |
+| --- | --- |
+| The no-project card now carries `プロジェクトを作成` and `プロジェクトファイルを読み込む` | The card said 「作成または読み込んで」 and offered neither; `作成` sat in the rail and import under Settings. Both actions were absent at 1280×900 and 390×844. Now the create action produces one project through the rail's own write (one click, 1 project row), and the import action opens the real file chooser (verified with Playwright's file-chooser event). The second label differs from the Settings button because two identical accessible names on one screen are ambiguous. |
+| An empty project shows `サンプルを読み込む` in the pad card | The sample card was 1 560 px below the fold at 1280 (y=2 460) and 1 965 px at 390; no string containing 「サンプル」 appeared above the fold. The callout sits directly above the grid at y=388 and its button opens the same file chooser: importing a 0.25 s WAV auto-assigned pad 1, the sample appeared in the selector, and the callout disappeared. At 390 it measures 324×122 px with 0 px document overflow. |
+| Pressing a pad with no sample now says so | With audio ready, an empty pad press returned no message, no scroll and no text change in two fresh profiles. Now the notice 「このパッドにはサンプルがありません。「サンプル」から読み込んで割り当ててください。」 reaches both the snackbar and the persistent live region within 400 ms; selection still moves. |
+| Japanese phrases are joined by script, not by a fixed space | `projects.deleteAria` always inserted a space: 「…デモ） を削除」 for a Japanese name. `joinJapanese` keeps the space only when the name ends in Latin or a digit (after closing brackets), so Japanese names read 「…デモ）を削除」 while `Kick` still reads 「Kick を削除」. Four unit tests cover Japanese, Latin, digits and brackets. The same helper now backs `sync.restoreAria`. |
+| The project title uses the Japanese wrapping pair | At 390 px the h1 broke `…ドラムンベ` / `ース・デモ）`, orphaning the long-vowel mark; `line-break: strict` + `word-break: auto-phrase` (already used for prose) now gives `冬のセッション（深夜の` / `ドラムンベース・デモ）` with no split. Applied through the existing `html[lang="ja"]` selector list, so English is untouched. |
+| The sequencer instruction moved above the grid | It sat below all 16 rows (y=2 189), so the only explanation of click-to-toggle was off-screen. It now measures y=1 400 against a grid top of 1 458. |
+
+Rejected on re-measurement, with the numbers:
+
+- **The selected pad is not encoded by colour alone.** The state is a 3 px
+  primary ring (1 px border plus a 2 px inset shadow), and primary measures
+  **5.26:1** against the pad fill and 6.12:1 against the page — the 1.41:1 in
+  the report compares the ring with the *unselected* 1 px border, which is not
+  the surface the ring is read against. It is also a shape difference (2.82 % of
+  pixels under achromatopsia) and `aria-current="true"`, and the sample card
+  names the selected pad (`パッド A3`).
+- **The 390 px playhead does follow.** Sampling every 100 ms through a 20 BPM
+  loop recorded `scrollLeft` 0 at step 4, then 20, 68, 116 … 404 for steps 5–13,
+  keeping the current cell at x=305–349 inside a box at x=33–357. The report's
+  own grayscale capture already had `scrollLeft=20` at step 5. Five of sixteen
+  columns fit at 390 by design; the document does not overflow.
+- **The active bank has a check icon.** Every `m3e-button-segment` renders a
+  hidden check SVG in its shadow DOM and shows it when checked, so the 1.44:1
+  fill is not the only cue. The `aria-checked` state matches.
+- **The text-field label does not collide with its value.** The label and input
+  line boxes overlap by 4.8 px, but a row scan of the rendered crop puts the
+  label glyphs on rows 5–14 and the value glyphs on rows 20–34, a 6 px gap.
+  The reported overlap is leading inside the boxes, not painted text.
+
+Found, not changed here:
+
+- **Chrome's font-size preference has no effect** because the type scale is in
+  px; `body` stayed 16 px with the preference at 200 %. Converting the scale to
+  rem is mechanical for our rules but the `@m3e/web` components carry their own
+  px values, so a partial conversion would make sizes disagree. This needs the
+  library's whole type layer, not a normalization.
+- **A long sample name is hard-cut in the native `<select>`** at 320 px; the
+  card below repeats the full name. Fixing it means replacing the native select
+  with a listbox, i.e. a new control.
+- **Two filled primaries remain pre-project** (`作成`, `オーディオを開始`). The
+  documented first step is the audio gesture, and both are in different regions;
+  demoting one is a hierarchy decision for `/redesign`.
+- **The 390 px app bar keeps only the wordmark**, the tagline is hidden by
+  `max-width: 600px`. A first-time mobile user gets no descriptor; restoring it
+  needs a shorter string or a second line, which is a content decision.
+- Sampler jargon (`バンク`, `ヒット`, `ワンショット`, `チョークグループ`) and the
+  `1` vs `A1` pad naming remain; helpers would add copy to every panel.
+
+Closed from round 10: **the deleted-project storage and heap growth is cache
+warm-up, not a leak.** Sixty create-delete cycles moved `storage.estimate()`
+between 2.98 and 6.47 MB while all stores held 0 records, and the IndexedDB
+directory between 0.19 and 3.65 MB; both fell back repeatedly as Chromium
+compacted, and the directory measured **0.85 MB after the context closed**. One
+hundred cycles grew the GC'd JS heap from 4.83 to 8.65 MB, but the per-cycle
+average fell from 291 KB at cycle 10 to 39 KB at cycle 100 (4.2 KB between
+cycles 90 and 100). A heap-snapshot diff between cycles 3 and 39 showed V8 code
+and Blink caches (`InstructionStream`, `CSSVariableData`, `DOMRectReadOnly`,
+performance entries), with no application object in the top 45 growers.
+
+Verification: `bun install --frozen-lockfile`, `typecheck`, `lint`, `build`
+(`tsc -b`), **199 tests**, `docker compose config`, and `check_material.py src`
+(0 findings) passed. Twelve viewport/scheme combinations on the production
+preview (320/390/768/1280/1920/2560 × light/dark) each showed 16 pads, 256 step
+cells, 0 px document overflow, no error banner, no console error, and no boot
+shell; an offline reload after one online visit still rendered 16 pads.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog, TextField } from "../m3e/controls";
@@ -15,9 +15,11 @@ type Props = {
   projects: Project[];
   loading: boolean;
   onRefresh: (projectId?: string) => Promise<void>;
+  /** Increments when another surface asks for the same create action. */
+  createRequest?: number;
 };
 
-export function ProjectList({ projects, loading, onRefresh }: Props) {
+export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }: Props) {
   const t = useT();
   const currentProjectId = useAppStore((state) => state.currentProjectId);
   const setError = useAppStore((state) => state.setError);
@@ -30,6 +32,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
   const lastCreated = useRef<{ name: string; at: number } | undefined>(undefined);
   const nameInput = useRef<HTMLInputElement>(null);
   const lastDefaultName = useRef(defaultName);
+  const handledCreateRequest = useRef(0);
 
   // The default is copy, not data: follow a language change while the field
   // still holds the untouched default, so a Japanese user never creates a
@@ -41,7 +44,7 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
     setName((current) => (current === previous ? defaultName : current));
   }, [defaultName]);
 
-  async function create() {
+  const create = useCallback(async () => {
     const normalized = normalizeProjectName(name);
     // One intent, one project: a write in flight and a press within a second of
     // the last one are the same press. A deliberate second project with the same
@@ -65,7 +68,13 @@ export function ProjectList({ projects, loading, onRefresh }: Props) {
       creatingRef.current = false;
       setCreating(false);
     }
-  }
+  }, [name, onRefresh, setError, showNotice]);
+
+  useEffect(() => {
+    if (createRequest === 0 || createRequest === handledCreateRequest.current) return;
+    handledCreateRequest.current = createRequest;
+    void create();
+  }, [createRequest, create]);
 
   async function select(project: Project) {
     try {

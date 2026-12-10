@@ -93,6 +93,7 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
           </m3e-button>
           <input
             ref={fileInput}
+            id="project-import"
             hidden
             type="file"
             accept=".json,.webmpc.json,application/json"

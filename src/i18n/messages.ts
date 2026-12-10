@@ -3,6 +3,8 @@
  * every key; `src/i18n/translate.test.ts` checks parity and placeholders.
  */
 
+import { joinJapanese } from "../utils/japanese";
+
 export type TranslateParams = Record<string, string | number>;
 export type Message = string | ((params: TranslateParams) => string);
 
@@ -81,6 +83,8 @@ export const en = {
 
   "project.none": "No project selected",
   "project.noneHint": "Create or import a project to start assigning samples.",
+  "project.createFirst": "Create a project",
+  "project.importFirst": "Import from a file",
   "project.summary": ({ bpm, version }) => `${bpm} BPM · version ${version}`,
   "project.name": "Project name",
   "project.savedLocally": "Changes are saved in this browser as you make them.",
@@ -89,6 +93,7 @@ export const en = {
   "project.bpmError": "Enter a BPM between 20 and 300.",
 
   "pads.title": "Pads",
+  "pads.noSamples": "Load a sample to give these pads a sound.",
   "pads.bank": "Bank",
   "pads.hintReady": "Click a pad or use 1-4, Q W E R, A S D F, Z X C V. Arrow keys move between pads.",
   "pads.hintNoAudio": "Click Start audio to hear pads and record.",
@@ -275,6 +280,7 @@ export const en = {
   "snackbar.projectExists": "A project with that name already exists.",
   "snackbar.sampleImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.audioNeeded": "Start audio first to hear pads.",
+  "snackbar.padEmpty": "This pad has no sample. Load one from the Samples card and assign it.",
   "snackbar.dataChangedElsewhere":
     "This project was changed or deleted in another tab, so this tab reloaded the latest data.",
 
@@ -365,7 +371,7 @@ export const ja: Record<MessageKey, Message> = {
   "projects.create": "作成",
   "projects.creating": "作成中…",
   "projects.empty": "プロジェクトを作成して、パッドにサンプルを割り当てましょう。",
-  "projects.deleteAria": ({ name }) => `${text(name)} を削除`,
+  "projects.deleteAria": ({ name }) => joinJapanese(text(name), "を削除"),
   "projects.deleteTitle": "プロジェクトを削除しますか？",
   "projects.deleteMessage": ({ name }) =>
     `「${text(name)}」と、そのパッド・サンプル・シーケンスをすべて削除しますか？`,
@@ -403,6 +409,8 @@ export const ja: Record<MessageKey, Message> = {
 
   "project.none": "プロジェクトが選択されていません",
   "project.noneHint": "プロジェクトを作成または読み込んで、サンプルの割り当てを始めましょう。",
+  "project.createFirst": "プロジェクトを作成",
+  "project.importFirst": "プロジェクトファイルを読み込む",
   "project.summary": ({ bpm, version }) => `${bpm} BPM · バージョン ${version}`,
   "project.name": "プロジェクト名",
   "project.savedLocally": "変更はこのブラウザに自動で保存されます。",
@@ -411,6 +419,7 @@ export const ja: Record<MessageKey, Message> = {
   "project.bpmError": "BPM は 20〜300 の範囲で入力してください。",
 
   "pads.title": "パッド",
+  "pads.noSamples": "パッドに音を割り当てるには、サンプルを読み込んでください。",
   "pads.bank": "バンク",
   "pads.hintReady": "パッドをクリックするか、1〜4・Q W E R・A S D F・Z X C V で演奏できます。矢印キーでパッド間を移動できます。",
   "pads.hintNoAudio": "パッドを鳴らして録音するには、オーディオを開始してください。",
@@ -540,7 +549,7 @@ export const ja: Record<MessageKey, Message> = {
   "sync.signIn": "サインイン",
   "sync.signOut": "サインアウト",
   "sync.sampleCount": ({ count }) => `${number(count)} 件のサンプル`,
-  "sync.restoreAria": ({ name }) => `${text(name)} を復元`,
+  "sync.restoreAria": ({ name }) => joinJapanese(text(name), "を復元"),
   "sync.restore": "復元",
   "sync.status.configured": "PocketBase 設定済み",
   "sync.status.notConfigured": "PocketBase が設定されていません",
@@ -599,6 +608,7 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.projectExists": "同じ名前のプロジェクトがすでにあります",
   "snackbar.sampleImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.audioNeeded": "パッドを鳴らすにはオーディオを開始してください",
+  "snackbar.padEmpty": "このパッドにはサンプルがありません。「サンプル」から読み込んで割り当ててください。",
   "snackbar.dataChangedElsewhere":
     "ほかのタブでこのプロジェクトが変更または削除されたため、最新の状態に更新しました",
 

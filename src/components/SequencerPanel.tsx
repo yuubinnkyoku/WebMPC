@@ -239,6 +239,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
             {` · ${snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped")}`}
             {snapshot.recording ? ` · ${armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")}` : ""}
           </p>
+          {audioReady ? <p className="supporting-text sequence-hint">{t("sequencer.hintReady")}</p> : null}
           <div className="sequence-scroll" ref={scrollRef}>
             <div
               ref={gridRef}
@@ -301,7 +302,6 @@ export function SequencerPanel({ project, pads, samples }: Props) {
               })}
             </div>
           </div>
-          {audioReady ? <p className="supporting-text sequence-hint">{t("sequencer.hintReady")}</p> : null}
         </div>
       </m3e-card>
       {confirmClear ? (
