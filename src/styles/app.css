@@ -289,6 +289,10 @@ m3e-button-segment {
   font-weight: var(--md-sys-typescale-title-small-weight);
   line-height: var(--md-sys-typescale-title-small-line-height);
   letter-spacing: var(--md-sys-typescale-title-small-tracking);
+  /* The label is nowrap inside the component. At 200 % text its 300 px
+     min-content pushed the dismiss button off a 320 px screen. */
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .error-message {
@@ -336,6 +340,19 @@ m3e-button-segment {
     max-height: calc(100dvh - var(--app-bar-height) - env(safe-area-inset-top) - var(--app-gutter) * 2);
     overflow-y: auto;
     scrollbar-gutter: stable;
+  }
+
+  /* With 60 projects the rail's inner list is 5 931 px tall, and the only way
+     to create another one scrolled 5 128 px away. Keep the form at the top of
+     the scrollport so it is always one click away. Only where the rail itself
+     scrolls: on a phone the page scrolls, and a viewport-sticky form would
+     ride over the app bar. */
+  .new-project {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-block: 4px;
+    background: var(--md-sys-color-surface);
   }
 }
 
@@ -437,6 +454,9 @@ m3e-button-segment {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+  /* A 28 px Japanese button label was wider than its panel at 320 px and
+     scrolled the whole document 7 px sideways. Shrink and ellipsize instead. */
+  min-width: 0;
 }
 
 .supporting-text {
@@ -527,9 +547,20 @@ m3e-snackbar {
   --m3e-list-item-between-space: 16px;
 }
 
-/* Give the name the whole row and let it ellipsize; the date never competes
-   with it, so a Japanese title no longer wraps one character per line. */
-.project-row-name,
+/* Give the name the whole row; the date never competes with it, so a Japanese
+   title no longer wraps one character per line. The name gets two lines: with
+   60 projects the one-line box showed 13 of 18 median characters and three
+   different "Harbor Lights" rows rendered as the same 13 characters. */
+.project-row-name {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+}
+
 .project-row-date {
   display: block;
   overflow: hidden;
@@ -695,6 +726,7 @@ m3e-snackbar {
 .pad-index {
   display: flex;
   width: 100%;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -1022,6 +1054,9 @@ m3e-button.recording m3e-icon {
 
 .dialog-title {
   text-wrap: balance;
+  /* Without this the title's min-content plus the 64 px close button pushed
+     the button 38-72 px outside the dialog at 200 % text. */
+  min-width: 0;
 }
 
 .dialog-message {
@@ -1222,4 +1257,95 @@ html[lang="ja"] .sequence-pad-label {
   .new-project {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* Printing is a record of the kit, not a screenshot of the workspace: hide the
+   app chrome, print the pads as an 8-column sheet, and let all 16 steps fit
+   the page instead of clipping five of them inside the screen scroller. The
+   palette is forced light so a dark-theme print is not a black page. */
+@media print {
+  :root,
+  :root[data-theme="dark"],
+  :root:not([data-theme="light"]) {
+    color-scheme: light;
+    --md-sys-color-background: Canvas;
+    --md-sys-color-on-background: CanvasText;
+    --md-sys-color-surface: Canvas;
+    --md-sys-color-on-surface: CanvasText;
+    --md-sys-color-surface-container: Canvas;
+    --md-sys-color-surface-container-low: Canvas;
+    --md-sys-color-surface-container-high: Canvas;
+    --md-sys-color-surface-container-highest: Canvas;
+    --md-sys-color-on-surface-variant: CanvasText;
+    --md-sys-color-outline: CanvasText;
+    --md-sys-color-outline-variant: GrayText;
+    --md-sys-color-primary: CanvasText;
+    --md-sys-color-on-primary: Canvas;
+    --md-sys-color-primary-container: Canvas;
+    --md-sys-color-on-primary-container: CanvasText;
+    --md-sys-color-secondary: CanvasText;
+    --md-sys-color-scrim: Canvas;
+  }
+
+  .skip-link,
+  .app-bar,
+  .error-region,
+  .project-rail,
+  .audio-panel,
+  .midi-panel,
+  .sync-panel,
+  .settings-panel,
+  m3e-snackbar,
+  m3e-dialog {
+    display: none !important;
+  }
+
+  .workspace {
+    display: block !important;
+  }
+
+  .pad-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+  }
+
+  .pad {
+    min-height: 0 !important;
+    padding: 2px 4px !important;
+  }
+
+  .pad-index kbd,
+  .pad-note,
+  .button-row {
+    display: none !important;
+  }
+
+  .sequence-scroll {
+    overflow: visible !important;
+  }
+
+  .sequence-grid {
+    min-width: 0 !important;
+  }
+
+  .sequence-row {
+    grid-template-columns: 72px repeat(16, minmax(0, 1fr)) !important;
+    gap: 2px !important;
+  }
+
+  .sequence-cell {
+    min-height: 12px !important;
+  }
+
+  m3e-card.panel {
+    break-inside: avoid;
+  }
+
+  body {
+    background: Canvas;
+  }
+}
+
+@page {
+  margin: 12mm;
 }

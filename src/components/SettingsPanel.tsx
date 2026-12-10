@@ -54,7 +54,7 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
   }
 
   return (
-    <m3e-card variant="outlined" className="panel">
+    <m3e-card variant="outlined" className="panel settings-panel">
       <PanelHeader title={t("settings.title")} />
       <div slot="content" className="panel-stack">
         <div className="setting-block">

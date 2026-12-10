@@ -635,3 +635,26 @@ Verification: `bun install --frozen-lockfile`, `typecheck`, `lint`, `build`
 (0 findings). Twelve viewport/scheme combinations each showed 16 pads, 256 step
 cells, 0 px document overflow, no error banner, no console error and no boot
 shell; an offline reload still rendered 16 pads.
+
+## Evaluation round 14 (2026-12-10)
+
+Three lenses that had not been used before: a library at scale (66 projects, 120 samples), browser print/PDF output, and 200 % text expansion with English copy. No blocker; the library and print evaluators lost their report to an API failure after finishing the measurements, so their raw JSON and 14 PDFs in `reports/material-ui/round13/{library-scale,print-pdf}` were used and every fix below was re-measured by the lead. The text evaluator's 107-state report is in `reports/material-ui/round13/text-expansion/report.md`.
+
+| Decision | Evidence |
+|---|---|
+| The creation form stays one click away at 66 projects | The rail's inner list measured 5 931 px and the form sat 5 128 px above the scrollport. `.new-project` is now sticky inside the rail only (≥981 px): at `scrollTop` 1 488 the form is at y=81 and accepts typing; at 390 it stays `static` and the page still scrolls it away, with 0 px document overflow. |
+| Project names get two lines in the rail | With 66 projects the one-line 103 px box showed 35 distinct labels for 66 names: 22 collision groups, 53 rows, and three `Harbor Lights` rows read as the same 13 characters. A two-line clamp made 22/22 test names distinct, including the three `Harbor Lights` and a 119-character Japanese name; 6 of 22 very long names are still clamped, with the full name in `title`. |
+| 200 % text no longer widens the document | Error banner at 390: document 492 → 390, callout 388 → 286, dismiss button 64 px fully visible (was x 412→476). Dialog title `min-width: 0`: header content 399 → 327 at 390 JA and 318 → 280 at 320 EN, close button inside the surface. JA sync row 327 → 320 after `.button-row { min-width: 0 }`. Pad keyboard badge right edge 65 ≤ pad right 92 at 320 after `.pad-index { flex-wrap: wrap }`. |
+| The app prints as a kit sheet, not a screenshot | `@media print` hides the app bar, rail, snackbar, dialogs, audio, MIDI, sync and settings cards, prints pads as 8 columns without badges, lets all 16 steps escape the screen scroller, and forces a light palette. A4 measurement: 4 → 2 pages, 11 → 16 visible steps, 38 → 6 elements crossing a page boundary, dark theme prints `rgb(255,255,255)` with `rgb(0,0,0)` text, and the screen's computed styles are byte-identical before and after print emulation. |
+
+Found, not changed here:
+
+- **Form-field labels still overlap their values at 200 % text.** `@m3e/web` floats the label with a px offset while its font grows; the app-side mitigation `top: -0.85em` clears the overlap but also lifts every label 10 px at 100 %, so this belongs in the component.
+- **The snackbar's 108 px of content is still laid out as a 64 px box at 200 %**, leaving 44 px (including the dismiss icon) below the screen. The height comes from the component; the suggested `height: auto` was not validated.
+- **Text-only zoom is not a browser setting in Chromium.** The evaluator doubled every computed font-size and line-height at runtime (method D in the report) and repeated the horizontal checks with line-height untouched, which gave identical overflow numbers.
+- **Print still takes 2 pages** with a 6-row sample list; a 120-sample project will paginate the sample table. One page would mean hiding the sample list.
+- **Project creation grows from 117 ms to 260 ms between 5 and 60 projects**, consistent with rendering 60 rail rows; fixing it needs row virtualization, not a normalization.
+- **There is no search or filter for 66 projects**, and the full name is only in a hover tooltip, so a touch user cannot read a clamped 119-character name.
+- Landscape structural items and the export/import location recorded in round 13 are unchanged.
+
+Correction to round 10: the storage growth attributed to unreleased IndexedDB pages was `navigator.storage.estimate()` lag. With a 2 s settle, importing a 2.66 MB WAV raises usage from 3 045 572 to 5 712 068 bytes, and deleting the project returns it to exactly 3 045 572 on all four cycles. The app retains no blob or page.

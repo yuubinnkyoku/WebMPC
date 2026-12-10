@@ -127,7 +127,7 @@ export function MidiPanel({ projectId, pads, onRefresh }: Props) {
   }
 
   return (
-    <m3e-card variant="outlined" className="panel">
+    <m3e-card variant="outlined" className="panel midi-panel">
       <PanelHeader title="MIDI">
         <m3e-button variant="outlined" onClick={() => void applyDefaultMapping()}>
           <m3e-icon slot="icon" name="tune"></m3e-icon>

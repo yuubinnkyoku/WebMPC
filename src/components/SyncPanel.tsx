@@ -87,7 +87,7 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
   }
 
   return (
-    <m3e-card variant="outlined" className="panel">
+    <m3e-card variant="outlined" className="panel sync-panel">
       <PanelHeader title={t("sync.title")}>
         <m3e-button variant="filled" disabled={!projectId || !sync.configured || !sync.signedIn || sync.syncing} onClick={() => void syncNow()}>
           <m3e-icon slot="icon" name="cloud_sync"></m3e-icon>
