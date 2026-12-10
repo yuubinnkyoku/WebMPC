@@ -31,6 +31,9 @@ export function AudioSetupButton() {
       audioEngine.setMasterGain(masterGain);
       setAudio(state);
     } catch (error) {
+      // Reflect the engine's real state ("blocked") instead of leaving the card
+      // on the previous one.
+      setAudio(audioEngine.state);
       setError(toAppError(error, "error.audio.start"));
     }
   }

@@ -381,3 +381,40 @@ Found, not changed here (with the reason):
   build-time value and may be cross-origin; everything else is `'self'`.
 - A `title` tooltip on pads would re-introduce the double announcement the step
   cells were cleaned of, so truncated pad names rely on the accessible name.
+
+## Evaluation round 9 (2026-12-10)
+
+Three lenses new to this project: interaction latency once the app runs, the
+OS-level display adaptations (forced colours, reduced motion, 400 % zoom), and a
+catalogue of every failure state. Verdicts: PASS-WITH-ISSUES (3 major, 6 minor),
+PASS-WITH-ISSUES (2 major, 3 minor), FAIL (2 blockers, 4 major, 8 minor).
+
+| Change | Measurement |
+| --- | --- |
+| A `@media (forced-colors: active)` block re-states the playhead, the filled step, the selected/active pad and the armed record button with system colours | In a high-contrast palette the playing column was **0 of 2 254 pixels** different from an empty cell, and the selected pad differed only by glyph antialiasing (0.39 % vs 6.73 % normally). The playhead now paints `CanvasText` on `Canvas`; the filled step is `Highlight` with a `HighlightText` dot; the selected pad takes a 3 px `Highlight` ring. |
+| The toast shrinks to the viewport (`--m3e-snackbar-max-width/-min-width`) | At 400 % zoom (320 px wide) it was 344 px, running 24 px off-screen, and its hit area covered four controls. It is 194 px now and covers one. |
+| Below 420 px the project-name field and the create row stack | The name field was 78 px wide in a 320 px viewport and its label lost 16 px of text to `overflow: hidden`. |
+| The project rail is bounded below 980 px too (`max-height: 40dvh`) | Twelve projects put the first pad **1 873 px** down an 844 px screen; the rail scrolls on its own now and the first pad is at **888 px**. |
+| A blocked IndexedDB upgrade is announced (`db.on("blocked")`) and clears on `ready` | Dexie reports a blocked upgrade as an event, never as a rejection, so the app sat on `0 件` and a spinner over intact data with no message, and `error.storage.blocked` could never appear. Measured: the banner now shows while blocked, and the two seeded projects appear without a reload once the other tab closes. |
+| Rows are repaired on read (`sanitizeProject` / `sanitizePad` / `sanitizeSample`) | A project whose `name` was an object crashed the tree on every render, so the crash screen's only action re-crashed. The row now renders as `New kit` and nothing throws; rows without a usable id are dropped. |
+| The crash screen offers "close the open project and reload" and "reset local data" | Reload was the only action, and a stored-record crash survived it. The reset path deletes the database behind a confirm. |
+| `toAppError` uses the caller's localized key instead of forwarding `error.message` | A Japanese banner showed *"The number of hardware contexts provided (6) is greater than or equal to the maximum bound (6)."* The banner now reads 「オーディオを開始できませんでした。」 and the raw text goes to the console. |
+| `AudioEngine.start` claims readiness only when the context actually reaches `running` | A context stuck in `suspended` reported "Audio initialized", enabled the transport and then displayed 再生中 with no audio graph. It now waits up to 1 s, stays `ready: false`, shows 「ブラウザにオーディオをブロックされています」 and disables 再生. |
+| A pad hit while its sample is still decoding no longer raises a banner | The first tap after opening a 16-sample project was rejected with an error banner even though the pad flashed. `loadingSamples` distinguishes "still loading" from "not loaded", and a live hit ignores the former. |
+| Sample import decodes the file once, not twice | `SamplePanel` decoded the file for its duration and the engine decoded it again: 277 ms at 1× CPU for a 5 MB WAV before the write. A 5 MB import now completes in 238 ms end to end. |
+| Another tab's delete says so in the toast and the live region | The tab slid into the empty state silently. Measured copy and announcement after a delete in tab B. |
+
+Found, not changed here (with the reason):
+
+- **Project creation costs a 206–306 ms long task at 4× CPU** (351–452 ms to
+  paint): one transaction writes the project, four banks and 64 pads. Making it
+  incremental is a schema-level change.
+- The snackbar's own 250 ms entrance transition ignores
+  `prefers-reduced-motion`; `@m3e/web` exposes width, colour and shape tokens
+  for it but no motion token and no `::part`, so it cannot be neutralised from
+  outside the shadow root.
+- The toast still overlays one focused control at 320×180 for its lifetime;
+  that is the Material snackbar behaviour, recorded from round 7.
+- The single 967 KB chunk stays: profiling shows the app reaches FCP 644 ms and
+  is interactive at ~1.1 s at 4× CPU locally, so the remaining cost is download
+  on a slow link, which code splitting only moves.

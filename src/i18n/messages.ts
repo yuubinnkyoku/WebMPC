@@ -20,8 +20,14 @@ export const en = {
   "app.errorTitle": "Something went wrong",
   "app.dismissError": "Dismiss error",
   "app.crashTitle": "This screen stopped",
-  "app.crashBody": "Your projects and samples are stored in this browser and were not affected. Reload the page to keep working.",
+  "app.crashBody": "Your projects and samples are stored in this browser and were not affected. If a reload brings this screen back, close the project that was open, or reset the local data below.",
   "app.crashReload": "Reload",
+  "app.crashClearSelection": "Close the open project and reload",
+  "app.crashReset": "Reset local data",
+  "app.crashResetConfirm":
+    "This deletes every project and sample stored in this browser. It cannot be undone. Continue?",
+  "app.crashResetHint":
+    "Reset only if you have nothing to keep, or you exported the projects you need.",
   "app.projectsLabel": "Projects",
   "error.app.init": "Unable to initialize app.",
   "error.storage.quota":
@@ -63,11 +69,15 @@ export const en = {
   "audio.status.buffer": "Audio ready",
   "audio.status.resumePending": "Audio initialized. If nothing plays, tap a pad.",
   "audio.status.interrupted": "Audio interrupted. Restart audio to keep playing.",
+  "audio.status.blocked": "Audio is blocked by the browser",
   "error.audio.start": "Unable to start audio.",
+  "error.audio.blocked":
+    "The browser did not let audio start. Allow sound for this page from the address-bar icon, then press Start audio again.",
   "error.audio.notStarted": "Start audio before loading samples.",
   "error.audio.playNotStarted": "Start audio before playing.",
   "error.audio.sampleMissing": ({ name }) => `Missing local sample data for ${text(name)}.`,
   "error.audio.sampleNotLoaded": "Sample is not loaded into the audio engine.",
+  "error.audio.sampleLoading": "The sample is still loading.",
 
   "project.none": "No project selected",
   "project.noneHint": "Create or import a project to start assigning samples.",
@@ -333,8 +343,13 @@ export const ja: Record<MessageKey, Message> = {
   "app.errorTitle": "エラーが発生しました",
   "app.dismissError": "エラーを閉じる",
   "app.crashTitle": "画面の表示が中断されました",
-  "app.crashBody": "プロジェクトとサンプルはこのブラウザに保存されているため影響はありません。再読み込みすると作業を続けられます。",
+  "app.crashBody": "プロジェクトとサンプルはこのブラウザに保存されているため失われていません。再読み込みしてもこの画面に戻る場合は、開いていたプロジェクトを閉じるか、下のローカルデータ初期化をお試しください。",
   "app.crashReload": "再読み込み",
+  "app.crashClearSelection": "開いていたプロジェクトを閉じて再読み込み",
+  "app.crashReset": "ローカルデータを初期化",
+  "app.crashResetConfirm":
+    "このブラウザに保存されているすべてのプロジェクトとサンプルを削除します。元に戻せません。実行しますか？",
+  "app.crashResetHint": "残したいデータがない場合か、必要なプロジェクトを書き出し済みの場合だけ実行してください。",
   "app.projectsLabel": "プロジェクト",
   "error.app.init": "アプリを初期化できませんでした。",
   "error.storage.quota":
@@ -376,11 +391,15 @@ export const ja: Record<MessageKey, Message> = {
   "audio.status.buffer": "オーディオ準備完了",
   "audio.status.resumePending": "オーディオを初期化しました。音が出ないときはパッドをタップしてください。",
   "audio.status.interrupted": "オーディオが中断されました。再起動すると再生を続けられます。",
+  "audio.status.blocked": "ブラウザにオーディオをブロックされています",
   "error.audio.start": "オーディオを開始できませんでした。",
+  "error.audio.blocked":
+    "ブラウザがオーディオの開始を許可しませんでした。アドレスバーのアイコンからこのページの音声を許可し、もう一度「オーディオを開始」を押してください。",
   "error.audio.notStarted": "サンプルを読み込む前にオーディオを開始してください。",
   "error.audio.playNotStarted": "再生する前にオーディオを開始してください。",
   "error.audio.sampleMissing": ({ name }) => `${text(name)} のローカルサンプルデータが見つかりません。`,
   "error.audio.sampleNotLoaded": "サンプルがオーディオエンジンに読み込まれていません。",
+  "error.audio.sampleLoading": "サンプルを読み込み中です。",
 
   "project.none": "プロジェクトが選択されていません",
   "project.noneHint": "プロジェクトを作成または読み込んで、サンプルの割り当てを始めましょう。",

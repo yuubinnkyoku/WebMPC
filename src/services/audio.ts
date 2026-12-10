@@ -39,6 +39,8 @@ export type PlayPadOptions = {
 export class AudioEngine {
   private context?: AudioContext;
   private samples = new Map<string, LoadedSample>();
+  /** Samples decoding right now; a hit on one of them is not an error. */
+  private loadingSamples = new Set<string>();
   private activeProjectId?: string;
   private activeByChokeGroup = new Map<string, FallbackVoice[]>();
   private activeByPad = new Map<string, FallbackVoice[]>();
@@ -93,20 +95,43 @@ export class AudioEngine {
     if (this.context.state !== "running") {
       await Promise.race([this.context.resume(), delay(400)]);
     }
+    // `resume()` can resolve while the context is still suspended (a browser
+    // that blocks sound, or a device that never starts). Claiming readiness
+    // there made the transport report `playing` with no audio graph.
+    const running = this.context.state === "running" || (await this.waitUntilRunning(1_000));
     this.state = {
       ...this.state,
-      ready: true,
+      ready: running,
       message: {
-        key:
-          this.context.state !== "running"
-            ? "audio.status.resumePending"
-            : this.workletNode
-              ? "audio.status.worklet"
-              : "audio.status.buffer"
+        key: running
+          ? this.workletNode
+            ? "audio.status.worklet"
+            : "audio.status.buffer"
+          : "audio.status.blocked"
       }
     };
     this.starting = false;
+    if (!running) throw new LocalizedError("error.audio.blocked");
     return this.state;
+  }
+
+  /** Resolves true as soon as the context reports `running`, false on timeout. */
+  private waitUntilRunning(timeoutMs: number): Promise<boolean> {
+    const context = this.context;
+    if (!context) return Promise.resolve(false);
+    if (context.state === "running") return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => {
+      const finish = (value: boolean) => {
+        clearTimeout(timer);
+        context.removeEventListener("statechange", onChange);
+        resolve(value);
+      };
+      const onChange = () => {
+        if (context.state === "running") finish(true);
+      };
+      const timer = setTimeout(() => finish(context.state === "running"), timeoutMs);
+      context.addEventListener("statechange", onChange);
+    });
   }
 
   setMasterGain(value: number): void {
@@ -125,11 +150,24 @@ export class AudioEngine {
     if (!this.context) {
       throw new LocalizedError("error.audio.notStarted");
     }
+    this.loadingSamples.add(sample.id);
+    try {
+      await this.decodeAndStore(sample);
+    } finally {
+      this.loadingSamples.delete(sample.id);
+    }
+  }
+
+  private async decodeAndStore(sample: Sample): Promise<void> {
+    const context = this.context;
+    if (!context) {
+      throw new LocalizedError("error.audio.notStarted");
+    }
     const blob = await getSampleBlob(sample.id);
     if (!blob) {
       throw new LocalizedError("error.audio.sampleMissing", { name: formatSampleName(sample.name) });
     }
-    const buffer = await this.context.decodeAudioData(await blob.arrayBuffer());
+    const buffer = await context.decodeAudioData(await blob.arrayBuffer());
     await updateSampleDuration(sample.id, Math.round(buffer.duration * 1000));
     if (this.activeProjectId !== sample.projectId) return;
     this.samples.set(sample.id, { sample, buffer });
@@ -224,7 +262,9 @@ export class AudioEngine {
     }
     const loaded = this.samples.get(pad.sampleId);
     if (!loaded) {
-      throw new LocalizedError("error.audio.sampleNotLoaded");
+      throw new LocalizedError(
+        this.loadingSamples.has(pad.sampleId) ? "error.audio.sampleLoading" : "error.audio.sampleNotLoaded"
+      );
     }
 
     const startAt = options.when === undefined ? this.context.currentTime : Math.max(options.when, this.context.currentTime);

@@ -79,7 +79,7 @@ function storageFailureKey(error: unknown): MessageKey | undefined {
   if (name === "QuotaExceededError" || code === 22) return "error.storage.quota";
   // Dexie names its own refusals; a raw "Dexie.MissingAPIError" or the browser's
   // "denied permission to access the database" never explained anything.
-  if (name === "MissingAPIError" || name === "DatabaseClosedError") return "error.storage.unavailable";
+  if (name === "MissingAPIError") return "error.storage.unavailable";
   if (name === "DatabaseBlockedError" || name === "VersionError") return "error.storage.blocked";
   const text = typeof message === "string" ? message : "";
   if (/denied permission|not allowed to access the database|indexedDB API missing/i.test(text)) {
@@ -96,6 +96,11 @@ export function toAppError(error: unknown, fallback: MessageKey): AppError {
   if (error instanceof LocalizedError) return { key: error.key, params: error.params };
   const storageKey = storageFailureKey(error);
   if (storageKey) return { key: storageKey };
-  if (error instanceof Error && error.message) return { text: error.message };
+  // The browser's own message is English and names internals ("The number of
+  // hardware contexts … maximum bound", "must be resumed … after a user
+  // gesture"), so a Japanese user got an English banner. The caller's key says
+  // which action failed, in the active language; the raw text stays in the
+  // console for debugging.
+  if (error instanceof Error) console.error(error);
   return { key: fallback };
 }

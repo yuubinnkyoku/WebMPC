@@ -5,7 +5,7 @@ import { ProjectList } from "./components/ProjectList";
 import { toAppError } from "./i18n/translate";
 import { useT } from "./i18n/useT";
 import { subscribeDataChanged } from "./services/crossTab";
-import { ensureDefaultMapping, getPads, getProject, getSamples, listProjects } from "./services/storage";
+import { ensureDefaultMapping, getPads, getProject, getSamples, listProjects, onDatabaseBlocked, onDatabaseReady } from "./services/storage";
 import { useAppStore } from "./store/useAppStore";
 import type { Pad, Project, Sample } from "./types/models";
 import { removeBootShell } from "./utils/bootShell";
@@ -91,6 +91,26 @@ export default function App() {
   useEffect(() => {
     removeBootShell();
   }, []);
+
+  // A schema upgrade blocked by an older tab never settles, so the app showed
+  // an empty library and a spinner over intact data. Say what is happening and
+  // clear it when the open finally completes.
+  useEffect(() => {
+    const stopBlocked = onDatabaseBlocked(() => {
+      setError({ key: "error.storage.blocked" });
+    });
+    const stopReady = onDatabaseReady(() => {
+      const current = useAppStore.getState().error;
+      if (current && "key" in current && current.key === "error.storage.blocked") setError(undefined);
+      // The open that was queued behind the upgrade has to be re-read; the
+      // first attempt can reject while the connection is being replaced.
+      void refresh();
+    });
+    return () => {
+      stopBlocked();
+      stopReady();
+    };
+  }, [refresh, setError]);
 
   // Another tab opened on the same database changed it. Re-read so this tab
   // stops showing (and triggering) a project or sample that no longer exists.

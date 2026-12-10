@@ -45,6 +45,27 @@ class WebMpcDatabase extends Dexie {
 
 export const db = new WebMpcDatabase();
 
+/**
+ * Dexie reports an upgrade blocked by another connection as an event, never as
+ * a rejection: the open simply never settles. The app used to sit on an empty
+ * library and a spinner while the data was intact, so both edges are exposed.
+ */
+const blockedListeners = new Set<() => void>();
+const readyListeners = new Set<() => void>();
+
+export function onDatabaseBlocked(listener: () => void): () => void {
+  blockedListeners.add(listener);
+  return () => blockedListeners.delete(listener);
+}
+
+export function onDatabaseReady(listener: () => void): () => void {
+  readyListeners.add(listener);
+  return () => readyListeners.delete(listener);
+}
+
+db.on("blocked", () => blockedListeners.forEach((listener) => listener()));
+db.on("ready", () => readyListeners.forEach((listener) => listener()));
+
 // Every committed write is announced to the other tabs, in one place, so a new
 // write path cannot forget to. Reads do not touch `mutate`.
 db.use({
@@ -105,12 +126,62 @@ export async function createProject(name: string): Promise<Project> {
   return project;
 }
 
+/**
+ * Rows in IndexedDB can come from another version of the app, a partial write or
+ * a hand-edited profile. Rendering them directly threw and trapped the user on
+ * the crash screen, so every read repairs the fields the UI depends on and drops
+ * rows that cannot be made usable.
+ */
+function sanitizeProject(row: unknown): Project | undefined {
+  if (!row || typeof row !== "object") return undefined;
+  const value = row as Partial<Project> & Record<string, unknown>;
+  if (typeof value.id !== "string" || value.id.length === 0) return undefined;
+  return {
+    ...(value as Project),
+    id: value.id,
+    name: normalizeProjectName(typeof value.name === "string" ? value.name : ""),
+    bpm: clampFinite(value.bpm as number, 20, 300, 120),
+    createdAt: clampFinite(value.createdAt as number, 0, Number.MAX_SAFE_INTEGER, Date.now()),
+    updatedAt: clampFinite(value.updatedAt as number, 0, Number.MAX_SAFE_INTEGER, Date.now()),
+    version: Math.max(1, Math.round(clampFinite(value.version as number, 1, Number.MAX_SAFE_INTEGER, 1)))
+  };
+}
+
+function sanitizeSample(row: unknown): Sample | undefined {
+  if (!row || typeof row !== "object") return undefined;
+  const value = row as Partial<Sample> & Record<string, unknown>;
+  if (typeof value.id !== "string" || value.id.length === 0) return undefined;
+  if (typeof value.projectId !== "string" || value.projectId.length === 0) return undefined;
+  return {
+    ...(value as Sample),
+    id: value.id,
+    projectId: value.projectId,
+    name: typeof value.name === "string" && value.name.length > 0 ? value.name : "…",
+    hash: typeof value.hash === "string" ? value.hash : "",
+    mimeType: typeof value.mimeType === "string" ? value.mimeType : "application/octet-stream",
+    size: clampFinite(value.size as number, 0, Number.MAX_SAFE_INTEGER, 0),
+    createdAt: clampFinite(value.createdAt as number, 0, Number.MAX_SAFE_INTEGER, Date.now()),
+    updatedAt: clampFinite(value.updatedAt as number, 0, Number.MAX_SAFE_INTEGER, Date.now())
+  };
+}
+
+function sanitizePad(row: unknown): Pad | undefined {
+  if (!row || typeof row !== "object") return undefined;
+  const value = row as Partial<Pad> & Record<string, unknown>;
+  if (typeof value.id !== "string" || value.id.length === 0) return undefined;
+  if (typeof value.projectId !== "string" || value.projectId.length === 0) return undefined;
+  if (!BANKS.includes(value.bank as Bank)) return undefined;
+  if (!isIntegerInRange(value.padIndex as number, 0, 15)) return undefined;
+  return normalizePad(value as Pad);
+}
+
 export async function listProjects(): Promise<Project[]> {
-  return db.projects.orderBy("updatedAt").reverse().toArray();
+  const rows = await db.projects.orderBy("updatedAt").reverse().toArray();
+  return rows.map(sanitizeProject).filter((project): project is Project => project !== undefined);
 }
 
 export async function getProject(projectId: string): Promise<Project | undefined> {
-  return db.projects.get(projectId);
+  return sanitizeProject(await db.projects.get(projectId));
 }
 
 export async function updateProjectDetails(
@@ -152,7 +223,8 @@ export async function deleteProject(projectId: string): Promise<void> {
 }
 
 export async function getPads(projectId: string): Promise<Pad[]> {
-  return db.pads.where("projectId").equals(projectId).toArray();
+  const rows = await db.pads.where("projectId").equals(projectId).toArray();
+  return rows.map(sanitizePad).filter((pad): pad is Pad => pad !== undefined);
 }
 
 async function writePad(existing: Pad, normalizedPad: Pad, now: number): Promise<void> {
@@ -216,7 +288,8 @@ export async function patchPad(padId: string, patch: PadPatch): Promise<void> {
 }
 
 export async function getSamples(projectId: string): Promise<Sample[]> {
-  return db.samples.where("projectId").equals(projectId).toArray();
+  const rows = await db.samples.where("projectId").equals(projectId).toArray();
+  return rows.map(sanitizeSample).filter((sample): sample is Sample => sample !== undefined);
 }
 
 export async function importSample(projectId: string, file: File, durationMs?: number): Promise<Sample> {

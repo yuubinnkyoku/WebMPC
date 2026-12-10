@@ -11,6 +11,9 @@ function isPadIndex(value: unknown): boolean {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 16;
 }
 
+/** Where the persisted session lives; the crash screen rewrites it too. */
+export const SETTINGS_STORAGE_KEY = "webmpc-settings";
+
 /** Distinguishes repeats of the same message so the live region re-announces. */
 let nextNoticeId = 1;
 
@@ -105,7 +108,7 @@ export const useAppStore = create<AppState>()(
   showNotice: (notice) => set({ notice: { ...notice, id: nextNoticeId++ } }),
   dismissNotice: () => set({ notice: undefined })
 }), {
-  name: "webmpc-settings",
+  name: SETTINGS_STORAGE_KEY,
   partialize: (state) => ({
     settings: state.settings,
     currentProjectId: state.currentProjectId,

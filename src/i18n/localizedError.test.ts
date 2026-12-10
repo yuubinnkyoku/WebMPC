@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { LocalizedError, resolveLocale, setActiveLocale, toAppError, translate } from "./translate";
 
 afterEach(() => {
@@ -37,8 +37,14 @@ describe("toAppError", () => {
     expect(rendered).toBe(translate("ja", "error.bundle.invalidJson"));
   });
 
-  it("falls back to the raw message of an unexpected error", () => {
-    expect(toAppError(new Error("boom"), "error.app.init")).toEqual({ text: "boom" });
+  it("names the failed action instead of forwarding the browser's English text", () => {
+    // A DOMException message like "The number of hardware contexts … maximum
+    // bound" reached a Japanese banner. The caller's key says what failed; the
+    // raw text goes to the console for debugging.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(toAppError(new Error("boom"), "error.app.init")).toEqual({ key: "error.app.init" });
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 
   it("uses the caller's fallback key for non-errors", () => {

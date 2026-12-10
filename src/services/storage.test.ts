@@ -21,6 +21,7 @@ import {
   getSequenceEvents,
   getSequencePattern,
   getSyncMetadata,
+  listProjects,
   importSample,
   replaceProjectBundle,
   saveMidiMapping,
@@ -179,6 +180,34 @@ describe("local storage and project bundles", () => {
 
     expect(samples.find((item) => item.id === sample.id)?.durationMs).toBe(321);
     expect(samples.find((item) => item.id === invalidDurationSample.id)?.durationMs).toBeUndefined();
+  });
+
+  it("repairs a corrupted project row instead of crashing the render", async () => {
+    const project = await createProject("Intact");
+    await db.projects.put({ ...project, name: { legacy: "object" } as unknown as string });
+
+    const listed = await listProjects();
+
+    expect(listed).toHaveLength(1);
+    expect(typeof listed[0].name).toBe("string");
+    expect(listed[0].name).toBe("New kit");
+    expect(await getProject(project.id)).toMatchObject({ id: project.id, bpm: 120 });
+  });
+
+  it("drops a project row that cannot be identified", async () => {
+    await db.projects.put({ id: "", updatedAt: Date.now() } as never);
+    expect(await listProjects()).toHaveLength(0);
+  });
+
+  it("repairs a pad row whose numbers were replaced", async () => {
+    const project = await createProject("Damaged pads");
+    const pad = (await getPads(project.id)).find((candidate) => candidate.bank === "A" && candidate.padIndex === 0)!;
+    await db.pads.put({ ...pad, gain: { bad: true } as unknown as number, pan: "left" as unknown as number });
+
+    const repaired = (await getPads(project.id)).find((candidate) => candidate.id === pad.id)!;
+
+    expect(repaired.gain).toBe(1);
+    expect(repaired.pan).toBe(0);
   });
 
   it("updates project metadata and increments the version", async () => {
