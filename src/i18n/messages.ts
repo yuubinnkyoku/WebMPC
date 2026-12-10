@@ -222,6 +222,8 @@ export const en = {
   "sync.loadRemote": "Load remote",
   "sync.lastSynced": ({ time }) => `Last synced ${text(time)}`,
   "sync.notSynced": "Not synced yet",
+  "sync.offline": "This device is offline. Syncing needs a connection; playback and editing keep working.",
+  "sync.notSyncedOffline": "Not synced yet — no connection",
   "sync.email": "PocketBase email",
   "sync.password": "PocketBase password",
   "sync.signIn": "Sign in",
@@ -274,6 +276,9 @@ export const en = {
   "settings.language.auto": "Auto (browser)",
   "settings.language.ja": "日本語",
   "settings.language.en": "English",
+  "settings.storage": "Where your work is stored",
+  "settings.storageHint":
+    "Projects and samples are kept in this browser's storage on this device. Nothing is uploaded, so there is no copy anywhere else. Clearing the browser's site data, or the browser reclaiming space when the disk runs low, deletes them. Export a project to keep a copy you can restore.",
 
   "dialog.cancel": "Cancel",
   "dialog.close": "Close",
@@ -558,6 +563,8 @@ export const ja: Record<MessageKey, Message> = {
   "sync.loadRemote": "リモートを読み込む",
   "sync.lastSynced": ({ time }) => `最終同期：${text(time)}`,
   "sync.notSynced": "未同期",
+  "sync.offline": "この端末はオフラインです。同期には接続が必要ですが、再生と編集はそのまま続けられます。",
+  "sync.notSyncedOffline": "未同期（接続なし）",
   "sync.email": "PocketBase メールアドレス",
   "sync.password": "PocketBase パスワード",
   "sync.signIn": "サインイン",
@@ -609,6 +616,9 @@ export const ja: Record<MessageKey, Message> = {
   "settings.language.auto": "自動（ブラウザ）",
   "settings.language.ja": "日本語",
   "settings.language.en": "English",
+  "settings.storage": "データの保存場所",
+  "settings.storageHint":
+    "プロジェクトとサンプルは、この端末のこのブラウザ内にだけ保存されます。どこにも送信していないため、ほかの場所に控えはありません。サイトデータの削除、またはディスクの空きが少ないときにブラウザが行う領域の解放で、失われます。残しておきたいプロジェクトは書き出してください。",
 
   "dialog.cancel": "キャンセル",
   "dialog.close": "閉じる",

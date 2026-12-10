@@ -502,6 +502,43 @@ m3e-snackbar {
   --m3e-snackbar-margin: calc(var(--md-sys-measurement-space200) + var(--app-keyboard-inset, 0px));
 }
 
+/* The toast is a fixed 49 px bar at the bottom of the window, where the 16-step
+   matrix is: with the sequencer in view it covered two rows across a quarter of
+   their width for its whole 6 s life, and elementFromPoint returned the toast,
+   so those cells could not be tapped (rows 13 and 14 overlapped by 37.7 px and
+   7.3 px at 1280x900; the 390 px width lost rows 7 and 8 the same way). A
+   confirmation for a change above must not swallow the controls below it.
+
+   The element is in the flow, under the workspace, so it reads in the order it
+   happened and is clipped to the score it describes. Its box cannot be: a
+   browser puts an open popover in the top layer with `inset: 0`, whatever the
+   author sheet says (measured: `position: relative; inset: auto`, a layered
+   rule and an inline style set after `showPopover()` all still laid it out at
+   0,0 on the viewport). Hence `display: contents` on the element and the card
+   on a pseudo-element, which has no popover state and so keeps its place. */
+m3e-snackbar {
+  display: contents;
+}
+
+m3e-snackbar::after {
+  content: "";
+  display: block;
+  box-sizing: border-box;
+  width: min(100% - 32px, 560px);
+  margin: var(--app-gutter) auto;
+  border-block-start: 2px solid var(--md-sys-color-outline);
+  padding: 12px 16px;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-inverse-surface);
+  color: var(--md-sys-color-inverse-on-surface);
+  font-family: var(--md-sys-typescale-body-medium-font);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  font-weight: var(--md-sys-typescale-body-medium-weight);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-body-medium-tracking);
+  white-space: pre-line;
+}
+
 .project-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 112px;
@@ -1091,15 +1128,30 @@ m3e-button.recording m3e-icon {
 
   /* The rail grows with the project count: twelve projects put the first pad
      1 873px down an 844px screen. Bound it on compact widths too, so the
-     instrument starts at the same place whether there is one project or twenty. */
+     instrument starts at the same place whether there is one project or twenty.
+     The bound has to hold the create form *and* one project row: at 40dvh on a
+     600 px-tall window the scrollport was 240 px, the create form filled 83 px
+     plus 58 px of list padding, and no row was ever fully visible at
+     scrollTop 0 (0 of 7 rows at 853x600, 0 of 7 at 390x844). 72dvh is 432 px
+     there, which leaves three rows. */
   .project-rail {
     position: static;
-    /* A 40dvh cap is 120 px on a 300 px-tall keyboard viewport: the field and
-       作成 no longer fit together. Keep enough room for the create row. */
-    max-height: max(40dvh, 200px);
+    max-height: max(72dvh, 200px);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
+  }
+
+  /* With a 300 px-tall keyboard viewport the create form would take a quarter
+     of the box and 作成 would leave the tablet with no source of projects, so
+     the form stays pinned there — below the app bar, which is outside the
+     rail's own scrollport and would otherwise cover the field. */
+  .new-project {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-block: 4px;
+    background: var(--md-sys-color-surface);
   }
 }
 
@@ -1154,6 +1206,41 @@ m3e-button.recording m3e-icon {
   }
 }
 
+/* "Contrast increased" was ignored entirely: the pad fill, label, border and
+   the step grid measured byte-identical with the preference on. The two hairlines
+   that carry the instrument's structure go to the full on-surface role, and the
+   accent states to on-surface-variant text, which clears 7:1 in both themes. */
+@media (prefers-contrast: more) {
+  .pad {
+    border-color: var(--md-sys-color-on-surface);
+  }
+
+  .pad-name,
+  .pad-note,
+  .pad-index,
+  .supporting-text {
+    color: var(--md-sys-color-on-surface);
+  }
+
+  .sequence-cell {
+    border-color: var(--md-sys-color-on-surface);
+  }
+
+  .sequence-cell.beat {
+    border-inline-start-color: var(--md-sys-color-on-surface);
+  }
+
+  .sequence-cell.current {
+    outline: 2px solid var(--md-sys-color-on-surface);
+    outline-offset: -2px;
+  }
+
+  .project-row-current {
+    outline: 2px solid var(--md-sys-color-primary);
+    outline-offset: -2px;
+  }
+}
+
 
 /* Forced colours replace every background fill with Canvas and drop shadows, so
    the states that were carried by colour alone disappeared: a filled step and an
@@ -1169,9 +1256,18 @@ m3e-button.recording m3e-icon {
     border-color: Highlight;
   }
 
+  /* The bar's start edge told the beats apart; its colour did not survive, so
+     every cell became the same 1 px black lattice. Marking the bar with a
+     background keeps the divider without relying on a border colour the OS
+     rewrites. */
   .sequence-cell.beat {
     border-inline-start-width: 3px;
+  }
+
+  .sequence-cell.beat:not(.filled):not(.current) {
+    forced-color-adjust: none;
     border-inline-start-color: CanvasText;
+    background: color-mix(in srgb, CanvasText 12%, Canvas);
   }
 
   .sequence-cell.filled {

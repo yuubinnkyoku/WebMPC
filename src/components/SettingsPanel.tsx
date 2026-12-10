@@ -118,6 +118,15 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
             }}
           />
         </div>
+        <m3e-divider></m3e-divider>
+        {/* Chrome granted persistent storage only on heuristics the app cannot
+            show, so a user whose browser evicts the origin had no way to learn
+            that the only copy of their work could disappear. Say where it lives
+            and that the export is the copy that survives. */}
+        <m3e-heading variant="title" size="small" level={3}>
+          {t("settings.storage")}
+        </m3e-heading>
+        <p className="supporting-text">{t("settings.storageHint")}</p>
       </div>
     </m3e-card>
   );

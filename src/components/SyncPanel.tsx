@@ -24,6 +24,9 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
   const [remoteProjects, setRemoteProjects] = useState<RemoteProjectSummary[]>([]);
   const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | undefined>();
+  // Browser support for the events is universal, but a failed sync while the
+  // device is offline used to read as a PocketBase problem. Reflect the link.
+  const [online, setOnline] = useState(() => (typeof navigator === "undefined" ? true : navigator.onLine !== false));
 
   const refreshLastSyncedAt = useCallback(async (nextProjectId = projectId) => {
     if (!nextProjectId) {
@@ -37,6 +40,17 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
   useEffect(() => {
     void refreshLastSyncedAt(projectId);
   }, [projectId, refreshLastSyncedAt, sync.message]);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine !== false);
+    update();
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => {
+      window.removeEventListener("online", update);
+      window.removeEventListener("offline", update);
+    };
+  }, []);
 
   async function login() {
     try {
@@ -100,7 +114,12 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
       </PanelHeader>
       <div slot="content" className="panel-stack">
         <p aria-live="polite">{t(sync.message.key, sync.message.params)}</p>
-        <p className="supporting-text">{lastSyncedAt !== undefined ? t("sync.lastSynced", { time: formatTimestamp(lastSyncedAt) }) : t("sync.notSynced")}</p>
+        {online ? null : <p className="supporting-text sync-offline">{t("sync.offline")}</p>}
+        <p className="supporting-text">
+          {lastSyncedAt !== undefined
+            ? t("sync.lastSynced", { time: formatTimestamp(lastSyncedAt) })
+            : t(online ? "sync.notSynced" : "sync.notSyncedOffline")}
+        </p>
         {sync.configured && !sync.signedIn ? (
           <div className="panel-stack">
             <TextField label={t("sync.email")} type="email" autoComplete="username" value={email} onChange={setEmail} />
