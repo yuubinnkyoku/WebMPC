@@ -13,6 +13,9 @@
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fef7ff" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />
     <title>WebMPC — ローカルファースト・サンプラー</title>
+    <!-- Classic script, not part of the bundle: it has to run when the module
+         graph does not, and turn the endless spinner into a stated failure. -->
+    <script async src="/boot-watchdog.js"></script>
   </head>
   <body>
     <!-- Static boot shell: the module bundle takes seconds to parse on a slow

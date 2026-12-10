@@ -418,3 +418,43 @@ Found, not changed here (with the reason):
 - The single 967 KB chunk stays: profiling shows the app reaches FCP 644 ms and
   is interactive at ~1.1 s at 4× CPU locally, so the remaining cost is download
   on a slow link, which code splitting only moves.
+
+## Evaluation round 10 (2026-12-10)
+
+Three lenses new to this project: a cold start under real bandwidth throttling
+and the offline/update lifecycle, tablet-landscape touch ergonomics, and a
+30-minute soak that watches heap, listeners and storage instead of one fresh
+session. Verdicts: PASS-WITH-ISSUES (1 major, 3 minor), PASS-WITH-ISSUES (1
+major), PASS (2 minor). No blocker.
+
+| Change | Measurement |
+| --- | --- |
+| The stylesheet is inlined into `index.html` at build time (`inlineStylesheet` in `vite.config.ts`) | It was a render-blocking request *of its own*, so first paint waited for a second round trip. Against a gzip server that mirrors the production nginx: FCP at 400 kbps / 400 ms RTT fell from **1 328 ms to 1 116 ms** and at 1 600 kbps from 1 008 ms to 908 ms (median of 3). The document carries 10.8 KB gzip; no CSS file is emitted or precached; the app boots under the production `Content-Security-Policy` with the inline `<style>` (16 pads, 0 console messages, 0 violations), because `style-src` already allows `'unsafe-inline'`. |
+| `public/boot-watchdog.js` turns an endless spinner into a stated failure | With the bundle request reset, the shell showed 「アプリを読み込めませんでした。通信状況を確認して、再読み込みしてください。」 in `role="alert"` with a focused 再読み込み button at **1.2 s**; with the request held open forever it appeared at **12.2 s**; a slow-but-successful load at 400 kbps (app mounted 5.7 s) never showed it. Pressing the button reloaded and mounted the app. The script is classic and separate because it has to run when the module graph does not; `load` + 4 s and a 12 s timer are the two backstops, and both stand down if `#root` has children. |
+| `icons/apple-touch-icon-180.png` joined the precache | It was referenced by `index.html` and missing from the service worker: offline, every other shell asset answered 200 and this one failed. Measured offline after one online visit: icon 200, `boot-watchdog.js` 200, `sample-worklet.js` 200, 16 pads rendered. |
+| The boot shell's failure state is the one place a native button is unavoidable | The Material button ships in the bundle that just failed, so the retry control is a native `<button>` with token metrics; recorded here as an exception. |
+
+Found, not changed here (with the reason):
+
+- **Play/Record sits 253–473 px below the first paint on every tablet-landscape
+  size** (1 073 px document-Y at 768–820 tall, 1 183 at 1 112×834). The round-3
+  entry claimed a height cap that would keep the sequencer on screen at
+  1366×768; the rule that shipped caps the surface's *width* to 600 px instead,
+  so the condition it was meant to remove is still measurable. Fixing it means
+  either putting the transport above the pads or shrinking the instrument to
+  ~70 px pads — both reorder or resize the primary surface, which is a
+  `/redesign` decision, not a normalization. Candidate for that pass: a compact
+  transport row pinned under the app bar at `max-height: 820px`.
+- **A new service worker takes over silently.** `registerType: "autoUpdate"`
+  activates immediately, the open tab keeps the old build and nothing tells the
+  user. Prompting needs a notice with a reload action, i.e. a new control.
+- **Deleted projects leave Chromium's IndexedDB pages behind** (`storage.estimate()`
+  2.96 MB → 5.48 MB while every store holds 0 records; deleting the database
+  released 1.39 MB). Our own re-measure shows the heap grows ~550 KB per
+  create-delete cycle even when no sample was ever imported, so this is not the
+  decoded-buffer path the soak pointed at; attributing it needs a heap-snapshot
+  diff, which is the next soak run's first job.
+- **The preview server does not compress.** Every "slow network" number taken
+  against :5300 is missing the nginx gzip the product actually serves (973 KB
+  instead of 232 KB of script). This round measured against a gzip server on
+  :5310 for that reason; future network lenses should do the same.
