@@ -4,10 +4,10 @@ import { useT } from "../i18n/useT";
 import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
 import { sequencer } from "../services/sequencer";
-import { deleteSample, getSampleBlob, importSample, patchPad } from "../services/storage";
+import { deleteSample, getSampleBlob, importSample, patchPad, updateSampleDuration } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
-import { canDecodeAudioBlob } from "../utils/audioDecode";
+import { probeAudioBlob } from "../utils/audioDecode";
 import { formatBytes, formatDurationMs } from "../utils/format";
 import { parseOptionalNumberInput, parseRequiredNumberInput } from "../utils/numberInput";
 import { formatSampleName } from "../utils/sampleLoadMessage";
@@ -31,6 +31,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
   const [confirmDeleteSample, setConfirmDeleteSample] = useState(false);
+  const [trimError, setTrimError] = useState<"start" | "end" | undefined>(undefined);
   const [chokeDraft, setChokeDraft] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
   const sampleSelect = useRef<HTMLSelectElement>(null);
@@ -72,9 +73,13 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
         // OfflineAudioContext so a corrupt file is rejected now instead of
         // being announced as imported and failing only when audio starts.
         const blob = await getSampleBlob(sample.id);
-        if (!blob || !(await canDecodeAudioBlob(blob))) {
+        const probe = blob ? await probeAudioBlob(blob) : { decodable: false };
+        if (!probe.decodable) {
           await reject();
           return;
+        }
+        if (probe.durationMs !== undefined) {
+          await updateSampleDuration(sample.id, Math.round(probe.durationMs));
         }
       }
       if (pad) await patchPad(pad.id, { sampleId: sample.id });
@@ -85,8 +90,29 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
     }
   }
 
+  useEffect(() => {
+    setTrimError(undefined);
+  }, [pad?.id]);
+
   async function updatePad(updates: Partial<Pad>) {
     if (!pad) return;
+    const durationMs = assignedSample?.durationMs;
+    if (updates.startMs !== undefined || "endMs" in updates) {
+      const nextStart = updates.startMs ?? pad.startMs;
+      const nextEnd = "endMs" in updates ? updates.endMs : pad.endMs;
+      if (nextEnd !== undefined && nextEnd <= nextStart) {
+        setTrimError("end");
+        return;
+      }
+      if (durationMs !== undefined && nextStart >= durationMs) {
+        setTrimError("start");
+        return;
+      }
+      if (durationMs !== undefined && nextEnd !== undefined && nextEnd > durationMs) {
+        updates = { ...updates, endMs: durationMs };
+      }
+      setTrimError(undefined);
+    }
     try {
       await patchPad(pad.id, updates);
       await onRefresh();
@@ -182,8 +208,26 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
             <NumberField label={t("sample.field.gain")} value={pad.gain} min={0} max={1.5} step={0.05} onChange={(gain) => void updatePad({ gain })} />
             <NumberField label={t("sample.field.pan")} value={pad.pan} min={-1} max={1} step={0.05} onChange={(pan) => void updatePad({ pan })} />
             <NumberField label={t("sample.field.pitch")} value={pad.pitch} min={-24} max={24} step={1} onChange={(pitch) => void updatePad({ pitch })} />
-            <NumberField label={t("sample.field.start")} value={pad.startMs} min={0} max={600000} step={10} onChange={(startMs) => void updatePad({ startMs })} />
-            <NumberField label={t("sample.field.end")} value={pad.endMs ?? 0} min={0} max={600000} step={10} onChange={(endMs) => void updatePad({ endMs: endMs > 0 ? endMs : undefined })} />
+            <NumberField
+              label={t("sample.field.start")}
+              value={pad.startMs}
+              min={0}
+              max={600000}
+              step={10}
+              error={trimError === "start"}
+              errorText={t("sample.trimStartError")}
+              onChange={(startMs) => void updatePad({ startMs })}
+            />
+            <NumberField
+              label={t("sample.field.end")}
+              value={pad.endMs ?? 0}
+              min={0}
+              max={600000}
+              step={10}
+              error={trimError === "end"}
+              errorText={t("sample.trimEndError")}
+              onChange={(endMs) => void updatePad({ endMs: endMs > 0 ? endMs : undefined })}
+            />
             <OptionalNumberField label={t("sample.field.note")} value={pad.midiNote} min={0} max={127} step={1} onChange={(midiNote) => void updatePad({ midiNote })} />
           </div>
           <TextField
@@ -199,6 +243,8 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
             }}
           />
           <SwitchField label={t("sample.field.oneShot")} checked={pad.oneShot} onChange={(oneShot) => void updatePad({ oneShot })} />
+          <p className="supporting-text">{t("sample.paramHints")}</p>
+          <p className="supporting-text">{t("sample.gestureHints")}</p>
         </div>
       </m3e-card>
       {confirmDeleteSample && assignedSample ? (
@@ -232,7 +278,25 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
 // write, and leaving the field commits at once.
 const COMMIT_DELAY_MS = 500;
 
-function NumberField({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (value: number) => void }) {
+function NumberField({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+  error,
+  errorText
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+  error?: boolean;
+  errorText?: string;
+}) {
   const [draft, setDraft] = useState(String(value));
   const pending = useRef<number | undefined>(undefined);
   const queued = useRef<number | undefined>(undefined);
@@ -242,6 +306,10 @@ function NumberField({ label, value, min, max, step, onChange }: { label: string
   useEffect(() => {
     setDraft(String(value));
   }, [value]);
+
+  useEffect(() => {
+    if (error) setDraft(String(value));
+  }, [error, value]);
 
   // A queued edit must survive the field going away with the panel.
   useEffect(
@@ -271,6 +339,8 @@ function NumberField({ label, value, min, max, step, onChange }: { label: string
       min={min}
       max={max}
       step={step}
+      error={error}
+      errorText={errorText}
       onChange={(next) => {
         setDraft(next);
         commit(next);

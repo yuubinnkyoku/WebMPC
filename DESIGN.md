@@ -698,3 +698,26 @@ Found, not changed here:
 - The residual visual lag between the worklet trigger message and the painted column was not separately proven after the rAF change; the playhead rate and phase were.
 
 Destructive-dialog safety held up: both dialogs focus キャンセル first (the danger button is never initial), 12 Tabs and 12 Shift+Tabs never leave the dialog, immediate Enter/Space do not delete, Escape and scrim clicks cancel and restore focus to the opener, double-click opens one dialog, sample deletion leaves no dangling `sampleId`, and a colliding import keeps the existing project and appends `… 2`.
+
+## Evaluation round 17 (2026-12-11)
+
+Three lenses that had not been used before: a 19-format audio import matrix, project/sample names and exported file names, and the sample/pad parameter editor. No blocker, four majors, thirteen minors. All four majors and the cheap minors are fixed; the rest are recorded below.
+
+| Decision | Evidence |
+|---|---|
+| Importing before Start audio records the real length | The import probe now returns the decoded duration, so a 0.5 s WAV imported with audio stopped stored `durationMs = 500` immediately (was `長さ不明` until the first Start audio for all 19 formats). |
+| A second error replaces the first banner | The banner was keyed per error to re-announce identical messages, and keyed replacement left stale copies: three failed imports produced two `.error-region` elements that survived re-renders until reload. The banner is now a stable node; a hidden assertive `role="alert"` clears and re-sets the message. Measured: three failures → 1 region, dismiss → 0, hidden alert carries the message. |
+| Trim fields reject what cannot play | Start 5000 ms on a 0.5 s sample was stored and posted to the worklet, producing silence; End 100 with Start 200 did the same. Both are now rejected, the stored value is kept, and the field shows `aria-invalid` with 「開始位置はサンプルの長さより前にしてください。」 / 「終了位置は開始位置より後にしてください。」 and resets to the stored value. End 2000 ms on the 0.5 s sample clamps to 500 instead of being stored verbatim; the End label says 0 means "to the end". |
+| Ranges and gestures are written down | The panel now states pitch −24〜24, gain 0〜1.5, pan −1〜1, that the same choke group cuts, and that a one-shot plays to its end after release. |
+| Names survive the export round trip | The name inputs cap at 120 characters; import reserves room for the suffix and the ` 2` counter (a 120-character name imports as 116 characters ending 「（読み込み）」, then 118 ending 「（読み込み） 2」); the export slug caps at 80 code points and prefixes Windows device names (`CON` → `_con.webmpc.json`, matching what Chromium saves). |
+
+Found, not changed here:
+
+- **Importing the same file twice creates two sample rows and two blobs** (3 rows/3 blobs after mono → stereo → identical stereo, 86.2 KB duplicated). Deduplicating by the stored SHA-256 is a data-model decision, not a theme fix.
+- **A truncated WAV is accepted** and imported as its decodable 90 ms with a success toast; it is a partially valid file, not a decode failure.
+- **A 1-sample WAV shows `長さ不明`** (`durationMs = 0`), no NaN.
+- **No waveform or trim marker**, and **no reset** for pad parameters: the panel is 528×850 px with no canvas/svg/audio element, and restoring defaults took 20 UI actions.
+- **Two projects with the same name produce identical delete-dialog text**, so the copy cannot say which copy is being deleted (deletion uses the right id; a display name or timestamp would be needed).
+- **Choke did not demonstrably cut a 4 s voice in the evaluator's five runs**; the worklet path reviews correctly (it stops voices of the same choke group at the new trigger), so this is left unresolved rather than claimed fixed.
+
+Held up: all 19 matrix formats (8/16/24/32-bit float, 8–96 kHz, mono/stereo) imported and posted triggers with durations within 3 ms; corrupt text-as-WAV and zero-data WAV left 0 sample rows and an empty pad with the file name in the error; invalid Windows characters and path traversal were slugged out; a 141-character toast stayed 358×70 px at 390.

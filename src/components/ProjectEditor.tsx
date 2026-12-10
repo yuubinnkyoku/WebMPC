@@ -174,7 +174,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
             <p className="supporting-text">{t("project.savedLocally")}</p>
           </div>
           <div className="project-fields">
-            <TextField label={t("project.name")} value={draftName} onChange={setDraftName} onBlur={() => void saveProjectMetadata({ name: draftName })} onKeyDown={saveOnEnter} />
+            <TextField label={t("project.name")} maxLength={120} value={draftName} onChange={setDraftName} onBlur={() => void saveProjectMetadata({ name: draftName })} onKeyDown={saveOnEnter} />
             <TextField
               label={t("project.bpm")}
               type="number"

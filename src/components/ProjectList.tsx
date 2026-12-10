@@ -114,6 +114,7 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }:
           <div className="new-project">
             <TextField
               label={t("projects.newName")}
+              maxLength={120}
               inputRef={nameInput}
               value={name}
               onChange={(value) => {

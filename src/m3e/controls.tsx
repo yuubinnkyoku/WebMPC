@@ -22,6 +22,7 @@ type TextFieldProps = {
   min?: number;
   max?: number;
   step?: number;
+  maxLength?: number;
   placeholder?: string;
   autoComplete?: string;
   disabled?: boolean;
@@ -35,7 +36,7 @@ type TextFieldProps = {
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-export function TextField({ label, value, onChange, type = "text", min, max, step, placeholder, autoComplete, disabled, inputRef, error, supportingText, errorText, onBlur, onKeyDown }: TextFieldProps) {
+export function TextField({ label, value, onChange, type = "text", min, max, step, maxLength, placeholder, autoComplete, disabled, inputRef, error, supportingText, errorText, onBlur, onKeyDown }: TextFieldProps) {
   const id = useId();
   const helper = error && errorText ? errorText : supportingText;
 
@@ -52,6 +53,7 @@ export function TextField({ label, value, onChange, type = "text", min, max, ste
         min={min}
         max={max}
         step={step}
+        maxLength={maxLength}
         placeholder={placeholder}
         autoComplete={autoComplete}
         disabled={disabled}

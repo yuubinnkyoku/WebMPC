@@ -3,7 +3,7 @@ import type { ExportedProject, MidiMapping, Pad, Project, Sample, SequenceEvent,
 import { dataUrlToBlob, blobToDataUrl, downloadJson, isAudioDataUrl } from "../utils/file";
 import { makeId } from "../utils/id";
 import { stripProjectRemoteId, stripSampleRemoteFileId } from "../utils/localSyncMetadata";
-import { nextAvailableName, normalizeProjectName } from "../utils/projectName";
+import { importedProjectName, nextAvailableName } from "../utils/projectName";
 import { findMissingSampleBlobNames } from "../utils/remoteSamples";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
 import { db, getMidiMappings, getSequenceEvents, getSequencePattern, replaceProjectBundle } from "./storage";
@@ -54,8 +54,14 @@ export function formatProjectExportFilename(projectName: string): string {
     .normalize("NFKC")
     .replaceAll(/[^\p{L}\p{N}_]+/gu, "-")
     .replaceAll(/^-+|-+$/g, "")
-    .toLowerCase();
-  return `${slug || "webmpc"}.webmpc.json`;
+    .toLowerCase()
+    // A 200-character Japanese name is 600 bytes on disk; 80 code points stay
+    // under the common 255-byte limit even with the extension.
+    .slice(0, 80);
+  // Windows refuses CON, PRN, AUX, NUL, COM1-9 and LPT1-9 as file names, and
+  // Chromium rewrites them silently. Prefix so the toast names the real file.
+  const reserved = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(slug);
+  return `${reserved ? `_${slug}` : slug || "webmpc"}.webmpc.json`;
 }
 
 export async function importProjectFile(file: File): Promise<Project> {
@@ -66,7 +72,7 @@ export async function importProjectFile(file: File): Promise<Project> {
     ...stripProjectRemoteId(parsed.project),
     id: makeId("project"),
     name: nextAvailableName(
-      normalizeProjectName(`${parsed.project.name}${t("project.importSuffix")}`),
+      importedProjectName(parsed.project.name, t("project.importSuffix")),
       (await db.projects.toArray()).map((item) => item.name)
     ),
     createdAt: now,

@@ -767,7 +767,8 @@ describe("local storage and project bundles", () => {
 
     expect(importedProject.id).not.toBe(project.id);
     expect(importedProject.remoteId).toBeUndefined();
-    expect(importedProject.name).toHaveLength(120);
+    expect(importedProject.name.length).toBeLessThanOrEqual(120);
+    expect(importedProject.name.endsWith(t("project.importSuffix"))).toBe(true);
     expect(importedProject.createdAt).toBeGreaterThanOrEqual(beforeImport);
     expect(importedProject.updatedAt).toBeGreaterThanOrEqual(beforeImport);
     expect(importedSamples).toHaveLength(1);
@@ -899,6 +900,9 @@ describe("local storage and project bundles", () => {
     expect(formatProjectExportFilename("  Live Set!  ")).toBe("live-set.webmpc.json");
     expect(formatProjectExportFilename("テスト Kit ０１")).toBe("テスト-kit-01.webmpc.json");
     expect(formatProjectExportFilename("!!!")).toBe("webmpc.webmpc.json");
+    // Windows refuses these; Chromium silently rewrites the download.
+    expect(formatProjectExportFilename("CON")).toBe("_con.webmpc.json");
+    expect(formatProjectExportFilename("x".repeat(200))).toBe(`${"x".repeat(80)}.webmpc.json`);
   });
 
   it("rejects malformed project bundles before importing", async () => {

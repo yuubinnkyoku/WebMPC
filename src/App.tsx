@@ -38,6 +38,7 @@ export default function App() {
   // twice in a row is still announced twice.
   const noticeText = notice ? t(notice.key, notice.params) : "";
   const [announcement, setAnnouncement] = useState("");
+  const [errorAnnouncement, setErrorAnnouncement] = useState("");
   useEffect(() => {
     if (!noticeText) {
       setAnnouncement("");
@@ -47,6 +48,20 @@ export default function App() {
     const timer = window.setTimeout(() => setAnnouncement(noticeText), 50);
     return () => window.clearTimeout(timer);
   }, [notice?.id, noticeText]);
+
+  // The visible banner no longer remounts (a keyed banner left stale copies in
+  // the DOM); the same node clears and re-sets its text so a repeated error is
+  // still announced assertively.
+  useEffect(() => {
+    if (!error) {
+      setErrorAnnouncement("");
+      return;
+    }
+    const text = "key" in error ? t(error.key, error.params) : error.text;
+    setErrorAnnouncement("");
+    const timer = window.setTimeout(() => setErrorAnnouncement(text), 50);
+    return () => window.clearTimeout(timer);
+  }, [error, errorId, t]);
 
   // Keep the field being typed in above the on-screen keyboard, and publish the
   // keyboard height so the snackbar can move above it instead of covering it.
@@ -158,13 +173,18 @@ export default function App() {
       <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </span>
+      {errorAnnouncement ? (
+        <span className="visually-hidden" role="alert" aria-live="assertive" aria-atomic="true">
+          {errorAnnouncement}
+        </span>
+      ) : null}
       <m3e-app-bar className="app-bar" role="banner">
         <span slot="title">WebMPC</span>
         <span slot="subtitle">{t("app.subtitle")}</span>
         {loading ? <m3e-loading-indicator slot="trailing" aria-label={t("app.loadingProjects")} /> : null}
       </m3e-app-bar>
       {error ? (
-        <div className="error-region" role="alert" key={errorId}>
+        <div className="error-region">
           <m3e-callout variant="error" className="error-callout">
             <m3e-icon slot="icon" name="error"></m3e-icon>
             <span slot="label">{t("app.errorTitle")}</span>
