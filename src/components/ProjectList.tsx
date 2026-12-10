@@ -119,7 +119,7 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }:
             />
             {/* The write takes ~450 ms on a slow device; without a pending
                 state the press looks ignored and invites a second one. */}
-            <m3e-button variant="filled" onClick={() => void create()} disabled={creating} aria-busy={creating || undefined}>
+            <m3e-button variant="tonal" onClick={() => void create()} disabled={creating} aria-busy={creating || undefined}>
               <m3e-icon slot="icon" name="add"></m3e-icon>
               {/* Both labels occupy one grid cell so the button keeps the wider
                   width while it works, instead of jumping 25 px and back. */}

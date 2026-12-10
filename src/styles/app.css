@@ -477,6 +477,9 @@ m3e-button-segment {
 m3e-snackbar {
   --m3e-snackbar-max-width: calc(100vw - 32px);
   --m3e-snackbar-min-width: 0;
+  /* The library anchors the toast to 100vh. When the keyboard only shrinks the
+     visual viewport, that anchor is behind the keyboard; lift it by the inset. */
+  --m3e-snackbar-margin: calc(var(--md-sys-measurement-space200) + var(--app-keyboard-inset, 0px));
 }
 
 .project-fields {
@@ -535,6 +538,13 @@ m3e-snackbar {
   white-space: nowrap;
 }
 
+@media (max-width: 360px) {
+  .project-row-date {
+    font-size: var(--md-sys-typescale-label-small-size);
+    line-height: var(--md-sys-typescale-label-small-line-height);
+  }
+}
+
 .project-row-current {
   --m3e-list-item-container-color: var(--md-sys-color-secondary-container);
   --m3e-list-item-label-text-color: var(--md-sys-color-on-secondary-container);
@@ -550,15 +560,15 @@ m3e-snackbar {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
   /* Pads are square; without a ceiling a wide row turns them into huge blocks.
-     Centre the surface so the card does not end in a dead band on wide screens. */
+     The instrument stays 760px and starts on the same left edge as the panels. */
   width: 100%;
   max-width: 760px;
-  margin-inline: auto;
+  margin-inline: 0;
 }
 
 #pad-grid-hint {
   max-width: 760px;
-  margin-inline: auto;
+  margin-inline: 0;
 }
 
 /* The first thing a new project needs is a sound, but the sample card sits
@@ -570,7 +580,7 @@ m3e-snackbar {
   gap: 12px;
   width: 100%;
   max-width: 760px;
-  margin-inline: auto;
+  margin-inline: 0;
   padding: 12px 16px;
   border-radius: var(--md-sys-shape-corner-medium);
   background: var(--md-sys-color-surface-container-high);
@@ -597,8 +607,10 @@ m3e-snackbar {
    the middle: three different left and right edges in one card. */
 .pad-panel .panel-header {
   width: 100%;
-  max-width: 760px;
-  margin-inline: auto;
+  /* The header keeps the full card width so the bank control lands on the same
+     right edge as the transport below; only the instrument is capped. */
+  max-width: none;
+  margin-inline: 0;
 }
 
 /* On a short laptop screen, keep the whole pad surface reachable by page scroll.
@@ -1022,6 +1034,14 @@ m3e-button.recording m3e-icon {
   letter-spacing: var(--md-sys-typescale-body-medium-tracking);
 }
 
+/* At 280 px of visible height the default 48 px dialog margin left a 30 px
+   message scroller that cut the second line mid-glyph. Use the height. */
+@media (max-height: 360px) {
+  m3e-dialog {
+    --m3e-dialog-max-height: calc(100dvh - 16px);
+  }
+}
+
 .dialog-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1039,7 +1059,9 @@ m3e-button.recording m3e-icon {
      instrument starts at the same place whether there is one project or twenty. */
   .project-rail {
     position: static;
-    max-height: 40dvh;
+    /* A 40dvh cap is 120 px on a 300 px-tall keyboard viewport: the field and
+       作成 no longer fit together. Keep enough room for the create row. */
+    max-height: max(40dvh, 200px);
     overflow-y: auto;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
@@ -1080,15 +1102,7 @@ m3e-button.recording m3e-icon {
     line-height: var(--md-sys-typescale-label-small-line-height);
   }
 
-  /* The toast is 344 px wide by default, which is wider than a 320 px viewport at
-   400 % zoom: it ran 24 px off-screen and its hit area covered four controls.
-   The library exposes its width tokens, so let it shrink to the viewport. */
-m3e-snackbar {
-  --m3e-snackbar-max-width: calc(100vw - 32px);
-  --m3e-snackbar-min-width: 0;
-}
-
-.project-fields {
+  .project-fields {
     grid-template-columns: minmax(0, 1fr) 96px;
   }
 

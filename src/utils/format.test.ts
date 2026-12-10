@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatBytes, formatDurationMs, formatTimeOfDay, formatTimestamp } from "./format";
+import { formatBytes, formatDurationMs, formatShortDate, formatTimeOfDay, formatTimestamp } from "./format";
 
 describe("format utilities", () => {
   it("formats byte counts", () => {
@@ -26,5 +26,18 @@ describe("format utilities", () => {
     expect(formatTimeOfDay(undefined)).toBe("Unknown time");
     expect(formatTimeOfDay(Number.POSITIVE_INFINITY)).toBe("Unknown time");
     expect(formatTimeOfDay(Date.parse("2026-06-13T00:00:00Z"))).not.toBe("Unknown time");
+  });
+
+  it("uses the browser's English date order", () => {
+    const timestamp = Date.parse("2026-12-10T12:00:00Z");
+    const original = navigator.language;
+    try {
+      Object.defineProperty(navigator, "language", { value: "en-GB", configurable: true });
+      expect(formatShortDate(timestamp)).toBe("10/12/2026");
+      Object.defineProperty(navigator, "language", { value: "en-US", configurable: true });
+      expect(formatShortDate(timestamp)).toBe("12/10/2026");
+    } finally {
+      Object.defineProperty(navigator, "language", { value: original, configurable: true });
+    }
   });
 });

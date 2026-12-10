@@ -29,8 +29,21 @@ export function AppSnackbar() {
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") dismissNotice();
     }
+    // A toast anchored to the bottom of the layout viewport sits on the field
+    // being edited once the keyboard opens. Editing outranks the message, and
+    // it has already been announced by the persistent live region.
+    function onFocusIn(event: FocusEvent) {
+      const target = event.target;
+      if (target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)) {
+        dismissNotice();
+      }
+    }
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    document.addEventListener("focusin", onFocusIn);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.removeEventListener("focusin", onFocusIn);
+    };
   }, [dismissNotice]);
 
   if (!notice) return null;

@@ -45,5 +45,9 @@ export function formatTimeOfDay(timestamp: number | undefined, fallback?: string
 }
 
 function localeTag(): string {
-  return getActiveLocale() === "ja" ? "ja-JP" : "en-US";
+  if (getActiveLocale() === "ja") return "ja-JP";
+  // Respect the browser's English variant (en-GB dates are day-first); only a
+  // non-English browser with the app forced to English falls back to en-US.
+  const preferred = typeof navigator === "undefined" ? "" : navigator.language;
+  return preferred.toLowerCase().startsWith("en") ? preferred : "en-US";
 }

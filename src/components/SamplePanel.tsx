@@ -50,11 +50,19 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
       // there. Decoding it here as well doubled the cost of an import
       // (measured 277 ms at 1x CPU for a 5 MB file).
       const sample = await importSample(projectId, file);
-      await audioEngine.loadSample(sample).catch(() => {
+      try {
+        await audioEngine.loadSample(sample);
+      } catch {
         if (audioEngine.state.ready) {
-          setError({ key: "error.sample.importedNotLoaded", params: { name: formatSampleName(sample.name) } });
+          // A file the engine cannot decode is not a sample: keeping it left a
+          // dead row and a pad that looked assigned but never sounded, while
+          // the success toast contradicted the error banner.
+          await deleteSample(sample.id).catch(() => undefined);
+          await onRefresh();
+          setError({ key: "error.sample.decode", params: { name: formatSampleName(sample.name) } });
+          return;
         }
-      });
+      }
       if (pad) await patchPad(pad.id, { sampleId: sample.id });
       await onRefresh();
       showNotice({ key: "snackbar.sampleImported", params: { name: formatSampleName(sample.name) } });

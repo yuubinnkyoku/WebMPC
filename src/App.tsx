@@ -10,6 +10,7 @@ import { useAppStore } from "./store/useAppStore";
 import type { Pad, Project, Sample } from "./types/models";
 import { removeBootShell } from "./utils/bootShell";
 import { ProjectRefreshCoordinator } from "./utils/projectSelection";
+import { installVisualViewportHandling } from "./utils/visualViewport";
 
 export default function App() {
   const t = useT();
@@ -46,6 +47,10 @@ export default function App() {
     const timer = window.setTimeout(() => setAnnouncement(noticeText), 50);
     return () => window.clearTimeout(timer);
   }, [notice?.id, noticeText]);
+
+  // Keep the field being typed in above the on-screen keyboard, and publish the
+  // keyboard height so the snackbar can move above it instead of covering it.
+  useEffect(() => installVisualViewportHandling(), []);
 
   const refresh = useCallback(async (preferredProjectId?: string) => {
     const request = refreshCoordinator.current.begin(preferredProjectId);

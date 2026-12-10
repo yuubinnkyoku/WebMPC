@@ -512,7 +512,7 @@ Found, not changed here:
   with a listbox, i.e. a new control.
 - **Two filled primaries remain pre-project** (`作成`, `オーディオを開始`). The
   documented first step is the audio gesture, and both are in different regions;
-  demoting one is a hierarchy decision for `/redesign`.
+  demoting one is a hierarchy decision for `/redesign`. (Fixed in round 12.)
 - **The 390 px app bar keeps only the wordmark**, the tagline is hidden by
   `max-width: 600px`. A first-time mobile user gets no descriptor; restoring it
   needs a shorter string or a second line, which is a content decision.
@@ -536,3 +536,56 @@ Verification: `bun install --frozen-lockfile`, `typecheck`, `lint`, `build`
 preview (320/390/768/1280/1920/2560 × light/dark) each showed 16 pads, 256 step
 cells, 0 px document overflow, no error banner, no console error, and no boot
 shell; an offline reload after one online visit still rendered 16 pads.
+
+## Evaluation round 12 (2026-12-10)
+
+Three lenses not used before: English locale quality and typography, the
+on-screen keyboard shrinking the visible viewport, and a screenshot-only review
+of visual hierarchy and composition. Verdicts: PASS-WITH-ISSUES (1 major, 7
+minor), PASS-WITH-ISSUES (2 major, 2 minor), PASS-WITH-ISSUES (6 major, 8
+minor). Both keyboard majors and the English major were fixed and re-measured;
+the composition majors that need a section reorder remain redesign notes.
+
+| Change | Measurement |
+| --- | --- |
+| A file the audio engine cannot decode is now one error, not a success plus an error | Importing a corrupt WAV showed `Imported corrupt.wav.` and the decode banner together, kept the sample in the library and left pad A1 assigned to it. Now the sample is removed in the same pass, the pad stays `Empty`, the selector has no entry, and the only message is `Could not decode corrupt.wav as audio. The file may be corrupt.` Reproduced twice on fresh profiles, 0 console errors. |
+| `visualViewport` keeps the focused field inside the visible area | At 390×844 the focused BPM field sat at 635.6–662.8. Shrinking to 390×340 left it at 361.6–388.8 with `scrollY` still 0. After the handler: **156.8–184.0** with `scrollY` 364, fully inside `visualViewport.height` 340. The handler scrolls by `rect.top − centre` rather than `scrollIntoView`, so it also works when the browser pans the visual viewport instead of resizing the layout. |
+| The snackbar moves above the keyboard and yields to a focused field | With the creation toast up, focusing BPM and shrinking to 340 left the toast at 275–324 over the field at 269.8–297, and **15/15** hit points resolved to `m3e-snackbar`. The margin now adds `--app-keyboard-inset` (the library anchors to `100vh`), and any focus in an input/select dismisses the toast: the same state has **no snackbar** and 3/3 hit points resolve to `INPUT`. |
+| The delete dialog uses the visible height | At 320×280 the message scroller was 30 px for 46 px of text. `--m3e-dialog-max-height: calc(100dvh - 16px)` below 360 px height gives **46/46** and the full two lines. |
+| The project rail keeps the create row reachable with the IME up | At 320×300 the rail capped at 120 px while its content was 315 px: the field showed but 作成 sat below the clipped edge. `max-height: max(40dvh, 200px)` gives a 200 px rail and the button at 231–271, inside the 300 px screen. |
+| English dates follow the browser's English variant | `format.ts` mapped every non-Japanese locale to `en-US`, so en-GB showed `12/10/2026`. It now uses `navigator.language` when it is English: en-GB measures **10/12/2026**, en-US stays 12/10/2026, and a unit test covers both plus the ja fallback. |
+| The rail field label fits its English field | `New project name` measured 103 px of text in a 97 px label at 1280 and clipped to `New project na…`. The label is now `Project name` (**74 px** in a 129 px field); the project list date at 320 measures 71/71 with the 11 px label size instead of ellipsizing the year. |
+| Copy follows the Material content rules | `Samples card` → `Sample card` (the heading is singular), `Import / Export` → `Import and export`, hyphen ranges → en dashes (`20–300`, `1–4`), and the five `...` status strings use ``…`` in both languages. |
+| One filled primary per screen, and the pad card shares the left axis | At 1280 the pad title and grid sat at x=428 while Sequence, Sample and Settings started at 369; the header card was the only tinted surface. The header now spans the card (bank control right edge 1 188 → **1 247**, matching the transport) and the 760 px instrument is left-aligned at **369**. The project header is outlined, the rail create and audio restart are tonal, and the empty-state create is the only filled button above the fold: **1** pre-project, **0** once a project and audio exist (Play is below the fold). |
+
+Found, not changed here:
+
+- **The instrument stays a 760 px cap.** The composition review wanted the pad
+  grid to fill the 1 232 px card, which would grow a pad from 178 to 296 px;
+  four rows would then be 1 184 px tall and push the sequencer two screens down.
+  The cap is deliberate; the alignment around it is fixed.
+- **The sample card still sits below the sequencer** (1 968 px below the pad in
+  the reviewed state). The round-11 callout gives an import action at the pad
+  surface, but moving the card itself is a section reorder. The right column's
+  730 px gap between MIDI and Settings is part of the same reorder.
+- **Sequencer height and row labels**: 1 036 px for four hits, 100 px row
+  labels that truncate beside 780 px of cells. Collapsing empty rows or moving
+  labels is a layout change with a new behaviour, not a normalization.
+- **Latin pad names break mid-word** (`Hats_Closed_Tape_Satur` / `ated_44k.wav`).
+  A two-line clamp with word boundaries needs a truncation strategy for
+  unbroken file names; the ellipsis tools in CSS do not do both.
+- **The English project name still ellipsizes in the 300 px rail**; the full
+  name is the `title`, and lifting it to two lines changes every row's height.
+- **The sequence status mixes case** (`playing` beside `Recording`). It follows
+  the existing English style, and changing it is copy, not layout.
+- **Composition items that are MD3-conformant**: page title 24/400 against a
+  22/400 wordmark, card titles at title-medium 16/500, and the 760 px surface
+  are within the type and layout scales; raising them is an expressive choice.
+- **`100dvh`/`100vh`**: the app uses `100dvh`; the snackbar's library CSS uses
+  `100vh` and is compensated by the inset above, not patched in place.
+
+Verification: `bun install --frozen-lockfile`, `typecheck`, `lint`, `build`
+(`tsc -b`), **205 tests**, `docker compose config`, and `check_material.py src`
+(0 findings). Twelve viewport/scheme combinations (320/390/768/1280/1920/2560 ×
+light/dark) each showed 16 pads, 256 step cells, 0 px document overflow, no
+error banner, no console error and no boot shell.

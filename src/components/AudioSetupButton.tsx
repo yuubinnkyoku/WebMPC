@@ -6,7 +6,12 @@ import { sequencer } from "../services/sequencer";
 import { useAppStore } from "../store/useAppStore";
 import { PanelHeader } from "./PanelHeader";
 
-export function AudioSetupButton() {
+type Props = {
+  /** Filled only when starting audio is the next step; restarting is secondary. */
+  primary?: boolean;
+};
+
+export function AudioSetupButton({ primary = true }: Props) {
   const t = useT();
   const audio = useAppStore((state) => state.audio);
   const masterGain = useAppStore((state) => state.settings.masterGain);
@@ -47,7 +52,7 @@ export function AudioSetupButton() {
   return (
     <m3e-card variant="outlined" className="panel">
       <PanelHeader title={t("audio.title")} subtitle={t(audio.message.key, audio.message.params)}>
-        <m3e-button variant="filled" onClick={() => void start()}>
+        <m3e-button variant={primary ? "filled" : "tonal"} onClick={() => void start()}>
           <m3e-icon slot="icon" name="volume_up"></m3e-icon>
           {audio.ready ? t("audio.restart") : t("audio.start")}
         </m3e-button>

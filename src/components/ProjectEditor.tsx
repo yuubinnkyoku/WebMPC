@@ -154,7 +154,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
         {/* Starting audio does not need a project, and the documented first step
             is the audio gesture. Without this card the first screen offered no
             way to find out whether the browser can make sound. */}
-        <AudioSetupButton />
+        <AudioSetupButton primary={false} />
         <SettingsPanel onRefresh={onRefresh} />
       </main>
     );
@@ -162,7 +162,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
 
   return (
     <main className="editor" id="main" tabIndex={-1}>
-      <m3e-card variant="filled" className="panel project-header">
+      <m3e-card variant="outlined" className="panel project-header">
         <div slot="content" className="project-header-content">
           <div className="project-summary">
             <h1 className="page-title">{project.name}</h1>
@@ -193,7 +193,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
           </div>
         </div>
       </m3e-card>
-      <AudioSetupButton />
+      <AudioSetupButton primary={!audioReady} />
       <div className="workspace">
         <div className="stage">
           <PadGrid
