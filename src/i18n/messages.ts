@@ -194,6 +194,7 @@ export const en = {
   "sequencer.clear": "Clear",
   "sequencer.summary": ({ bpm, steps, bank, hits }) =>
     `${bpm} BPM · ${number(steps)} ${number(steps) === 1 ? "step" : "steps"} · ${number(steps) === 16 ? "4/4, 1 bar" : "4/4"} · bank ${bank} · ${number(hits)} ${number(hits) === 1 ? "hit" : "hits"}`,
+  "sequencer.loading": "Loading pattern…",
   "sequencer.armed": "notes snap to the nearest step",
   "sequencer.armedIdle": "start playback to record",
   "sequencer.recordArmed": "Armed",
@@ -535,6 +536,7 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.clear": "クリア",
   "sequencer.summary": ({ bpm, steps, bank, hits }) =>
     `${bpm} BPM · ${steps} ステップ · ${steps === 16 ? "4/4・1 小節" : "4/4"} · バンク ${bank} · ${hits} ヒット`,
+  "sequencer.loading": "パターンを読み込み中…",
   "sequencer.armed": "ノートは最寄りのステップにクオンタイズ",
   "sequencer.armedIdle": "再生すると録音します",
   "sequencer.recordArmed": "録音待機",

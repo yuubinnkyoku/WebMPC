@@ -743,3 +743,24 @@ Found, not changed here:
 - **Page zoom itself could not be reproduced**: Playwright has no browser-zoom API, so 125/150/200 % were emulated by shrinking the CSS viewport with a matching `deviceScaleFactor`. Pad and cell sizes held (pads 137.5–184 px CSS, cells 44×48 px) and no condition produced horizontal page overflow.
 - **The forced-colors snackbar** becomes a white box with a thin outline over a white page; the library's own `@media (forced-colors: active)` rule sets `Canvas`, and the in-flow card now carries a 2 px top rule to read as a separate surface.
 - **`prefers-reduced-motion`** already collapses the pad and cell transitions (18 animated elements → 2, both library-owned) and the toast and dialog animate nothing measurable, so nothing was added there.
+
+## Evaluation round 19 (2026-12-11)
+
+Completion pass instead of a new lens. The full check suite, a 12-viewport production smoke and a create → program → play → reload run were repeated against the production build; one measurement artefact turned out to be a copy problem.
+
+| Decision | Evidence |
+|---|---|
+| The sequencer says it is loading instead of 「0 ヒット」 | The pattern is read after the pads render, so the summary line published a hit count for events that had not arrived. Reloading a four-step pattern, the timeline showed 「0 ヒット」 over an empty grid for 2 frames (96 ms) on desktop and for 499 ms at 4× CPU (pads at 1,702 ms, pattern at 2,201 ms). While the pattern is not ready the line now reads 「パターンを読み込み中…」 / 「Loading pattern…」, the grid carries `aria-busy`, and the count appears only with the loaded events: 0 frames with 「0 ヒット」 at 1× and 4×. |
+
+Held up in this pass: 12 viewport × theme combinations (320/390/768/1280/1920/2560 in light and dark) rendered 16 pads and 256 cells with 0 px horizontal overflow, no error banner and 0 console errors; creating 「Finish run」, toggling pad 1 / step 1, starting audio from a click, playing (the playhead advanced 1 → 7 in 700 ms), stopping and reloading kept the project name, 1 filled cell and 「1 ヒット」, with 0 console errors; `bun install --frozen-lockfile`, `typecheck`, `lint`, `build` (`tsc -b`), 211 tests, `docker compose config`, `check_material.py src` (0 findings) and `git diff --check` pass.
+
+## Open work (structural, belongs to /redesign)
+
+The findings the evaluation left open are not normalization defects but layout and data-model choices, recorded above and listed here so the loop can stop:
+
+- **Bank switch during playback** keeps playing the previous bank while the grid and 「N ヒット」 show the new one; stopping on switch versus per-bank patterns is a product decision.
+- **Mobile first paint order**: at 390×844 the pads start below the project rail, so a player scrolls past the library before reaching the instrument; the same 981–1265 px band shows 10–15 of 16 steps and the 1024 two-column layout leaves ~622 px empty.
+- **Landscape and short viewports** put the transport 253–473 px down at 844×390 with 4 of 16 pads on screen.
+- **Single 984 KB script** (237 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes.
+- **Sample editor** has no waveform, no trim markers and no pad reset; the export/import and Settings surfaces sit 3,539 px deep with no permanent entry point.
+- **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.

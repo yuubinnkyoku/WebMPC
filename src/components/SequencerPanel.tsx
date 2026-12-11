@@ -258,10 +258,18 @@ export function SequencerPanel({ project, pads, samples }: Props) {
           {/* The reason Play is disabled has to sit with the disabled buttons;
               the audio card is a full screen away when the sequencer is in view. */}
           {audioReady ? null : <p className="supporting-text">{t("sequencer.hintNoAudio")}</p>}
+          {/* Until the pattern arrives the grid is empty, so the hit count would
+              read "0 hits" and look like a lost take. Say it is loading. */}
           <p className="supporting-text">
-            {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: bankHits })}
-            {` · ${snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped")}`}
-            {snapshot.recording ? ` · ${armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")}` : ""}
+            {ready ? (
+              <>
+                {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: bankHits })}
+                {` · ${snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped")}`}
+                {snapshot.recording ? ` · ${armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")}` : ""}
+              </>
+            ) : (
+              t("sequencer.loading")
+            )}
           </p>
           <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
             {transportAnnouncement}
@@ -273,6 +281,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
               className="sequence-grid"
               role="grid"
               aria-label={t("sequencer.grid")}
+              aria-busy={ready ? undefined : "true"}
               aria-rowcount={visiblePads.length + 1}
               aria-colcount={snapshot.stepCount + 1}
               style={{ "--sequence-step-count": snapshot.stepCount } as CSSProperties}
