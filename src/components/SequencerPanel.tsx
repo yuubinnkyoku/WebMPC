@@ -8,12 +8,13 @@ import { ensureSequencePattern, getSequenceEvents } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
 import { sortPadsForSurface } from "../utils/padLayout";
-import { countBankHits, countOtherBankHits, findSequenceEvent, getOtherBankHitSteps, getStepLevelPercent } from "../utils/sequencer";
+import { countBankHits, countDormantHits, countOtherBankHits, findSequenceEvent, getOtherBankHitSteps, getStepLevelPercent, getStepVelocityPercent } from "../utils/sequencer";
 import { useMediaQuery } from "../utils/useMediaQuery";
 import { parseRequiredNumberInput } from "../utils/numberInput";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PanelHeader } from "./PanelHeader";
 import { useSequencerTransport } from "./useSequencerTransport";
+import { useTouchActivation } from "./useTouchActivation";
 
 type Props = {
   project: Project;
@@ -80,6 +81,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
   // hit over a project holding eight of them in other banks read "0 hits" while
   // all eight sounded.
   const bankHits = useMemo(() => countBankHits(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
+  const dormantHits = useMemo(() => countDormantHits(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
   const otherHits = useMemo(() => countOtherBankHits(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
   const otherBankSteps = useMemo(() => getOtherBankHitSteps(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
 
@@ -368,7 +370,8 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
               ? [
                   snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped"),
                   snapshot.recording ? (armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")) : "",
-                  t("sequencer.toolbarCounts", { steps: snapshot.stepCount, bank: selectedBank, hits: bankHits, others: otherHits })
+                  t("sequencer.toolbarCounts", { steps: snapshot.stepCount, bank: selectedBank, hits: bankHits, others: otherHits }),
+                  dormantHits > 0 ? t("sequencer.dormantHits", { hits: dormantHits }) : ""
                 ]
                   .filter(Boolean)
                   .join(" · ")
@@ -423,6 +426,8 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                     {steps.map((step) => {
                       const event = findSequenceEvent(snapshot.events, pad.id, step);
                       const level = event ? getStepLevelPercent(event.velocity) : 0;
+                      const strength = event ? getStepVelocityPercent(event.velocity) : 0;
+                      const dormant = Boolean(event) && !sampleName;
                       return (
                         <StepCell
                           key={step}
@@ -431,6 +436,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                           step={step}
                           set={Boolean(event)}
                           level={level}
+                          dormant={dormant}
                           current={snapshot.position === step}
                           beat={step % 4 === 0}
                           barStart={step === 0}
@@ -439,7 +445,11 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                           disabled={!ready}
                           label={
                             event
-                              ? t("sequencer.cellAriaOn", { pad: pad.padIndex + 1, step: step + 1, level })
+                              ? t(dormant ? "sequencer.cellAriaDormant" : "sequencer.cellAriaOn", {
+                                  pad: pad.padIndex + 1,
+                                  step: step + 1,
+                                  level: strength
+                                })
                               : t("sequencer.cellAria", { pad: pad.padIndex + 1, step: step + 1 })
                           }
                           onFocus={focusCell}
@@ -484,6 +494,8 @@ type StepCellProps = {
   set: boolean;
   /** Fill percentage from the recorded velocity; 0 when the step is off. */
   level: number;
+  /** A hit on a pad with no sample: drawn, counted, and silent. */
+  dormant: boolean;
   current: boolean;
   beat: boolean;
   /** Step 1 opens the bar; step 16 closes it. */
@@ -501,14 +513,18 @@ type StepCellProps = {
  * second: re-rendering the 256 inline cells rewrote 66 DOM nodes per tick, and
  * only the two columns whose highlight moved actually change.
  */
-const StepCell = memo(function StepCell({ pad, row, step, set, level, current, beat, barStart, barEnd, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
+const StepCell = memo(function StepCell({ pad, row, step, set, level, dormant, current, beat, barStart, barEnd, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
+  // A step must answer while a thumb rests on a pad: two-hand programming is
+  // the point of a step sequencer, and a click-only cell is dead during any
+  // multi-touch gesture.
+  const activation = useTouchActivation((event) => onToggle(pad, step, set, event.shiftKey));
   return (
     <button
       type="button"
       role="gridcell"
       aria-selected={set}
       aria-current={current ? "true" : undefined}
-      className={`sequence-cell${beat ? " beat" : ""}${barStart ? " bar-start" : ""}${barEnd ? " bar-end" : ""}${set ? " filled" : ""}${current ? " current" : ""}`}
+      className={`sequence-cell${dormant ? " dormant" : ""}${beat ? " beat" : ""}${barStart ? " bar-start" : ""}${barEnd ? " bar-end" : ""}${set ? " filled" : ""}${current ? " current" : ""}`}
       aria-label={label}
       data-row={row}
       data-step={step}
@@ -516,7 +532,7 @@ const StepCell = memo(function StepCell({ pad, row, step, set, level, current, b
       tabIndex={focusable ? 0 : -1}
       disabled={disabled}
       onFocus={() => onFocus(row, step)}
-      onClick={(event) => onToggle(pad, step, set, event.shiftKey)}
+      {...activation}
     />
   );
 });

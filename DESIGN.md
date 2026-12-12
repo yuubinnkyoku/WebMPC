@@ -994,6 +994,38 @@ Measured after the change (production build, Service Worker blocked):
 | 1280×720 | 720 px | 16 | 16 of 17 row boxes, 10 px of internal scroll |
 | 1366×768 … 2560×1440 | = viewport | 16 | all rows, no scroll |
 
+## Evaluation round 24 (2026-12-13): what a number is worth, and what a touch is worth
+
+Three lenses, none used before: how numbers are formatted and labelled, what a
+pad means across the life of its sample, and whether the instrument survives two
+fingers.
+
+| Decision | Why, and what it measured |
+|---|---|
+| A gesture on the instrument does not pinch-zoom the page | `touch-action: manipulation` on `.pad` allowed pinch, so two fingers drifting apart on two pads were cancelled at 16 px and the whole app zoomed to 1.86-3.97x — and stayed zoomed through a reload, after which a tap on a pad's own rectangle hit nothing. `.pad`, `.pad-grid` and `.sequence-scroll` now allow `pan-x pan-y` only. Measured: 8 x 8 px of drift per finger, 2 pads still held, `visualViewport.scale` 1.000 before and after, 0 `pointercancel`. The trade-off is deliberate: browser zoom (Ctrl +) still enlarges text past 200 %, which is what WCAG 1.4.4 asks for; a pinch on a 4x4 pitch of fixed targets is a mis-hit generator. Pinch stays available everywhere outside the grids. |
+| A control answers while a finger is elsewhere | Chromium synthesises no `click` while a second touch point is down, and Play, Record and the step cells only listened for `click`: hold a pad and the transport is dead. Those controls now act on `pointerup` when `pointerType === "touch"`, and the click that follows a single-finger tap is dropped by timestamp (`event.detail !== 0` keeps keyboard clicks working). Measured with two real CDP touch points: Play toggled 再生 → 停止 with a pad still held; a step cell went `aria-selected` false → true; a plain single-finger tap still toggles exactly once. |
+| One pad can be held by several contacts | The pad kept one pointer id, so a second finger re-fired the sample and the first release cut the voice the other hand was sustaining. It now keeps a set: the first contact triggers, the last release stops. Measured: two contacts on one pad → `held` true, 0 stops after lifting one, `held` false and 1 stop after lifting both; no stuck `.active`, no stuck capture. The 10 px move-cancel went with it — `pointercancel` already reports a gesture the browser took over, and the threshold was cutting chords that never scrolled anything. |
+| The ring means contact, the fill means sound | A one-shot pad cannot honestly stay filled while a finger is down, so a held pad draws a 2 px `secondary` ring inside the border while `.active` keeps meaning "sounding". |
+| A new sample re-fits the trim, and says so | The pad's seven sound settings belong to the pad; a trim does not. `startMs 1200 / endMs 1800` survived a swap from a 2.0 s file to a 0.9 s one: the pad showed the new name, played nothing, reported no error, and refused the stored value when the user finally touched the field. Assignment now tests the window against the new length, resets it to the whole file when it does not fit, and says 「前のトリムがこのサンプルに収まらないため、0〜900 ms に合わせました。」. Both paths (file import and the selector) go through the same check. |
+| A hit whose pad has no sample looks different from one that plays | Clearing a pad keeps its steps, and the grid drew them exactly like live hits while the transport played silence. Such a cell now takes `.dormant`: the `outline` role instead of `primary` (4.33:1 light / 5.87:1 dark against the card, opacity 0.75), a 2 px bar through the middle, and 「…、サンプル未割り当て」 in its name. The status line adds 「うち N 件はサンプル未割り当て」 (measured: 「1 ヒット · うち 1 件はサンプル未割り当て」). The rule has to follow `.filled` in the file, because a dormant hit *is* a filled hit and `.filled` re-declares `--step-bar`. |
+| A step announces its velocity, not its bar | The bar starts at 35 % so the quietest ghost note stays visible, and the cell announced that fill: velocity 0.25 said 「強さ 51%」. The name now uses `getStepVelocityPercent` (25 %) while `--step-level` keeps 51 % for drawing. |
+| A number field holds a value it can actually set, and says so | Typing 5 into the 0-1.5 gain field stored 1.5 with no word; typing 0.123 stored a value its own 0.05 step could not produce and lit Chromium's English validation message inside a Japanese UI. `commit` now clamps to `[min, max]`, snaps to the step from `min`, and shows 「範囲外だったので 1.5 にしました。」 until the next edit. Each field also carries its own range as supporting text (「0〜1.5・0.05 刻み、1 が 0 dB」, 「−24〜24 半音」, 「0〜900 ms」), which replaces the one paragraph that stated all three 452 px below the fields. |
+| The trim fields' maximum is the loaded file | `max` was 600000 for every sample: 600000 on a 2.5 s file was accepted and silently stored as 2500, and a start past the end reported its error under *End*, a field the user had not touched. `max` is now the sample's own length and the guard reports on the field that was typed into. |
+| A gain in dB keeps a decimal | Whole decibels collapsed 9 of the 30 settable gains onto a neighbour: 0.95 and 1.05 both announced 「0 dB」, and 1.2 / 1.25 / 1.3 all 「+2 dB」. One decimal gives 30 distinct announcements for 30 values (asserted in `padDefaults.test.ts`). |
+| A length past a minute keeps its tenths | `m:ss` floored the seconds, so 60.4 s and 60.9 s both read 「1:00」 and 61.5 s read 「1:01」. The form is now `1:00.4` / `1:01.5`; below a minute the two-decimal seconds are unchanged. |
+| The tempo field shows its error while it has focus | Typing 19 over a playing pattern left 「19」 in the field, the sequencer at 120, and no error until blur: the number on screen was not the number playing. `applyLiveBpm` now marks the field invalid on the same keystroke, so 「BPM は 20〜300 の範囲で入力してください。」 is present before the field is left. |
+| The pad editor can move between pads | The drawer covers the pad surface and a click behind the scrim selects nothing, so comparing two pads' tunings cost three interactions per pad. The panel header gained 「前のパッド」/「次のパッド」 (measured: selected pad 0 → 1 without closing the drawer). |
+| A pad with no sample says nothing about level | Its accessible name carried 「−6 dB」 — a reading of a leftover setting with no sound to apply to. Level is reported only when a sample is assigned. Clearing a pad whose tuning is not at its defaults now also says 「サンプルを解除しました。音作り N 項目は残しています。…」. |
+| `bun run typecheck` was checking nothing | `tsc --noEmit` against a solution-style `tsconfig.json` (`"files": []`, only `references`) type-checks no project at all — it exited 0 on a file that used a block-scoped variable from outside its scope, which `tsc -b` rejects. The script is now `tsc -b`, and the errors it had been hiding are fixed. Until now `build` was the only command actually type-checking. |
+
+Measured after the change (production build, Service Worker blocked, 16 sizes x
+light/dark = 32 configurations): 16 pads, 256 cells, document height = viewport,
+0 px horizontal overflow, 0 clipped labels, 0 console errors; and with the drawer
+open on the pad parameters, 0 px horizontal overflow, both stepping buttons
+present and 6 number fields. A dormant cell resolves `--step-bar` to
+`--md-sys-color-outline` (`rgb(121, 116, 126)` in the light theme).
+
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
@@ -1005,6 +1037,8 @@ remains is a data-model or product question rather than placement:
 - **The sum is unbounded.** Four pads at default gain already hand the destination a float of 3.56, sixteen at 1.5 reach 10.8 (+20.7 dB over full scale); there is no limiter, no meter, and nothing on screen says so. The new pad bars describe each pad's *setting*, not its output, and the per-step strength bar is velocity, not level. A master meter or a soft clip is an audio-graph change.
 - **Sample editor** now lives in the drawer; it still has no waveform and no trim markers.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.
-- **Re-assigning or detaching a sample keeps the previous pad's seven parameters** — a "cleared" pad then applies −6 dB and +9 semitones to the next sample it receives, with no notice. The reset added this round is the manual way out.
-- **A step still cannot be longer than one step.** `lengthSteps` is written as 1 by both the toggle and the recorder and no control sets it, while the scheduler drops the gate entirely for the 64 default one-shot pads. Velocity is now shown and can be set in four levels. A tie handle and a sustained-pad default are a feature, not a placement decision.
+- **The other six parameters still cross a sample change.** The trim is re-fitted and announced now, but gain, pan, pitch, choke and one-shot still travel to the next sample unchanged; the reset is the manual way back, and the panel counts what has moved.
+- **A sample no pad references cannot be deleted.** The only delete control lives in the assigned-sample block, so after a clear or a re-assignment the old row and its blob stay in IndexedDB with no list to reach them.
+- **A sample-less pad answers MIDI with a flash and no sound**, and — unlike a pointer press — says nothing. The pointer path already explains itself.
+- **A step still cannot be longer than one step.** `lengthSteps` is written as 1 by both the toggle and the recorder and no control sets it, while the scheduler drops the gate entirely for the 64 default one-shot pads. Velocity is shown and can be set in four levels, and it is announced as velocity rather than as the bar's fill. A tie handle and a sustained-pad default are a feature, not a placement decision.
 - **Creating a duplicate project name is silent.** `snackbar.projectExists` is defined and referenced nowhere.

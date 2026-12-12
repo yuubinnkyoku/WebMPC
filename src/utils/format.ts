@@ -17,9 +17,11 @@ export function formatDurationMs(durationMs?: number): string {
   if (!durationMs || durationMs < 0) return t("format.unknownDuration");
   const totalSeconds = durationMs / 1000;
   if (totalSeconds < 60) return `${totalSeconds.toFixed(2)}s`;
+  // The m:ss form dropped everything below a second, so 60.4 s and 60.9 s both
+  // read "1:00" and a 61.5 s file read "1:01". The tenths stay.
   const minutes = Math.floor(totalSeconds / 60);
-  const seconds = Math.floor(totalSeconds % 60);
-  return `${minutes}:${seconds.toString().padStart(2, "0")}`;
+  const seconds = totalSeconds % 60;
+  return `${minutes}:${seconds.toFixed(1).padStart(4, "0")}`;
 }
 
 export function formatTimestamp(timestamp: number | undefined, fallback?: string): string {

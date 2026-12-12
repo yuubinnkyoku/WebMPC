@@ -7,6 +7,7 @@ import { useAppStore } from "../store/useAppStore";
 import type { Project } from "../types/models";
 import { useMediaQuery } from "../utils/useMediaQuery";
 import { useAudioControl } from "./useAudioControl";
+import { useTouchActivation } from "./useTouchActivation";
 import { useSequencerTransport } from "./useSequencerTransport";
 
 type Props = {
@@ -37,6 +38,25 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
 
   // Tempo lives here at every width that has room for it: the field it replaces
   // sat in a disclosure 1 509 px down the page, four actions from the pattern.
+  // Play, Record, and Stop all must answer while a thumb rests on a pad. A
+  // click-only control is dead during any multi-touch gesture, so these act on
+  // pointerup for touch and on click for everything else.
+  const audioActivation = useTouchActivation(() => (audioReady ? stopAll() : void start()));
+  const playActivation = useTouchActivation(() => {
+    if (!audioReady) {
+      showNotice({ key: "snackbar.transportNeedsAudio" });
+      return;
+    }
+    togglePlayback();
+  });
+  const recordActivation = useTouchActivation(() => {
+    if (!canUseTransport) {
+      showNotice({ key: "snackbar.transportNeedsAudio" });
+      return;
+    }
+    toggleRecording();
+  });
+
   const [draftBpm, setDraftBpm] = useState(String(project?.bpm ?? 120));
   const [bpmError, setBpmError] = useState(false);
   useEffect(() => {
@@ -68,9 +88,19 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
    * tempo moves here; the project write still happens on blur, so a four-digit
    * typo does not reach IndexedDB.
    */
+  /**
+   * The field and the transport disagree while a rejected tempo sits in it.
+   * Typing "19" over a playing pattern left the digits on screen, the tempo at
+   * 120, and no error until the field was left: the number the user was looking
+   * at was not the number the pattern was running at.
+   */
   function applyLiveBpm(value: string) {
     const next = parseRequiredNumberInput(value);
-    if (next === undefined || next < 20 || next > 300) return;
+    if (next === undefined || next < 20 || next > 300) {
+      setBpmError(true);
+      return;
+    }
+    setBpmError(false);
     sequencer.setBpm(next);
   }
 
@@ -128,14 +158,14 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
         <m3e-icon-button
           aria-label={audioReady ? t("audio.stopAll") : t("audio.start")}
           title={audioReady ? t("audio.stopAll") : t("audio.start")}
-          onClick={() => (audioReady ? stopAll() : void start())}
+          {...audioActivation}
         >
           <m3e-icon name={audioReady ? "volume_off" : "volume_up"}></m3e-icon>
         </m3e-icon-button>
       ) : (
         <m3e-button
           variant={audioReady ? "tonal" : "filled"}
-          onClick={() => (audioReady ? stopAll() : void start())}
+          {...audioActivation}
         >
           <m3e-icon slot="icon" name={audioReady ? "volume_off" : "volume_up"}></m3e-icon>
           {audioReady ? t("audio.stopAll") : t("audio.start")}
@@ -151,13 +181,7 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
         selected={playing}
         aria-disabled={!audioReady}
         disabled={!ready}
-        onClick={() => {
-          if (!audioReady) {
-            showNotice({ key: "snackbar.transportNeedsAudio" });
-            return;
-          }
-          togglePlayback();
-        }}
+        {...playActivation}
       >
         <m3e-icon name={playing ? "stop" : "play_arrow"}></m3e-icon>
       </m3e-icon-button>
@@ -169,13 +193,7 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
         className={recording ? "recording" : undefined}
         aria-disabled={!canUseTransport}
         disabled={!ready}
-        onClick={() => {
-          if (!canUseTransport) {
-            showNotice({ key: "snackbar.transportNeedsAudio" });
-            return;
-          }
-          toggleRecording();
-        }}
+        {...recordActivation}
       >
         <m3e-icon name="fiber_manual_record" filled={recording}></m3e-icon>
       </m3e-icon-button>

@@ -945,6 +945,7 @@ m3e-snackbar.snackbar-actionable {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
+  touch-action: pan-x pan-y;
   /* Pads are square, so their height follows the column. The cap comes from the
      stage, which derives it from the window height; 520 px is the desktop
      ceiling and what a phone gets, where the surface is full width anyway. */
@@ -1027,7 +1028,12 @@ m3e-snackbar.snackbar-actionable {
   color: var(--md-sys-color-on-surface);
   cursor: pointer;
   text-align: left;
-  touch-action: manipulation;
+  /* A pinch that starts on a pad zooms the whole instrument out from under the
+     fingers and stays zoomed across a reload, after which taps land on nothing.
+     Pan is still allowed so a drag can scroll the page, which the browser then
+     reports as pointercancel; pinch is not, so two held pads can drift apart
+     without the browser taking the gesture over. */
+  touch-action: pan-x pan-y;
   user-select: none;
   /* Enlarged text must not paint outside the pad. */
   overflow: hidden;
@@ -1072,6 +1078,15 @@ m3e-snackbar.snackbar-actionable {
 .pad.selected {
   border-color: var(--md-sys-color-primary);
   box-shadow: inset 0 0 0 2px var(--md-sys-color-primary);
+}
+
+/* Contact, not sound. A one-shot pad plays for as long as its sample runs, so
+   the pad cannot stay filled for as long as a finger is down; what the finger
+   does leave is a ring, which is how a chord of three held pads stays legible
+   after the 180 ms hit flash has passed. */
+.pad.held {
+  outline: 2px solid var(--md-sys-color-secondary);
+  outline-offset: -2px;
 }
 
 .pad.active {
@@ -1215,6 +1230,7 @@ m3e-snackbar.snackbar-actionable {
 
 .sequence-scroll {
   --sequence-label-width: 96px;
+  touch-action: pan-x pan-y;
   /* One row per pad means sixteen rows. Letting the card grow to 832 px pushed
      the document past 1 800 px and put every step row below the fold, so the
      matrix scrolls inside its own box while the page keeps the pads and the
@@ -1449,6 +1465,31 @@ m3e-button.recording m3e-icon {
 
 .sequence-cell.filled:hover {
   --step-bar: color-mix(in srgb, var(--md-sys-color-on-primary) 8%, var(--md-sys-color-primary));
+}
+
+/* A hit whose pad has no sample. Clearing a pad's sample keeps its steps, and the
+   grid drew those exactly like a live hit: same fill, same border, same "3 hits"
+   in the status line, and the transport played silence. The step stays legible
+   but hollow — an outline and a dashed bar instead of a solid one. */
+.sequence-cell.filled.dormant {
+  --step-bar: var(--md-sys-color-outline);
+
+  background-image: linear-gradient(
+    to top,
+    var(--step-bar) var(--step-level, 100%),
+    transparent var(--step-level, 100%)
+  );
+  background-size: 100% 100%;
+  opacity: 0.75;
+}
+
+.sequence-cell.filled.dormant::after {
+  content: "";
+  position: absolute;
+  inset: 45% 25% auto;
+  height: 2px;
+  background: var(--md-sys-color-outline);
+  opacity: 1;
 }
 
 /* The dot rides on the bar instead of the centre of the cell: at a low level the

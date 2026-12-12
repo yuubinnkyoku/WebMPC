@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import type { PointerEvent } from "react";
 import type { Pad, Sample } from "../types/models";
 import { getPadLevelPercent } from "../utils/padDefaults";
@@ -33,40 +33,45 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, g
   // keyboard badge.
   const level = getPadLevelPercent(pad.gain);
   const muted = pad.gain <= 0;
-  const gesture = useRef<{ id: number; x: number; y: number; cancelled: boolean } | null>(null);
+  // A pad can be held by more than one contact at once — two fingers on the same
+  // pad, which is how a thumb and an index sustain one note. One pointer id per
+  // pad meant the second contact fired the sample again and the first release
+  // cut the voice the other contact was still holding.
+  const contacts = useRef(new Set<number>());
+  const [held, setHeld] = useState(false);
 
   function press(event: PointerEvent<HTMLButtonElement>) {
     if (typeof event.currentTarget.setPointerCapture === "function") {
       event.currentTarget.setPointerCapture(event.pointerId);
     }
-    gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, cancelled: false };
-    onSelect();
-    void onTrigger();
-  }
-
-  // A scroll that starts on a pad still fires the pad (touchstart latency is
-  // the point of a sampler). Once the finger travels far enough that the
-  // browser is scrolling, cut the voice instead of letting a 3 s sample run.
-  function move(event: PointerEvent<HTMLButtonElement>) {
-    const current = gesture.current;
-    if (!current || current.cancelled || event.pointerType !== "touch" || event.pointerId !== current.id) return;
-    if (Math.hypot(event.clientX - current.x, event.clientY - current.y) > 10) {
-      current.cancelled = true;
-      onCancel();
+    if (contacts.current.has(event.pointerId)) return;
+    contacts.current.add(event.pointerId);
+    if (contacts.current.size === 1) {
+      setHeld(true);
+      onSelect();
+      void onTrigger();
     }
   }
 
   function cancel(event: PointerEvent<HTMLButtonElement>) {
-    const current = gesture.current;
-    gesture.current = null;
-    // A move past the threshold already stopped the voice; cancel is the same
-    // gesture ending, not a second abort.
-    if (!current?.cancelled) onCancel();
-    release(event);
+    // The browser cancels every contact when it takes the gesture over for a
+    // scroll or a zoom; the voice ends once, not once per contact.
+    releaseCapture(event);
+    contacts.current.delete(event.pointerId);
+    if (contacts.current.size > 0) return;
+    setHeld(false);
+    onCancel();
   }
 
   function release(event: PointerEvent<HTMLButtonElement>) {
-    gesture.current = null;
+    releaseCapture(event);
+    if (!contacts.current.delete(event.pointerId)) return;
+    if (contacts.current.size > 0) return;
+    setHeld(false);
+    onStop();
+  }
+
+  function releaseCapture(event: PointerEvent<HTMLButtonElement>) {
     if (
       typeof event.currentTarget.hasPointerCapture === "function" &&
       typeof event.currentTarget.releasePointerCapture === "function" &&
@@ -74,7 +79,6 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, g
     ) {
       event.currentTarget.releasePointerCapture(event.pointerId);
     }
-    onStop();
   }
 
   return (
@@ -88,7 +92,7 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, g
       // the rest; the row header in the pattern already carried the full name.
       title={sample ? sampleName : undefined}
       aria-current={selected ? "true" : undefined}
-      className={`pad ${selected ? "selected" : ""} ${active ? "active" : ""}`}
+      className={`pad ${selected ? "selected" : ""} ${active ? "active" : ""} ${held ? "held" : ""}`}
       onClick={(event) => {
         if (event.detail === 0) {
           onSelect();
@@ -97,7 +101,6 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, g
       }}
       onPointerCancel={cancel}
       onPointerDown={press}
-      onPointerMove={move}
       onPointerUp={release}
       onContextMenu={(event) => {
         event.preventDefault();

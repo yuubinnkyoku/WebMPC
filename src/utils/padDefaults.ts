@@ -80,10 +80,15 @@ export function getPadLevelPercent(gain: number): number {
   return Math.max(0, Math.min(100, Math.round((gain / 1.5) * 100)));
 }
 
-/** Rounded decibels, with the sign the reader needs to tell +3 from −3. */
+/**
+ * Decibels with one decimal, and the sign the reader needs to tell +3 from −3.
+ * Whole decibels collapsed nine of the thirty settable gains onto a neighbour's
+ * announcement — 0.95 and 1.05 both read "0 dB" — so the tenths stay.
+ */
 export function formatPadGainDb(gain: number): { muted: boolean; value: string } {
   if (!Number.isFinite(gain) || gain <= 0) return { muted: true, value: "" };
-  const db = Math.round(20 * Math.log10(gain));
+  const db = Math.round(20 * Math.log10(gain) * 10) / 10;
   if (db === 0) return { muted: false, value: "0" };
-  return { muted: false, value: db > 0 ? `+${db}` : `\u2212${Math.abs(db)}` };
+  const magnitude = Math.abs(db).toFixed(1);
+  return { muted: false, value: db > 0 ? `+${magnitude}` : `\u2212${magnitude}` };
 }

@@ -151,6 +151,19 @@ export function countOtherBankHits(events: SequenceEvent[], visiblePads: { id: s
   return events.filter((event) => !ids.has(event.padId)).length;
 }
 
+/**
+ * Hits whose pad has no sample any more.
+ *
+ * Clearing a pad's sample keeps its steps — the pattern is the pad's, not the
+ * file's — but a cleared pad sounds nothing, so a bar can be "full" and silent.
+ * Counting them apart is what lets the status line say so, and it is the same
+ * distinction the cell and its row header draw.
+ */
+export function countDormantHits(events: SequenceEvent[], pads: { id: string; sampleId?: string }[]): number {
+  const silent = new Set(pads.filter((pad) => !pad.sampleId).map((pad) => pad.id));
+  return events.filter((event) => silent.has(event.padId)).length;
+}
+
 /** Steps holding a hit outside the visible bank, marked in the step-number row. */
 export function getOtherBankHitSteps(events: SequenceEvent[], visiblePads: { id: string }[]): Set<number> {
   const ids = new Set(visiblePads.map((pad) => pad.id));
@@ -212,6 +225,14 @@ export function nextStepVelocity(current?: number): number {
  * floor keeps a soft hit at 35 % — still a visible bar against the empty cell —
  * so the level never reads as an empty step.
  */
+/** How full the cell's bar is. The 35 % floor keeps the quietest ghost note
+ * visible at all; it is a drawing value and nothing else. */
 export function getStepLevelPercent(velocity: number): number {
   return Math.round(35 + normalizeSequenceVelocity(velocity) * 65);
+}
+
+/** What the step is actually worth. The cell announced the bar's fill, so a
+ * quarter-velocity ghost note said "strength 51 %" — more than double. */
+export function getStepVelocityPercent(velocity: number): number {
+  return Math.round(normalizeSequenceVelocity(velocity) * 100);
 }

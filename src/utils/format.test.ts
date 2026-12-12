@@ -12,7 +12,15 @@ describe("format utilities", () => {
   it("formats sample durations", () => {
     expect(formatDurationMs()).toBe("Unknown duration");
     expect(formatDurationMs(1250)).toBe("1.25s");
-    expect(formatDurationMs(65000)).toBe("1:05");
+    expect(formatDurationMs(65000)).toBe("1:05.0");
+  });
+
+  it("keeps the tenths past a minute, so two lengths never collapse", () => {
+    // 60.4 s and 60.9 s both read "1:00" while the seconds were floored.
+    expect(formatDurationMs(60400)).toBe("1:00.4");
+    expect(formatDurationMs(60900)).toBe("1:00.9");
+    expect(formatDurationMs(61500)).toBe("1:01.5");
+    expect(formatDurationMs(600000)).toBe("10:00.0");
   });
 
   it("formats timestamps with a fallback for invalid values", () => {

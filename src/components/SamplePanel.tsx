@@ -26,6 +26,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   const t = useT();
   const selectedBank = useAppStore((state) => state.selectedBank);
   const selectedPadIndex = useAppStore((state) => state.selectedPadIndex);
+  const setSelectedPadIndex = useAppStore((state) => state.setSelectedPadIndex);
   const setLearningPad = useAppStore((state) => state.setLearningPad);
   const learningPad = useAppStore((state) => state.learningPad);
   const midiEnabled = useAppStore((state) => state.midiEnabled);
@@ -63,6 +64,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
         await onRefresh();
         setError({ key: "error.sample.decode", params: { name: formatSampleName(sample.name) } });
       };
+      let durationMs = sample.durationMs;
       if (audioEngine.state.ready) {
         try {
           await audioEngine.loadSample(sample);
@@ -81,10 +83,13 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
           return;
         }
         if (probe.durationMs !== undefined) {
-          await updateSampleDuration(sample.id, Math.round(probe.durationMs));
+          durationMs = Math.round(probe.durationMs);
+          await updateSampleDuration(sample.id, durationMs);
         }
       }
-      if (pad) await patchPad(pad.id, { sampleId: sample.id });
+      if (pad) {
+        await patchAssignment(sample.id, durationMs);
+      }
       await onRefresh();
       showNotice({ key: "snackbar.sampleImported", params: { name: formatSampleName(sample.name) } });
     } catch (error) {
@@ -96,18 +101,21 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
     setTrimError(undefined);
   }, [pad?.id]);
 
-  async function updatePad(updates: Partial<Pad>) {
+  async function updatePad(updates: Partial<Pad>, edited: "start" | "end" = "end") {
     if (!pad) return;
     const durationMs = assignedSample?.durationMs;
     if (updates.startMs !== undefined || "endMs" in updates) {
       const nextStart = updates.startMs ?? pad.startMs;
       const nextEnd = "endMs" in updates ? updates.endMs : pad.endMs;
+      // The complaint belongs on the field that was typed into. Entering a start
+      // past the end used to draw the message under End, which the user had not
+      // touched and which was not wrong.
       if (nextEnd !== undefined && nextEnd <= nextStart) {
-        setTrimError("end");
+        setTrimError(edited);
         return;
       }
       if (durationMs !== undefined && nextStart >= durationMs) {
-        setTrimError("start");
+        setTrimError(edited);
         return;
       }
       if (durationMs !== undefined && nextEnd !== undefined && nextEnd > durationMs) {
@@ -121,6 +129,50 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
     } catch (error) {
       setError(toAppError(error, "error.pad.update"));
     }
+  }
+
+  /**
+   * Point the pad at a sample, and keep the trim honest about it.
+   *
+   * The seven sound settings belong to the pad, so they survive a change of
+   * file — that is the point of a kit. A trim does not: a window that fitted a
+   * two-second file can start past the end of a nine-hundred-millisecond one,
+   * and the pad then shows the new name, plays nothing, and has no error to
+   * explain it. The window is reset to the whole new sample and the notice says
+   * so.
+   */
+  async function assignSample(sampleId: string | undefined) {
+    const duration = samples.find((sample) => sample.id === sampleId)?.durationMs;
+    await patchAssignment(sampleId, duration);
+  }
+
+  async function patchAssignment(sampleId: string | undefined, duration: number | undefined) {
+    if (!pad) return;
+    if (sampleId === undefined || duration === undefined) {
+      await updatePad({ sampleId });
+      return;
+    }
+    const end = pad.endMs;
+    const fits = pad.startMs < duration && (end === undefined || (end > pad.startMs && end <= duration));
+    if (fits) {
+      await updatePad({ sampleId });
+      return;
+    }
+    try {
+      await patchPad(pad.id, { sampleId, startMs: 0, endMs: undefined });
+      await onRefresh();
+      showNotice({ key: "sample.trimAdjusted", params: { start: 0, end: Math.round(duration) } });
+    } catch (error) {
+      setError(toAppError(error, "error.pad.update"));
+    }
+  }
+
+  /** Clearing keeps the pad's tuning, and says how much of it there is. */
+  async function clearSample() {
+    if (!pad) return;
+    const kept = getModifiedPadParameters(pad).length;
+    await updatePad({ sampleId: undefined });
+    if (kept > 0) showNotice({ key: "sample.clearKept", params: { count: kept } });
   }
 
   async function removeAssignedSample() {
@@ -162,6 +214,9 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
 
   if (!pad) return null;
 
+  // The trim fields accept what the loaded file can hold. Without a loaded
+  // sample there is nothing to trim, so the ceiling stays where it was.
+  const trimMaxMs = assignedSample?.durationMs !== undefined ? Math.max(0, Math.round(assignedSample.durationMs)) : 600000;
   const modified = new Set(getModifiedPadParameters(pad));
   const modifiedCount = modified.size;
   const learning = learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex;
@@ -176,6 +231,24 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
     <>
       <m3e-card variant="outlined" className="panel">
         <PanelHeader title={t("sample.title")} subtitle={midiSummary}>
+          {/* The drawer covers the pad surface, so comparing two pads' tunings
+              meant close, tap the next pad, reopen, expand: three interactions
+              per pad, and a click on a pad behind the scrim selected nothing.
+              Stepping moves the panel along the same sixteen pads instead. */}
+          <m3e-icon-button
+            aria-label={t("sample.previousPad")}
+            title={t("sample.previousPad")}
+            onClick={() => setSelectedPadIndex((pad.padIndex + 15) % 16)}
+          >
+            <m3e-icon name="chevron_left"></m3e-icon>
+          </m3e-icon-button>
+          <m3e-icon-button
+            aria-label={t("sample.nextPad")}
+            title={t("sample.nextPad")}
+            onClick={() => setSelectedPadIndex((pad.padIndex + 1) % 16)}
+          >
+            <m3e-icon name="chevron_right"></m3e-icon>
+          </m3e-icon-button>
           <m3e-button variant="tonal" disabled={!canLearn} onClick={() => setLearningPad({ bank: pad.bank, padIndex: pad.padIndex })}>
             <m3e-icon slot="icon" name="graphic_eq"></m3e-icon>
             {learning ? t("sample.learning") : t("sample.learn")}
@@ -207,7 +280,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               <m3e-icon slot="icon" name="upload"></m3e-icon>
               {t("sample.importAudio")}
             </m3e-button>
-            <m3e-button variant="text" disabled={!pad.sampleId} onClick={() => void updatePad({ sampleId: undefined })}>
+            <m3e-button variant="text" disabled={!pad.sampleId} onClick={() => void clearSample()}>
               {t("sample.clearSample")}
             </m3e-button>
             <input
@@ -228,7 +301,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
             selectRef={sampleSelect}
             value={pad.sampleId ?? ""}
             options={[{ value: "", label: t("sample.emptyOption") }, ...samples.map((sample) => ({ value: sample.id, label: formatSampleName(sample.name) }))]}
-            onChange={(sampleId) => void updatePad({ sampleId: sampleId || undefined })}
+            onChange={(sampleId) => void assignSample(sampleId || undefined)}
           />
           {assignedSample ? (
             <div className="sample-meta">
@@ -262,32 +335,71 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
             {modifiedCount === 0 ? <span className="supporting-text">{t("sample.resetPadDefault")}</span> : null}
           </div>
           <div className="field-grid">
-            <NumberField label={t("sample.field.gain")} value={pad.gain} min={0} max={1.5} step={0.05} modified={modified.has("gain")} onChange={(gain) => void updatePad({ gain })} />
-            <NumberField label={t("sample.field.pan")} value={pad.pan} min={-1} max={1} step={0.05} modified={modified.has("pan")} onChange={(pan) => void updatePad({ pan })} />
-            <NumberField label={t("sample.field.pitch")} value={pad.pitch} min={-24} max={24} step={1} modified={modified.has("pitch")} onChange={(pitch) => void updatePad({ pitch })} />
+            <NumberField
+              label={t("sample.field.gain")}
+              value={pad.gain}
+              min={0}
+              max={1.5}
+              step={0.05}
+              range={t("sample.range.gain")}
+              modified={modified.has("gain")}
+              onChange={(gain) => void updatePad({ gain })}
+            />
+            <NumberField
+              label={t("sample.field.pan")}
+              value={pad.pan}
+              min={-1}
+              max={1}
+              step={0.05}
+              range={t("sample.range.pan")}
+              modified={modified.has("pan")}
+              onChange={(pan) => void updatePad({ pan })}
+            />
+            <NumberField
+              label={t("sample.field.pitch")}
+              value={pad.pitch}
+              min={-24}
+              max={24}
+              step={1}
+              range={t("sample.range.pitch")}
+              modified={modified.has("pitch")}
+              onChange={(pitch) => void updatePad({ pitch })}
+            />
+            {/* The field's own maximum is the loaded sample, not 600000: typing
+                a number the control accepts but the file cannot hold was the
+                way to a trim that played nothing. */}
             <NumberField
               label={t("sample.field.start")}
               value={pad.startMs}
               min={0}
-              max={600000}
+              max={trimMaxMs}
               step={10}
+              range={t("sample.range.start", { duration: trimMaxMs })}
               error={trimError === "start"}
               errorText={t("sample.trimStartError")}
               modified={modified.has("startMs")}
-              onChange={(startMs) => void updatePad({ startMs })}
+              onChange={(startMs) => void updatePad({ startMs }, "start")}
             />
             <NumberField
               label={t("sample.field.end")}
               value={pad.endMs ?? 0}
               min={0}
-              max={600000}
+              max={trimMaxMs}
               step={10}
+              range={t("sample.range.end", { duration: trimMaxMs })}
               error={trimError === "end"}
               errorText={t("sample.trimEndError")}
               modified={modified.has("endMs")}
-              onChange={(endMs) => void updatePad({ endMs: endMs > 0 ? endMs : undefined })}
+              onChange={(endMs) => void updatePad({ endMs: endMs > 0 ? endMs : undefined }, "end")}
             />
-            <OptionalNumberField label={t("sample.field.note")} value={pad.midiNote} min={0} max={127} step={1} onChange={(midiNote) => void updatePad({ midiNote })} />
+            <OptionalNumberField
+              label={t("sample.field.note")}
+              value={pad.midiNote}
+              min={0}
+              max={127}
+              step={1}
+              onChange={(midiNote) => void updatePad({ midiNote })}
+            />
           </div>
           <TextField
             label={t("sample.field.choke")}
@@ -310,7 +422,6 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
             }}
           />
           <SwitchField label={t("sample.field.oneShot")} checked={pad.oneShot} onChange={(oneShot) => void updatePad({ oneShot })} />
-          <p className="supporting-text">{t("sample.paramHints")}</p>
           <p className="supporting-text">{t("sample.gestureHints")}</p>
           </details>
         </div>
@@ -364,7 +475,8 @@ function NumberField({
   onChange,
   error,
   errorText,
-  modified
+  modified,
+  range
 }: {
   label: string;
   value: number;
@@ -375,8 +487,13 @@ function NumberField({
   error?: boolean;
   errorText?: string;
   modified?: boolean;
+  /** What the field accepts, said next to it rather than 450 px below. */
+  range?: string;
 }) {
   const [draft, setDraft] = useState(String(value));
+  // A clamped entry is not a silent one: the field says what it applied.
+  const [clampNote, setClampNote] = useState<string | undefined>(undefined);
+  const t = useT();
   const pending = useRef<number | undefined>(undefined);
   const queued = useRef<number | undefined>(undefined);
   const latest = useRef(onChange);
@@ -402,11 +519,21 @@ function NumberField({
   function commit(next: string) {
     const parsed = parseRequiredNumberInput(next);
     window.clearTimeout(pending.current);
-    if (parsed === undefined || parsed === value) return;
-    queued.current = parsed;
+    if (parsed === undefined) return;
+    // Type 5 into a 0-1.5 gain field and the app used to store 1.5 without a
+    // word; type 0.123 and it stored a value its own step could not produce.
+    // The field now applies the nearest legal value and says which.
+    const applied = snapToStep(Math.min(max, Math.max(min, parsed)), min, max, step);
+    if (applied !== parsed) {
+      setClampNote(t("sample.clamped", { applied: String(applied) }));
+    } else {
+      setClampNote(undefined);
+    }
+    if (applied === value) return;
+    queued.current = applied;
     pending.current = window.setTimeout(() => {
       queued.current = undefined;
-      latest.current(parsed);
+      latest.current(applied);
     }, COMMIT_DELAY_MS);
   }
 
@@ -419,6 +546,7 @@ function NumberField({
       min={min}
       max={max}
       step={step}
+      supportingText={clampNote ?? range}
       error={error}
       errorText={errorText}
       onChange={(next) => {
@@ -445,8 +573,18 @@ function NumberField({
     event.stopPropagation();
     window.clearTimeout(pending.current);
     queued.current = undefined;
+    setClampNote(undefined);
     setDraft(String(value));
   }
+}
+
+/** The nearest value the field can actually hold. */
+function snapToStep(value: number, min: number, max: number, step: number): number {
+  if (!Number.isFinite(step) || step <= 0) return value;
+  const snapped = min + Math.round((value - min) / step) * step;
+  // 0.05 steps land on 0.30000000000000004; the field must show what it stores.
+  const decimals = Math.max(0, String(step).split(".")[1]?.length ?? 0);
+  return Number(Math.min(max, Math.max(min, snapped)).toFixed(decimals));
 }
 
 function OptionalNumberField({

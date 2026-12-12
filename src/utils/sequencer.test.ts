@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { SequenceEvent } from "../types/models";
 import {
   countBankHits,
+  countDormantHits,
   countOtherBankHits,
   findSequenceEvent,
   getOtherBankHitSteps,
   getSequenceEventKey,
   getSequenceGateSeconds,
   getStepLevelPercent,
+  getStepVelocityPercent,
   getStepDurationSeconds,
   groupSequenceEventsByStep,
   normalizeLengthSteps,
@@ -171,6 +173,16 @@ describe("sequence event helpers", () => {
     expect(getStepLevelPercent(Number.NaN)).toBe(100);
   });
 
+  it("announces a step's velocity, not its bar", () => {
+    // The bar starts at 35 %, so a quarter-velocity ghost note drew a 51 % bar
+    // and the cell said "strength 51 %" — more than twice what it plays at.
+    expect(getStepVelocityPercent(0.25)).toBe(25);
+    expect(getStepVelocityPercent(0.5)).toBe(50);
+    expect(getStepVelocityPercent(0.75)).toBe(75);
+    expect(getStepVelocityPercent(1)).toBe(100);
+    expect(getStepVelocityPercent(0.25)).not.toBe(getStepLevelPercent(0.25));
+  });
+
   it("cycles a step through the four strengths and wraps", () => {
     expect(nextStepVelocity(undefined)).toBe(0.25);
     expect(nextStepVelocity(0.25)).toBe(0.5);
@@ -195,6 +207,24 @@ describe("sequence event helpers", () => {
     expect(countBankHits(events, [{ id: "pad_a1" }, { id: "pad_a2" }])).toBe(2);
     expect(countBankHits(events, [{ id: "pad_b1" }])).toBe(1);
     expect(countBankHits(events, [])).toBe(0);
+  });
+
+  it("counts the hits whose pad lost its sample", () => {
+    // Clearing a pad's sample keeps its steps: a full bar can be silent, and the
+    // status line said "3 hits" over an empty-sounding loop.
+    const events = [
+      makeEvent({ id: "a", padId: "pad_a1", step: 0 }),
+      makeEvent({ id: "b", padId: "pad_a2", step: 4 }),
+      makeEvent({ id: "c", padId: "pad_a3", step: 8 })
+    ];
+    const pads = [
+      { id: "pad_a1", sampleId: "sample_1" },
+      { id: "pad_a2" },
+      { id: "pad_a3", sampleId: undefined }
+    ];
+    expect(countDormantHits(events, pads)).toBe(2);
+    expect(countDormantHits(events, [{ id: "pad_a1", sampleId: "sample_1" }])).toBe(0);
+    expect(countDormantHits([], pads)).toBe(0);
   });
 
   it("says how much of the pattern the grid cannot draw", () => {

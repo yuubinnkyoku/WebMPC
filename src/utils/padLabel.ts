@@ -29,6 +29,8 @@ export function formatPadAriaLabel(
     midi: formatPadMidiLabel(pad),
     shortcut: shortcut ?? "",
     // A pad turned down to silence used to read exactly like a full-scale one.
-    level: formatPadLevelLabel(pad.gain)
+    // A pad with no sample has no level to report: "−6 dB" over an empty pad was
+    // a reading of a leftover setting the user could not see anywhere else.
+    level: sample ? formatPadLevelLabel(pad.gain) : ""
   });
 }

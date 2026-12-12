@@ -109,9 +109,21 @@ describe("pad level", () => {
 
   it("formats decibels with the sign that tells +3 from -3", () => {
     expect(formatPadGainDb(1)).toEqual({ muted: false, value: "0" });
-    expect(formatPadGainDb(1.5)).toEqual({ muted: false, value: "+4" });
-    expect(formatPadGainDb(0.5)).toEqual({ muted: false, value: "\u22126" });
-    expect(formatPadGainDb(0.05)).toEqual({ muted: false, value: "\u221226" });
+    expect(formatPadGainDb(1.5)).toEqual({ muted: false, value: "+3.5" });
+    expect(formatPadGainDb(0.5)).toEqual({ muted: false, value: "−6.0" });
+    expect(formatPadGainDb(0.05)).toEqual({ muted: false, value: "−26.0" });
+  });
+
+  it("never announces two settable gains the same way", () => {
+    // Every step of the 0-1.5 field, 0.05 at a time. Whole decibels gave nine
+    // pairs the same reading; 0.95 and 1.05 both said "0".
+    const labels = new Set<string>();
+    for (let step = 1; step <= 30; step += 1) {
+      const { muted, value } = formatPadGainDb(step * 0.05);
+      expect(muted).toBe(false);
+      labels.add(value);
+    }
+    expect(labels.size).toBe(30);
   });
 
   it("says muted instead of a number for silence", () => {
