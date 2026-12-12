@@ -310,101 +310,346 @@ m3e-button-segment {
 }
 
 .app-body {
-  display: grid;
   width: 100%;
   max-width: var(--app-max-width);
   margin: 0 auto;
-  padding: 16px;
-  /* Rail, then the main column. The rail is dropped below 980px. It needs
-     enough width for a project name, its date, and the delete button on one
-     row; narrow rails wrap the name one character per line. */
-  grid-template-columns: minmax(272px, 320px) minmax(0, 1fr);
-  gap: 16px;
-  align-items: start;
-}
-
-.project-rail {
-  position: sticky;
-  /* One gutter below the app bar while pinned, and exactly flush with the main
-     column at rest. The old 88px parked the rail 7px below its neighbours. */
-  top: calc(var(--app-bar-height) + env(safe-area-inset-top) + var(--app-gutter));
-  align-self: start;
-  min-width: 0;
-}
-
-/* A sticky rail taller than the viewport would pin its first rows and push the
-   rest of the list below the fold, where page scrolling cannot reach it while
-   the pads are on screen. Bound it and let the list scroll on its own. */
-@media (min-width: 981px) {
-  .project-rail {
-    max-height: calc(100dvh - var(--app-bar-height) - env(safe-area-inset-top) - var(--app-gutter) * 2);
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-  }
-
-  /* With 60 projects the rail's inner list is 5 931 px tall, and the only way
-     to create another one scrolled 5 128 px away. Keep the form at the top of
-     the scrollport so it is always one click away. Only where the rail itself
-     scrolls: on a phone the page scrolls, and a viewport-sticky form would
-     ride over the app bar. */
-  .new-project {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding-block: 4px;
-    background: var(--md-sys-color-surface);
-  }
+  padding: var(--app-gutter);
 }
 
 .editor {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--app-gutter);
 }
 
+/* The stage is the whole instrument: pads on the left, the sample they play on
+   the right, the pattern underneath. Two columns cost 16 more px of pad width
+   than the old full-width row and save the ~730 px of dead space the property
+   cards left beside the pads. */
 .workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto auto;
-  gap: 16px;
+  grid-template-rows: auto auto;
+  gap: var(--app-gutter);
   align-items: start;
 }
 
-.stage,
-.side {
+.stage {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-gutter);
+  align-items: start;
+  min-width: 0;
+}
+
+.stage-pads {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: var(--app-gutter);
 }
 
-/* Reading and visual order: pads, then the 16-step matrix, then the property
-   cards. The matrix takes its own full-width row because 16 tappable columns
-   need about 930 px, more than the stage column can give. */
-.stage {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-
-.sequence-panel {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-
-.side {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
-}
-
-/* The property cards pair up while there is room, then stack on a phone. */
-@media (max-width: 720px) {
-  .side {
-    grid-template-columns: minmax(0, 1fr);
+/* Wide: pads and the sample card share the first row and the pattern takes the
+   second. Below 900 px the three stack in their document order, which puts the
+   step grid directly after the pads. */
+@media (min-width: 900px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+    /* Two explicit rows: the pattern asks for row 2, and without a second
+       track the grid created one implicit column instead and dropped the
+       sample card on top of the pads. */
+    grid-template-rows: auto auto;
   }
+
+  .stage > .stage-pads {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  /* The pattern is also a bare .panel, so its placement has to come last: with
+     equal specificity the earlier rule won and the grid put the pattern in the
+     sample column on top of the library. */
+  .stage > .panel:not(.pad-panel):not(.sequence-panel) {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .stage > .sequence-panel {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
+/* The step matrix always takes the full width: 16 tappable columns need it. */
+.sequence-panel {
+  min-width: 0;
+}
+
+/* Project metadata is read once per session, so it collapses instead of
+   pushing the instrument down. The 120 px name field is the only thing in it
+   that the app bar does not already show. */
+.session-meta {
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-sys-shape-corner-medium);
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.session-meta > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: inherit;
+  font-size: var(--md-sys-typescale-label-large-size);
+  line-height: var(--md-sys-typescale-label-large-line-height);
+  font-weight: var(--md-sys-typescale-label-large-weight);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  list-style: none;
+}
+
+.session-meta > summary::-webkit-details-marker {
+  display: none;
+}
+
+/* The same chevron the pad parameters use, so both disclosures read alike. */
+.session-meta > summary::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  margin-inline-start: auto;
+  background-color: currentcolor;
+  mask: var(--chevron) center / 20px no-repeat;
+  transition: transform var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
+}
+
+.session-meta[open] > summary::after {
+  transform: rotate(90deg);
+}
+
+.session-meta > summary:focus-visible {
+  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-secondary);
+  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
+}
+
+.session-meta[open] > summary {
+  border-end-start-radius: 0;
+  border-end-end-radius: 0;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.session-meta > .panel-stack {
+  padding: 16px;
+}
+
+/* The pad parameters and the project metadata share one disclosure style: a
+   row of label text that opens in place, so tuning a pad does not move the pad
+   surface away from the finger that just pressed it. */
+.pad-params,
+.pad-hints,
+.session-meta {
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6l6 6-6 6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+}
+
+.pad-params {
+  border-top: 1px solid var(--md-sys-color-outline-variant);
+  padding-top: 8px;
+}
+
+/* Sits under the grid at the same 44px row height as the other disclosures,
+   so the shortcuts are discoverable without costing a line on every screen. */
+.pad-hints > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 8px;
+  border-radius: var(--md-sys-shape-corner-small);
+  font-size: var(--md-sys-typescale-label-large-size);
+  line-height: var(--md-sys-typescale-label-large-line-height);
+  font-weight: var(--md-sys-typescale-label-large-weight);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pad-hints > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pad-hints > summary::after {
+  content: "";
+  width: 20px;
+  height: 20px;
+  margin-inline-start: auto;
+  background-color: currentcolor;
+  mask: var(--chevron) center / 20px no-repeat;
+  transition: transform var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
+}
+
+.pad-hints[open] > summary::after {
+  transform: rotate(90deg);
+}
+
+.pad-hints > summary:focus-visible {
+  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-secondary);
+  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
+}
+
+.pad-params > summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding-block: 8px;
+  border-radius: var(--md-sys-shape-corner-small);
+  font-size: var(--md-sys-typescale-label-large-size);
+  line-height: var(--md-sys-typescale-label-large-line-height);
+  font-weight: var(--md-sys-typescale-label-large-weight);
+  color: var(--md-sys-color-on-surface-variant);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pad-params > summary::-webkit-details-marker {
+  display: none;
+}
+
+.pad-params > summary::before {
+  content: "";
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 4px;
+  background-color: currentcolor;
+  /* A chevron, masked from a token colour so forced colours keep it. */
+  mask: var(--chevron) center / 20px no-repeat;
+  transform: rotate(0deg);
+  transition: transform var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
+}
+
+.pad-params[open] > summary::before {
+  transform: rotate(90deg);
+}
+
+.pad-params > summary:focus-visible {
+  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-secondary);
+  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
+}
+
+.pad-params > *:not(summary) {
+  margin-block-end: var(--app-gutter);
+}
+
+/* Transport in the app bar: the three verbs stay on screen while the pattern
+   scrolls, instead of sitting in a card header 1 400 px above the grid. */
+.app-bar-transport {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.app-bar-summary {
+  overflow: hidden;
+  max-width: 320px;
+  margin-inline-end: 8px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: var(--md-sys-typescale-label-medium-size);
+  line-height: var(--md-sys-typescale-label-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-label-medium-tracking);
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.app-bar-transport .recording {
+  color: var(--md-sys-color-error);
+}
+
+/* On a phone the summary line would squeeze the title, and the subtitle is
+   already hidden there, so the count moves into the sequencer card only. */
+@media (max-width: 720px) {
+  .app-bar-summary {
+    display: none;
+  }
+}
+
+/* A modal end drawer: 360 px of projects, MIDI, sync, and preferences that no
+   longer sit in the page flow.
+   The component lays its drawer out inside its own box, which in the document
+   flow started where the stage ended (y=413 of a 900 px viewport) and let the
+   page behind it intercept every tap. It has no page content of its own, so it
+   is lifted out of the flow into a full-viewport layer; the drawer child is
+   still positioned and animated by the component. */
+.settings-drawer-container {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: block;
+  pointer-events: none;
+  --m3e-modal-drawer-container-color: var(--md-sys-color-surface-container-low);
+}
+
+/* While closed nothing in the layer may catch a pointer or a tap. */
+.settings-drawer-container:not([end]) {
+  visibility: hidden;
+}
+
+.settings-drawer-container[end] {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+
+.settings-drawer-container[end] > #settings-drawer,
+.settings-drawer-container[end] > .settings-drawer {
+  pointer-events: auto;
+}
+
+.settings-drawer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--md-sys-color-surface-container-low);
+}
+
+.settings-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 8px 12px 16px;
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+}
+
+.settings-drawer-title {
+  margin: 0;
+  font-family: var(--md-sys-typescale-title-medium-font);
+  font-size: var(--md-sys-typescale-title-medium-size);
+  line-height: var(--md-sys-typescale-title-medium-line-height);
+  font-weight: var(--md-sys-typescale-title-medium-weight);
+  letter-spacing: var(--md-sys-typescale-title-medium-tracking);
+  color: var(--md-sys-color-on-surface);
+}
+
+.settings-drawer-title:focus-visible {
+  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-secondary);
+  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
+}
+
+.settings-drawer-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  gap: var(--app-gutter);
+  min-height: 0;
+  padding: var(--app-gutter);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* The drawer is a card stack, not a two-column grid: 360 px holds one card. */
+.settings-drawer-body .panel {
+  min-width: 0;
 }
 
 .panel-stack {
@@ -466,14 +711,6 @@ m3e-button-segment {
   font-weight: var(--md-sys-typescale-body-medium-weight);
   line-height: var(--md-sys-typescale-body-medium-line-height);
   letter-spacing: var(--md-sys-typescale-body-medium-tracking);
-}
-
-.project-header-content {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
 }
 
 .page-title {
@@ -627,10 +864,12 @@ m3e-snackbar::after {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  /* Pads are square; without a ceiling a wide row turns them into huge blocks.
-     The instrument stays 760px and starts on the same left edge as the panels. */
+  /* Pads are square, so their height follows the column: the old 760px cap made
+     a 4x4 grid 760px tall on every desktop, left the right column half empty,
+     and pushed the pattern off a 900px screen. 520px is 124px pads on the 1280
+     stage, which keeps the surface and the first step rows both in view. */
   width: 100%;
-  max-width: 760px;
+  max-width: 520px;
   margin-inline: 0;
 }
 
@@ -1121,43 +1360,12 @@ m3e-button.recording m3e-icon {
   gap: 8px;
 }
 
-@media (max-width: 980px) {
-  .app-body {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  /* The rail grows with the project count: twelve projects put the first pad
-     1 873px down an 844px screen. Bound it on compact widths too, so the
-     instrument starts at the same place whether there is one project or twenty.
-     The bound has to hold the create form *and* one project row: at 40dvh on a
-     600 px-tall window the scrollport was 240 px, the create form filled 83 px
-     plus 58 px of list padding, and no row was ever fully visible at
-     scrollTop 0 (0 of 7 rows at 853x600, 0 of 7 at 390x844). 72dvh is 432 px
-     there, which leaves three rows. */
-  .project-rail {
-    position: static;
-    max-height: max(72dvh, 200px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-  }
-
-  /* With a 300 px-tall keyboard viewport the create form would take a quarter
-     of the box and 作成 would leave the tablet with no source of projects, so
-     the form stays pinned there — below the app bar, which is outside the
-     rail's own scrollport and would otherwise cover the field. */
-  .new-project {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    padding-block: 4px;
-    background: var(--md-sys-color-surface);
-  }
-}
-
+/* The drawer is 360 px wide at any viewport. Below 420 px the component's own
+   max-width already clamps it, so nothing here needs a breakpoint: the cards
+   inside stack because the drawer never reaches the two-column width. */
 @media (max-width: 720px) {
-  .side {
-    grid-template-columns: minmax(0, 1fr);
+  .app-bar-transport {
+    gap: 0;
   }
 }
 
@@ -1386,7 +1594,8 @@ html[lang="ja"] .sequence-pad-label {
   .skip-link,
   .app-bar,
   .error-region,
-  .project-rail,
+  .settings-drawer-container,
+  .session-meta,
   .audio-panel,
   .midi-panel,
   .sync-panel,

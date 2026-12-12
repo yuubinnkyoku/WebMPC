@@ -1,7 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AppBarTransport } from "./components/AppBarTransport";
 import { AppSnackbar } from "./components/AppSnackbar";
 import { ProjectEditor } from "./components/ProjectEditor";
 import { ProjectList } from "./components/ProjectList";
+import { MidiPanel } from "./components/MidiPanel";
+import { SettingsDrawer } from "./components/SettingsDrawer";
+import { SettingsPanel } from "./components/SettingsPanel";
+import { SyncPanel } from "./components/SyncPanel";
 import { toAppError } from "./i18n/translate";
 import { useT } from "./i18n/useT";
 import { subscribeDataChanged } from "./services/crossTab";
@@ -28,6 +33,9 @@ export default function App() {
   // The empty state asks the rail to create a project with the name already in
   // its field, so both creation paths share one write and one dedupe guard.
   const [createRequest, setCreateRequest] = useState(0);
+  // The drawer holds the projects, audio, MIDI, sync, and preferences that used
+  // to stack below the pad surface and push it 3 500 px down the page.
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const refreshCoordinator = useRef(new ProjectRefreshCoordinator());
 
   const currentProject = useMemo(() => projects.find((project) => project.id === currentProjectId), [currentProjectId, projects]);
@@ -179,9 +187,14 @@ export default function App() {
         </span>
       ) : null}
       <m3e-app-bar className="app-bar" role="banner">
-        <span slot="title">WebMPC</span>
+        <span slot="title">{currentProject ? currentProject.name : "WebMPC"}</span>
         <span slot="subtitle">{t("app.subtitle")}</span>
-        {loading ? <m3e-loading-indicator slot="trailing" aria-label={t("app.loadingProjects")} /> : null}
+        {loading ? <m3e-loading-indicator aria-label={t("app.loadingProjects")} /> : null}
+        <AppBarTransport
+          project={currentProject}
+          settingsOpen={settingsOpen}
+          onOpenSettings={() => setSettingsOpen((open) => !open)}
+        />
       </m3e-app-bar>
       {error ? (
         <div className="error-region">
@@ -198,17 +211,29 @@ export default function App() {
         </div>
       ) : null}
       <div className="app-body">
-        <aside className="project-rail" aria-label={t("app.projectsLabel")}>
-          <ProjectList projects={projects} loading={loading} onRefresh={refresh} createRequest={createRequest} />
-        </aside>
         <ProjectEditor
           project={currentProject}
           pads={pads}
           samples={samples}
           onRefresh={refresh}
           onCreateProject={() => setCreateRequest((count) => count + 1)}
+          onOpenSettings={() => setSettingsOpen(true)}
         />
       </div>
+      <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} title={t("app.settingsTitle")}>
+        <aside aria-label={t("app.projectsLabel")}>
+          <ProjectList projects={projects} loading={loading} onRefresh={refresh} createRequest={createRequest} />
+        </aside>
+        {currentProject ? (
+          <>
+            <MidiPanel projectId={currentProject.id} pads={pads} onRefresh={refresh} />
+            <SyncPanel projectId={currentProject.id} onRefresh={refresh} />
+            <SettingsPanel projectId={currentProject.id} onRefresh={refresh} />
+          </>
+        ) : (
+          <SettingsPanel onRefresh={refresh} />
+        )}
+      </SettingsDrawer>
       {notice ? <AppSnackbar key={notice.id} /> : null}
     </div>
   );

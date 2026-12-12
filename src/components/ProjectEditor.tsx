@@ -11,12 +11,9 @@ import { parseRequiredNumberInput } from "../utils/numberInput";
 import { normalizeProjectName } from "../utils/projectName";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
 import { AudioSetupButton } from "./AudioSetupButton";
-import { MidiPanel } from "./MidiPanel";
 import { PadGrid } from "./PadGrid";
 import { SamplePanel } from "./SamplePanel";
 import { SequencerPanel } from "./SequencerPanel";
-import { SettingsPanel } from "./SettingsPanel";
-import { SyncPanel } from "./SyncPanel";
 
 type Props = {
   project?: Project;
@@ -25,9 +22,11 @@ type Props = {
   onRefresh: (projectId?: string) => Promise<void>;
   /** Creates a project with the rail's current name; the rail owns the write. */
   onCreateProject?: () => void;
+  /** Opens the drawer that holds the project list, MIDI, sync, and settings. */
+  onOpenSettings?: () => void;
 };
 
-export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject }: Props) {
+export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject, onOpenSettings }: Props) {
   const t = useT();
   const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
@@ -155,24 +154,38 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
             is the audio gesture. Without this card the first screen offered no
             way to find out whether the browser can make sound. */}
         <AudioSetupButton primary={false} />
-        <SettingsPanel onRefresh={onRefresh} />
+        {onOpenSettings ? (
+          <m3e-button variant="outlined" onClick={onOpenSettings}>
+            <m3e-icon slot="icon" name="tune"></m3e-icon>
+            {t("app.settingsTitle")}
+          </m3e-button>
+        ) : null}
       </main>
     );
   }
 
   return (
     <main className="editor" id="main" tabIndex={-1}>
-      <m3e-card variant="outlined" className="panel project-header">
-        <div slot="content" className="project-header-content">
-          <div className="project-summary">
-            <h1 className="page-title">{project.name}</h1>
-            <p className="supporting-text">
-              {t("project.summary", { bpm: project.bpm, version: project.version })}
-            </p>
-            {/* Local-first is the product's promise; nothing on screen said the
-                work survives closing the tab. */}
-            <p className="supporting-text">{t("project.savedLocally")}</p>
-          </div>
+      {/* The stage: what is played, what it plays, and the pattern. Everything
+          that configures rather than performs lives in the drawer, so the pad
+          surface and the step grid fit on one screen. */}
+      {/* Document order is pads, then pattern, then the sample that the pads
+          play. At 900 px and up the pads and the sample card share the first
+          row and the pattern takes the second; below that the three stack in
+          this order, so a phone reaches the step grid right after the pads. */}
+      <section className="stage" aria-label={t("project.stageLabel")}>
+        <div className="stage-pads">
+          <PadGrid pads={pads} samples={samples} />
+        </div>
+        <SequencerPanel project={project} pads={pads} samples={samples} showTransport={false} />
+        <SamplePanel projectId={project.id} pads={pads} samples={samples} onRefresh={onRefresh} />
+      </section>
+      <details className="session-meta">
+        <summary>
+          <m3e-icon name="info"></m3e-icon>
+          {t("project.detailsSummary", { bpm: project.bpm, version: project.version })}
+        </summary>
+        <div className="panel-stack">
           <div className="project-fields">
             <TextField label={t("project.name")} maxLength={120} value={draftName} onChange={setDraftName} onBlur={() => void saveProjectMetadata({ name: draftName })} onKeyDown={saveOnEnter} />
             <TextField
@@ -191,30 +204,10 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
               onKeyDown={saveOnEnter}
             />
           </div>
+          {audioReady ? null : <AudioSetupButton primary={false} />}
+          <p className="supporting-text">{t("project.savedLocally")}</p>
         </div>
-      </m3e-card>
-      <AudioSetupButton primary={!audioReady} />
-      <div className="workspace">
-        <div className="stage">
-          <PadGrid
-            pads={pads}
-            samples={samples}
-            onRequestSampleImport={() => {
-              // Open the same file chooser the sample card uses; scrolling to a
-              // button that then has to be pressed again made the label a lie.
-              const importButton = document.getElementById("sample-import") as HTMLElement | null;
-              importButton?.click();
-            }}
-          />
-        </div>
-        <SequencerPanel project={project} pads={pads} samples={samples} />
-        <div className="side">
-          <SamplePanel projectId={project.id} pads={pads} samples={samples} onRefresh={onRefresh} />
-          <MidiPanel projectId={project.id} pads={pads} onRefresh={onRefresh} />
-          <SyncPanel projectId={project.id} onRefresh={onRefresh} />
-          <SettingsPanel projectId={project.id} onRefresh={onRefresh} />
-        </div>
-      </div>
+      </details>
     </main>
   );
 }

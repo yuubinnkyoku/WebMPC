@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
@@ -11,29 +11,30 @@ import { PAD_LAYOUT_ROW_COLUMNS } from "../utils/padLayout";
 import { findSequenceEvent } from "../utils/sequencer";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PanelHeader } from "./PanelHeader";
+import { useSequencerTransport } from "./useSequencerTransport";
 
 type Props = {
   project: Project;
   pads: Pad[];
   samples: Sample[];
+  /** The header sits a screen away; the stage layout moves the verbs to the app bar. */
+  showTransport?: boolean;
 };
 
-export function SequencerPanel({ project, pads, samples }: Props) {
+export function SequencerPanel({ project, pads, samples, showTransport = true }: Props) {
   const t = useT();
   const selectedBank = useAppStore((state) => state.selectedBank);
   const audioReady = useAppStore((state) => state.audio.ready);
-  const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
-  const snapshot = useSyncExternalStore(sequencer.subscribe, sequencer.getSnapshot);
+  const setError = useAppStore((state) => state.setError);
+  const { snapshot, ready, armedIdle, togglePlayback, toggleRecording, confirmClear, setConfirmClear, announcement } = useSequencerTransport(project.id);
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeCell, setActiveCell] = useState({ row: 0, step: 0 });
   const focusCell = useCallback((row: number, step: number) => setActiveCell({ row, step }), []);
-  const [confirmClear, setConfirmClear] = useState(false);
-  const [transportAnnouncement, setTransportAnnouncement] = useState("");
-  const announcedTransport = useRef<string | null>(null);
   const padsRef = useRef(pads);
   const projectRef = useRef(project);
+
   padsRef.current = pads;
   projectRef.current = project;
 
@@ -152,7 +153,9 @@ export function SequencerPanel({ project, pads, samples }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [project.id, setError, t]);
+    // `t` is deliberately absent: a language change re-ran this effect,
+    // stopped the transport, and cleared an unrelated error.
+  }, [project.id, setError]);
 
   useEffect(() => {
     sequencer.setPads(pads);
@@ -168,7 +171,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
     return () => {
       if (sequencer.onError === handler) sequencer.onError = undefined;
     };
-  }, [setError, t]);
+  }, [setError]);
 
   useEffect(
     () => () => {
@@ -211,61 +214,33 @@ export function SequencerPanel({ project, pads, samples }: Props) {
     gridRef.current?.querySelector<HTMLButtonElement>(`[data-row="${nextRow}"][data-step="${nextStep}"]`)?.focus();
   }, [snapshot.stepCount, rows.length]);
 
-  const togglePlayback = useCallback(() => {
-    try {
-      sequencer.togglePlayback();
-    } catch (error) {
-      setError(toAppError(error, "error.sequence.start"));
-    }
-  }, [setError]);
-
-  const ready = snapshot.projectId === project.id;
-  // Arming is independent of the transport, but nothing is captured until it
-  // plays. Saying "Recording" while stopped promised a take that could not exist.
-  const armedIdle = snapshot.recording && !snapshot.playing;
-
-  // Announce the changed verb, not the whole summary: the summary is a long
-  // context line that was re-read on every Play/Stop and could mask the Clear
-  // confirmation that followed it.
-  useEffect(() => {
-    const next = !snapshot.playing
-      ? t("sequencer.stopped")
-      : snapshot.recording
-        ? armedIdle
-          ? t("sequencer.recordArmed")
-          : t("sequencer.recording")
-        : t("sequencer.playing");
-    if (announcedTransport.current === null) {
-      announcedTransport.current = next;
-      return;
-    }
-    if (announcedTransport.current === next) return;
-    announcedTransport.current = next;
-    setTransportAnnouncement("");
-    const timer = window.setTimeout(() => setTransportAnnouncement(next), 50);
-    return () => window.clearTimeout(timer);
-  }, [armedIdle, snapshot.playing, snapshot.recording, t]);
-
   return (
     <>
       <m3e-card variant="outlined" className="panel sequence-panel">
+        {/* In the stage layout the same three verbs sit in the app bar, one
+            sticky tap away from wherever the grid is scrolled to. Repeating them
+            here made the card taller without adding a reachable action. */}
         <PanelHeader title={t("sequencer.title")}>
-          <m3e-button variant="filled" disabled={!ready || !audioReady} onClick={togglePlayback}>
-            <m3e-icon slot="icon" name={snapshot.playing ? "stop" : "play_arrow"}></m3e-icon>
-            {snapshot.playing ? t("sequencer.stop") : t("sequencer.play")}
-          </m3e-button>
-          <m3e-button variant="tonal" toggle selected={snapshot.recording} className={snapshot.recording ? "recording" : undefined} disabled={!ready || !audioReady} onClick={() => sequencer.setRecording(!snapshot.recording)}>
-            <m3e-icon slot="icon" name="fiber_manual_record"></m3e-icon>
-            {snapshot.recording
-              ? armedIdle
-                ? t("sequencer.recordArmed")
-                : t("sequencer.recording")
-              : t("sequencer.record")}
-          </m3e-button>
-          <m3e-button variant="text" disabled={!ready || snapshot.events.length === 0} onClick={() => setConfirmClear(true)}>
-            <m3e-icon slot="icon" name="delete"></m3e-icon>
-            {t("sequencer.clear")}
-          </m3e-button>
+          {showTransport ? (
+            <>
+              <m3e-button variant="filled" disabled={!ready || !audioReady} onClick={togglePlayback}>
+                <m3e-icon slot="icon" name={snapshot.playing ? "stop" : "play_arrow"}></m3e-icon>
+                {snapshot.playing ? t("sequencer.stop") : t("sequencer.play")}
+              </m3e-button>
+              <m3e-button variant="tonal" toggle selected={snapshot.recording} className={snapshot.recording ? "recording" : undefined} disabled={!ready || !audioReady} onClick={toggleRecording}>
+                <m3e-icon slot="icon" name="fiber_manual_record"></m3e-icon>
+                {snapshot.recording
+                  ? armedIdle
+                    ? t("sequencer.recordArmed")
+                    : t("sequencer.recording")
+                  : t("sequencer.record")}
+              </m3e-button>
+              <m3e-button variant="text" disabled={!ready || snapshot.events.length === 0} onClick={() => setConfirmClear(true)}>
+                <m3e-icon slot="icon" name="delete"></m3e-icon>
+                {t("sequencer.clear")}
+              </m3e-button>
+            </>
+          ) : null}
         </PanelHeader>
         <div slot="content" className="panel-stack">
           {/* The reason Play is disabled has to sit with the disabled buttons;
@@ -285,7 +260,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
             )}
           </p>
           <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
-            {transportAnnouncement}
+            {announcement}
           </span>
           {audioReady ? <p className="supporting-text sequence-hint">{t("sequencer.hintReady")}</p> : null}
           <div className="sequence-scroll" ref={scrollRef}>

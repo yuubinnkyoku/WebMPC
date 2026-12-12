@@ -20,7 +20,6 @@ type Props = {
   pads: Pad[];
   samples: Sample[];
   /** Opens the sample import file chooser from the empty pad card. */
-  onRequestSampleImport?: () => void;
 };
 
 /** A modal dialog owns the keyboard; pad shortcuts must not play behind it. */
@@ -28,7 +27,7 @@ function hasOpenDialog(): boolean {
   return document.querySelector("m3e-dialog[open]") !== null;
 }
 
-export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
+export function PadGrid({ pads, samples }: Props) {
   const t = useT();
   const activeKeyboardPads = useRef(new ActiveInputs<Pad>());
   const gridRef = useRef<HTMLDivElement>(null);
@@ -154,15 +153,6 @@ export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
         />
       </PanelHeader>
       <div slot="content" className="panel-stack">
-        {samples.length === 0 && onRequestSampleImport ? (
-          <div className="sample-callout">
-            <p className="supporting-text">{t("pads.noSamples")}</p>
-            <m3e-button variant="tonal" onClick={onRequestSampleImport}>
-              <m3e-icon slot="icon" name="upload"></m3e-icon>
-              {t("sample.importAudio")}
-            </m3e-button>
-          </div>
-        ) : null}
         <div
           ref={gridRef}
           className="pad-grid"
@@ -189,9 +179,12 @@ export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
             />
           ))}
         </div>
-        <p className="supporting-text" id="pad-grid-hint">
-          {audioReady ? t("pads.hintReady") : t("pads.hintNoAudio")}
-        </p>
+        <details className="pad-hints">
+          <summary>{audioReady ? t("pads.shortcutsSummary") : t("pads.hintNoAudio")}</summary>
+          <p className="supporting-text" id="pad-grid-hint">
+            {audioReady ? t("pads.hintReady") : t("pads.hintNoAudio")}
+          </p>
+        </details>
       </div>
     </m3e-card>
   );

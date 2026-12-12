@@ -31,6 +31,15 @@ interface IconProps extends CommonProps {
   "optical-size"?: number;
 }
 
+interface DrawerContainerProps extends CommonProps {
+  start?: boolean;
+  end?: boolean;
+  "start-mode"?: "push" | "over" | "side";
+  "end-mode"?: "push" | "over" | "side";
+  "start-divider"?: boolean;
+  "end-divider"?: boolean;
+}
+
 interface CardProps extends CommonProps {
   variant?: "filled" | "outlined" | "elevated";
   orientation?: "vertical" | "horizontal";
@@ -137,6 +146,7 @@ declare module "react" {
       "m3e-card": CardProps;
       "m3e-dialog": DialogProps;
       "m3e-divider": CommonProps;
+      "m3e-drawer-container": DrawerContainerProps;
       "m3e-form-field": FormFieldProps;
       "m3e-heading": HeadingProps;
       "m3e-icon": IconProps;

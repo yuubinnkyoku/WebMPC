@@ -765,13 +765,52 @@ top-left corner, so the grid read downward, while the MPD218 puts note 36 (pad
 | The pad surface is drawn bottom-up like the hardware | Pads 13-16 now occupy the top row and pad 1 sits at the lower-left, matching the MPD218. `padIndex` keeps its meaning (0 first), so stored pads, MIDI notes 36-51 and the `1 2 3 4 / Q W E R / A S D F / Z X C V` shortcuts are unchanged: pad 1 still shows `1` and `MIDI 36` and now sits at the bottom. Only the grid placement flips (`getPadRowPosition` / `getPadColumnPosition` in `src/utils/padLayout.ts`). The step matrix reuses the same helper, so its rows read 13, 9, 5, 1 from top to bottom and a row label still matches the pad above it. Arrow keys follow the drawn surface: ArrowUp moves toward higher pad numbers. Measured at 320, 390, 768, 1280 and 1920: rendered order `[13 14 15 16] [9 10 11 12] [5 6 7 8] [1 2 3 4]`, sequence rows `13, 9, 5, 1`, ArrowUp from pad 1 → pad 5 and back, 0 px horizontal overflow, 0 console errors. |
 | Column and row placement are 1-based | `gridColumnStart: 0` and `gridRowStart: 0` are invalid CSS and were dropped, which first rendered pad 9 at the left of its row and left pads 13-16 auto-placed on a fifth row. The surfaces now place `row + 1` / `column + 1`. |
 
+## Stage layout (redesign round 1)
+
+The measured problem: at 1280×900 the document was 3,149 px tall (3.5 screens)
+because nine cards stacked in one column, and the property cards left about
+730 px empty beside the pads. Replacing a pad's sound — the operation a sampler
+is for — took four scrolls out and back. At 390×844 it was 4,188 px (5.0
+screens) with the sample library 1,906 px below the pads.
+
+The chosen structure keeps every feature and changes only where things live.
+
+| Decision | Evidence |
+|---|---|
+| The app bar carries the transport | Play, record, and settings are icon buttons in the app bar, with the pattern summary beside them. The three verbs were in a card header that scrolled 1,400 px above the grid they act on. On a phone the summary is hidden so the project name keeps its width. |
+| Starting audio sits in the app bar when not ready | The setup card moved into the drawer, which would have made the documented second step («start the audio engine from a user gesture») unreachable with the drawer closed. The app bar shows a filled 「オーディオを開始」 until `audio.ready`. Both surfaces call `useAudioControl`, so one start path exists. |
+| Stages: pads + sample side by side, pattern full width | At ≥900 px the stage is two columns (pads left, sample right) with the step matrix on the second row; below that the three stack in document order. Document order is pads → pattern → sample, so on a phone the step grid follows the pads directly instead of sitting behind 444 px of sample controls, and the tab order matches what is drawn (no CSS `order`). |
+| The pad grid is capped at 520 px | Pads are square, so the previous 760 px cap made the surface 760 px tall on every desktop. 520 px gives 124 px pads at 1280 and puts the first step rows on the same screen. |
+| Pad parameters and shortcuts collapse | Six parameter fields plus two hint paragraphs were 751 px under the sample selector. They are now a `<details>` (`ゲイン・パン・ピッチ・トリム・チョーク`, 44 px). The keyboard-shortcut line became `キーボードショートカット`. The empty-library callout moved into the sample card next to the import button, so `pads.noSamples` still appears exactly where it is actionable. |
+| Project metadata collapses | The name and BPM fields plus the local-save note are a `<details>` row (`テンポと詳細 · 120 BPM · バージョン 1`, 50 px). The app bar already shows the name and the summary line already shows BPM. |
+| The project list, audio card, MIDI, sync, and settings live in a drawer | `m3e-drawer-container` in the `end` slot, `end-mode="over"`, opened from the app bar. It is lifted out of the flow into a fixed full-viewport layer: in the document flow it started at y=413 of a 900 px viewport and the page behind it intercepted every tap. Focus moves to the drawer heading on open and returns to the trigger on close; Escape closes. |
+| The transport hook is shared | `useSequencerTransport` holds snapshot, play/record toggles, the clear confirmation, and the announcement. The card and the app bar read one hook, so they cannot disagree about whether the transport is running. `SequencerPanel` takes `showTransport={false}` in the stage layout. |
+
+Measured after the change (production build, one project):
+
+| Viewport | Document height before | after | Pattern starts at |
+|---|---|---|---|
+| 390×844 | 4,188 px | 1,654 px | 691 px |
+| 768×1024 | — | 1,608 px | 763 px |
+| 1280×900 | 3,149 px | 1,219 px | 763 px |
+| 1920×1080 | 3,032 px | 1,219 px | 763 px |
+| 844×390 | 3,534 px | 1,608 px | 763 px |
+
+Verified in the same run: 16 pads and 64 step cells at every size, 0 px
+horizontal overflow, 0 error banners, 0 console errors. Interaction: the drawer
+opens with focus on its heading, Escape closes it and returns focus to
+`設定とデータ`, the app-bar title shows the project name, 「オーディオを開始」
+reaches `audio.ready`, record arms (`録音待機`), play shows a current column,
+stop clears it, a pad press and a step toggle both register (`1 ヒット`), and
+both disclosures expand. Light and dark both render with no overflow.
+
 ## Open work (structural, belongs to /redesign)
 
-The findings the evaluation left open are not normalization defects but layout and data-model choices, recorded above and listed here so the loop can stop:
+The stage layout closed the ordering, depth, and dead-space findings. What
+remains is a data-model or product question rather than placement:
 
 - **Bank switch during playback** keeps playing the previous bank while the grid and 「N ヒット」 show the new one; stopping on switch versus per-bank patterns is a product decision.
-- **Mobile first paint order**: at 390×844 the pads start below the project rail, so a player scrolls past the library before reaching the instrument; the same 981–1265 px band shows 10–15 of 16 steps and the 1024 two-column layout leaves ~622 px empty.
-- **Landscape and short viewports** put the transport 253–473 px down at 844×390 with 4 of 16 pads on screen.
 - **Single 984 KB script** (237 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes.
-- **Sample editor** has no waveform, no trim markers and no pad reset; the export/import and Settings surfaces sit 3,539 px deep with no permanent entry point.
+- **Sample editor** has no waveform, no trim markers and no pad reset.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.
+- **Short landscape viewports** (844×390) still put the whole stage in 1,608 px: the pads keep their height, so 8 of 16 are visible without scrolling.

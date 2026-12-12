@@ -163,6 +163,9 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
           </m3e-button>
         </PanelHeader>
         <div slot="content" className="panel-stack">
+          {/* With an empty library the pads are silent, and the import button is
+              the only way out. Say so here, next to that button. */}
+          {samples.length === 0 ? <p className="supporting-text">{t("pads.noSamples")}</p> : null}
           {canLearn ? null : <p className="supporting-text">{t("sample.learnNeedsMidi")}</p>}
           <div className="button-row">
             <m3e-button id="sample-import" variant="outlined" onClick={() => fileInput.current?.click()}>
@@ -204,6 +207,11 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               </m3e-button>
             </div>
           ) : null}
+          {/* The pad plays what is here, so the six parameters are a tuning
+              surface, not an audition surface. Collapsed they leave the selector
+              and the pad one tap apart instead of 900 px of sliders. */}
+          <details className="pad-params">
+            <summary>{t("sample.paramsSummary")}</summary>
           <div className="field-grid">
             <NumberField label={t("sample.field.gain")} value={pad.gain} min={0} max={1.5} step={0.05} onChange={(gain) => void updatePad({ gain })} />
             <NumberField label={t("sample.field.pan")} value={pad.pan} min={-1} max={1} step={0.05} onChange={(pan) => void updatePad({ pan })} />
@@ -245,6 +253,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
           <SwitchField label={t("sample.field.oneShot")} checked={pad.oneShot} onChange={(oneShot) => void updatePad({ oneShot })} />
           <p className="supporting-text">{t("sample.paramHints")}</p>
           <p className="supporting-text">{t("sample.gestureHints")}</p>
+          </details>
         </div>
       </m3e-card>
       {confirmDeleteSample && assignedSample ? (

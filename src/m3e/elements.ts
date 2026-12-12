@@ -4,6 +4,7 @@ import "@m3e/web/callout";
 import "@m3e/web/card";
 import "@m3e/web/dialog";
 import "@m3e/web/divider";
+import "@m3e/web/drawer-container";
 import "@m3e/web/form-field";
 import "@m3e/web/heading";
 import "@m3e/web/icon";
