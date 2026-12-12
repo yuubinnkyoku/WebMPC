@@ -13,14 +13,20 @@ describe("getNextPadIndex", () => {
     expect(getNextPadIndex(15, "ArrowRight")).toBe(15);
   });
 
-  it("moves vertically by one row", () => {
-    expect(getNextPadIndex(0, "ArrowDown")).toBe(4);
-    expect(getNextPadIndex(14, "ArrowUp")).toBe(10);
+  it("moves vertically by one rendered row, which runs toward lower numbers", () => {
+    // Pad 13-16 is the top row, so Down from pad 1 (bottom-left) leaves the grid.
+    expect(getNextPadIndex(8, "ArrowDown")).toBe(4);
+    expect(getNextPadIndex(4, "ArrowUp")).toBe(8);
   });
 
   it("stays at the grid edges vertically", () => {
-    expect(getNextPadIndex(0, "ArrowUp")).toBe(0);
-    expect(getNextPadIndex(15, "ArrowDown")).toBe(15);
+    // Pad 1 is the lower-left pad, so Down from it stays; pads 13-16 are the top row.
+    expect(getNextPadIndex(0, "ArrowDown")).toBe(0);
+    expect(getNextPadIndex(3, "ArrowDown")).toBe(0);
+    expect(getNextPadIndex(13, "ArrowUp")).toBe(15);
+    expect(getNextPadIndex(15, "ArrowUp")).toBe(15);
+    // Pad 5 sits one rendered row above pad 1.
+    expect(getNextPadIndex(0, "ArrowUp")).toBe(4);
   });
 
   it("jumps to row edges with Home and End", () => {

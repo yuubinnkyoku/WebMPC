@@ -7,6 +7,7 @@ import { sequencer } from "../services/sequencer";
 import { ensureSequencePattern, getSequenceEvents } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
+import { PAD_LAYOUT_ROW_COLUMNS } from "../utils/padLayout";
 import { findSequenceEvent } from "../utils/sequencer";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PanelHeader } from "./PanelHeader";
@@ -37,6 +38,18 @@ export function SequencerPanel({ project, pads, samples }: Props) {
   projectRef.current = project;
 
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
+  // The matrix rows follow the pad surface: the row holding pads 13-16 is drawn
+  // on top and pad 1 sits on the bottom row.
+  const rows = useMemo(() => {
+    const rowCount = Math.max(1, Math.ceil(visiblePads.length / PAD_LAYOUT_ROW_COLUMNS));
+    return Array.from({ length: rowCount }, (_, rowPosition) => {
+      const firstPadIndex = (rowCount - 1 - rowPosition) * PAD_LAYOUT_ROW_COLUMNS;
+      return visiblePads.filter(
+        (pad) =>
+          pad.padIndex >= firstPadIndex && pad.padIndex < firstPadIndex + PAD_LAYOUT_ROW_COLUMNS
+      );
+    });
+  }, [visiblePads]);
   const steps = useMemo(() => Array.from({ length: snapshot.stepCount }, (_, index) => index), [snapshot.stepCount]);
   const sampleById = useMemo(() => new Map(samples.map((sample) => [sample.id, sample])), [samples]);
   // The grid shows one bank, so the count next to it has to be that bank's: a
@@ -110,11 +123,11 @@ export function SequencerPanel({ project, pads, samples }: Props) {
 
   useEffect(() => {
     setActiveCell((current) => {
-      const row = Math.min(current.row, Math.max(0, visiblePads.length - 1));
+      const row = Math.min(current.row, Math.max(0, rows.length - 1));
       const step = Math.min(current.step, Math.max(0, snapshot.stepCount - 1));
       return row === current.row && step === current.step ? current : { row, step };
     });
-  }, [snapshot.stepCount, visiblePads.length]);
+  }, [snapshot.stepCount, rows.length]);
 
   useEffect(() => {
     sequencer.stop();
@@ -179,7 +192,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
         nextStep = Math.max(0, step - 1);
         break;
       case "ArrowDown":
-        nextRow = Math.min(visiblePads.length - 1, row + 1);
+        nextRow = Math.min(rows.length - 1, row + 1);
         break;
       case "ArrowUp":
         nextRow = Math.max(0, row - 1);
@@ -196,7 +209,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
     event.preventDefault();
     setActiveCell({ row: nextRow, step: nextStep });
     gridRef.current?.querySelector<HTMLButtonElement>(`[data-row="${nextRow}"][data-step="${nextStep}"]`)?.focus();
-  }, [snapshot.stepCount, visiblePads.length]);
+  }, [snapshot.stepCount, rows.length]);
 
   const togglePlayback = useCallback(() => {
     try {
@@ -282,7 +295,7 @@ export function SequencerPanel({ project, pads, samples }: Props) {
               role="grid"
               aria-label={t("sequencer.grid")}
               aria-busy={ready ? undefined : "true"}
-              aria-rowcount={visiblePads.length + 1}
+              aria-rowcount={rows.length + 1}
               aria-colcount={snapshot.stepCount + 1}
               style={{ "--sequence-step-count": snapshot.stepCount } as CSSProperties}
               onKeyDown={moveCellFocus}
@@ -302,7 +315,9 @@ export function SequencerPanel({ project, pads, samples }: Props) {
                   </span>
                 ))}
               </div>
-              {visiblePads.map((pad, row) => {
+              {rows.map((rowPads, row) => {
+                const pad = rowPads[0];
+                if (!pad) return null;
                 const sampleName = sampleById.get(pad.sampleId ?? "")?.name;
                 return (
                   <div key={pad.id} className="sequence-row" role="row" aria-rowindex={row + 2}>

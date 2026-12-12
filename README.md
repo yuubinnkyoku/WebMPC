@@ -29,7 +29,7 @@ The default interface is Japanese. These steps name the English labels so the li
 3. Edit the project name or BPM from the project header when needed.
 4. Import a WAV, MP3, or OGG sample.
 5. Select a pad and assign the sample.
-6. Click, tap, or use the pad keyboard shortcuts to play. The selected bank maps to `1 2 3 4`, `Q W E R`, `A S D F`, and `Z X C V`; inside the pad surface the arrow keys move between pads and Space or Enter plays the focused one.
+6. Click, tap, or use the pad keyboard shortcuts to play. The selected bank maps to `1 2 3 4`, `Q W E R`, `A S D F`, and `Z X C V`; inside the pad surface the arrow keys move between pads and Space or Enter plays the focused one. The surface is stacked like the hardware, so pad 1 (MIDI 36) is the lower-left pad.
 7. Use `Stop all` if a long or gated sample needs to be silenced immediately.
 8. Adjust master gain in Settings if needed.
 9. Enable MIDI and grant browser permission.

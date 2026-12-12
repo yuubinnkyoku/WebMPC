@@ -10,13 +10,16 @@ type Props = {
   active: boolean;
   shortcut?: string;
   tabIndex: number;
+  /** 1-based grid placement; the surface draws pad 13-16 on top. */
+  gridRow: number;
+  gridColumn: number;
   onSelect: () => void;
   onTrigger: () => void;
   onStop: () => void;
   onCancel: () => void;
 };
 
-export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, onSelect, onTrigger, onStop, onCancel }: Props) {
+export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, gridRow, gridColumn, onSelect, onTrigger, onStop, onCancel }: Props) {
   const sampleName = formatPadSampleLabel(sample);
   const midiLabel = formatPadMidiLabel(pad);
   const gesture = useRef<{ id: number; x: number; y: number; cancelled: boolean } | null>(null);
@@ -67,6 +70,7 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, o
     <button
       type="button"
       data-pad-index={pad.padIndex}
+      style={{ gridRowStart: gridRow + 1, gridColumnStart: gridColumn + 1 }}
       tabIndex={tabIndex}
       aria-label={formatPadAriaLabel(pad, sample, shortcut)}
       aria-current={selected ? "true" : undefined}

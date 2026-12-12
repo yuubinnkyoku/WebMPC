@@ -73,6 +73,8 @@ Only the `settings` slice is persisted to browser localStorage. Audio blobs, dec
 
 Project creation seeds four banks of sixteen pads. Bank A includes an MPD218-style note preset for notes 36-51. The sequence tables were added in Dexie schema version 2, so existing local projects upgrade in place.
 
+Pads are drawn bottom-up like the hardware: the row holding pads 13-16 is the top row and pad 1 is the lower-left pad, so MIDI note 36 and the `1` shortcut sit at the bottom-left corner. `padIndex` itself stays 0-first in storage; `src/utils/padLayout.ts` converts it to a grid placement, and the step matrix uses the same helper so each row label matches the pad above it.
+
 Sample deletion runs in an IndexedDB transaction that removes the sample metadata and blob while clearing any pad assignments that referenced that sample. The UI also asks the audio engine to unload the decoded sample from memory.
 
 Project deletion runs in an IndexedDB transaction that removes the project, pads, samples, sample blobs, sync metadata, sequence events, and sequence patterns for that local project. The UI stops active audio and unloads decoded samples for the project before deleting it.

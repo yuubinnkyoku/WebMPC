@@ -754,6 +754,17 @@ Completion pass instead of a new lens. The full check suite, a 12-viewport produ
 
 Held up in this pass: 12 viewport × theme combinations (320/390/768/1280/1920/2560 in light and dark) rendered 16 pads and 256 cells with 0 px horizontal overflow, no error banner and 0 console errors; creating 「Finish run」, toggling pad 1 / step 1, starting audio from a click, playing (the playhead advanced 1 → 7 in 700 ms), stopping and reloading kept the project name, 1 filled cell and 「1 ヒット」, with 0 console errors; `bun install --frozen-lockfile`, `typecheck`, `lint`, `build` (`tsc -b`), 211 tests, `docker compose config`, `check_material.py src` (0 findings) and `git diff --check` pass.
 
+## Evaluation round 20 (2026-12-13)
+
+A reported defect rather than a lens pass: the pad surface listed pad 1 in the
+top-left corner, so the grid read downward, while the MPD218 puts note 36 (pad
+1) at the bottom-left. Fixed by flipping the rendered rows only.
+
+| Decision | Evidence |
+|---|---|
+| The pad surface is drawn bottom-up like the hardware | Pads 13-16 now occupy the top row and pad 1 sits at the lower-left, matching the MPD218. `padIndex` keeps its meaning (0 first), so stored pads, MIDI notes 36-51 and the `1 2 3 4 / Q W E R / A S D F / Z X C V` shortcuts are unchanged: pad 1 still shows `1` and `MIDI 36` and now sits at the bottom. Only the grid placement flips (`getPadRowPosition` / `getPadColumnPosition` in `src/utils/padLayout.ts`). The step matrix reuses the same helper, so its rows read 13, 9, 5, 1 from top to bottom and a row label still matches the pad above it. Arrow keys follow the drawn surface: ArrowUp moves toward higher pad numbers. Measured at 320, 390, 768, 1280 and 1920: rendered order `[13 14 15 16] [9 10 11 12] [5 6 7 8] [1 2 3 4]`, sequence rows `13, 9, 5, 1`, ArrowUp from pad 1 → pad 5 and back, 0 px horizontal overflow, 0 console errors. |
+| Column and row placement are 1-based | `gridColumnStart: 0` and `gridRowStart: 0` are invalid CSS and were dropped, which first rendered pad 9 at the left of its row and left pads 13-16 auto-placed on a fifth row. The surfaces now place `row + 1` / `column + 1`. |
+
 ## Open work (structural, belongs to /redesign)
 
 The findings the evaluation left open are not normalization defects but layout and data-model choices, recorded above and listed here so the loop can stop:

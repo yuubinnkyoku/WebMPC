@@ -9,6 +9,7 @@ import type { Bank, Pad, Sample } from "../types/models";
 import { ActiveInputs } from "../utils/activeInputs";
 import { BANKS } from "../utils/banks";
 import { getKeyboardPadIndex, getKeyboardPadLabel } from "../utils/keyboardPads";
+import { getPadColumnPosition, getPadRowPosition } from "../utils/padLayout";
 import { getNextPadIndex } from "../utils/padNavigation";
 import { shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
 import { getVisiblePads } from "../utils/visiblePads";
@@ -42,6 +43,17 @@ export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
   const showNotice = useAppStore((state) => state.showNotice);
 
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
+  // The surface is drawn bottom-up like the instrument, so the rendered order
+  // is a grid placement and never a reorder of the pad list itself.
+  const renderedPads = useMemo(
+    () =>
+      visiblePads.map((pad) => ({
+        pad,
+        row: getPadRowPosition(pad.padIndex, visiblePads.length),
+        column: getPadColumnPosition(pad.padIndex)
+      })),
+    [visiblePads]
+  );
   // One tab stop for the whole pad surface; the selected pad is the entry point.
   const rovingPadIndex = visiblePads.some((pad) => pad.padIndex === selectedPadIndex)
     ? selectedPadIndex
@@ -159,7 +171,7 @@ export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
           aria-describedby="pad-grid-hint"
           onKeyDown={onGridKeyDown}
         >
-          {visiblePads.map((pad) => (
+          {renderedPads.map(({ pad, row, column }) => (
             <PadButton
               key={pad.id}
               pad={pad}
@@ -168,6 +180,8 @@ export function PadGrid({ pads, samples, onRequestSampleImport }: Props) {
               active={Date.now() - (triggeredPads[`${pad.bank}:${pad.padIndex}`] ?? 0) < 180}
               shortcut={getKeyboardPadLabel(pad.padIndex)}
               tabIndex={pad.padIndex === rovingPadIndex ? 0 : -1}
+              gridRow={row}
+              gridColumn={column}
               onSelect={() => setSelectedPadIndex(pad.padIndex)}
               onTrigger={() => trigger(pad)}
               onStop={() => stop(pad)}
