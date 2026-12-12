@@ -15,7 +15,7 @@ import {
   normalizeLengthSteps,
   normalizeSequenceVelocity,
   normalizeStepCount,
-  nextStepVelocity,
+  shiftStepVelocity,
   planSequenceSteps,
   quantizeSequenceStep,
   removeSequenceEvent,
@@ -183,17 +183,31 @@ describe("sequence event helpers", () => {
     expect(getStepVelocityPercent(0.25)).not.toBe(getStepLevelPercent(0.25));
   });
 
-  it("cycles a step through the four strengths and wraps", () => {
-    expect(nextStepVelocity(undefined)).toBe(0.25);
-    expect(nextStepVelocity(0.25)).toBe(0.5);
-    expect(nextStepVelocity(0.5)).toBe(0.75);
-    expect(nextStepVelocity(0.75)).toBe(1);
-    // A manually placed step at 1 wraps; a recorded 127 is the same place.
-    expect(nextStepVelocity(1)).toBe(0.25);
+  it("raises and lowers a step one strength at a time", () => {
+    expect(shiftStepVelocity(0.25, 1)).toBe(0.5);
+    expect(shiftStepVelocity(0.5, 1)).toBe(0.75);
+    expect(shiftStepVelocity(0.75, 1)).toBe(1);
     // A pad-recorded strength lands on the next level above it, never below.
-    expect(nextStepVelocity(0.3)).toBe(0.5);
-    expect(nextStepVelocity(0.9)).toBe(1);
-    expect(nextStepVelocity(0.05)).toBe(0.25);
+    expect(shiftStepVelocity(0.3, 1)).toBe(0.5);
+    expect(shiftStepVelocity(0.9, 1)).toBe(1);
+    expect(shiftStepVelocity(0.06, 1)).toBe(0.25);
+  });
+
+  it("stops at the end of the range instead of wrapping", () => {
+    // Shift used to wrap a full hit round to 25 %: "make this louder" destroyed
+    // the accent instead of leaving it alone.
+    expect(shiftStepVelocity(1, 1)).toBe(1);
+    expect(shiftStepVelocity(0.25, -1)).toBe(0.25);
+    expect(shiftStepVelocity(0.5, -1)).toBe(0.25);
+    expect(shiftStepVelocity(1, -1)).toBe(0.75);
+    expect(shiftStepVelocity(0.9, -1)).toBe(0.75);
+  });
+
+  it("places an unset step at the end the key is heading for", () => {
+    // An empty cell used to take the softest level whichever key was pressed, so
+    // asking for more wrote a whisper.
+    expect(shiftStepVelocity(undefined, 1)).toBe(1);
+    expect(shiftStepVelocity(undefined, -1)).toBe(0.25);
   });
 
   it("counts only the hits in the bank on screen", () => {

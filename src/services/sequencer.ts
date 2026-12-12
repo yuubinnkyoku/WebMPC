@@ -7,7 +7,7 @@ import {
   getStepDurationSeconds,
   groupSequenceEventsByStep,
   isSequencePadPlayable,
-  nextStepVelocity,
+  shiftStepVelocity,
   normalizeLengthSteps,
   normalizeSequenceVelocity,
   normalizeStepCount,
@@ -58,6 +58,11 @@ export class SequencerService {
   private eventsByStep = new Map<number, SequenceEvent[]>();
   /** What the last clear removed, for the snackbar's one-step undo. */
   private clearedEvents: SequenceEvent[] | null = null;
+  /** The cells the last step edit replaced, so one undo puts them back. */
+  private lastStepEdit: { cells: { padId: string; step: number; velocity?: number; lengthSteps?: number }[] } | null = null;
+  /** Cells touched by the edit in flight, and whether a drag is collecting them. */
+  private pendingEdit: { padId: string; step: number; velocity?: number; lengthSteps?: number }[] | null = null;
+  private painting = false;
   private startTime = 0;
   private nextStep = 0;
   private timer?: number;
@@ -116,13 +121,16 @@ export class SequencerService {
       this.update({ bpm: nextBpm });
       return;
     }
-    // Re-anchor the cursor instead of stopping: a tempo change during playback
-    // used to jump the playhead back to step 1 and drop the pattern's phase.
+    // Audio that is already queued cannot be retimed. At 120 -> 240 BPM the next
+    // step was scheduled 65 ms out at the old spacing and landed early, out of
+    // order, or after the screen had already moved past it. Drop the queue, keep
+    // the step that is sounding, and re-anchor the grid to it so the new spacing
+    // begins at the next step.
+    audioEngine.cancelScheduled(false);
     const stepDuration = getStepDurationSeconds(nextBpm);
-    // Re-anchor the last scheduled step (not the cursor) so the playhead keeps
-    // showing the step that is sounding and the next one follows a beat later.
-    const currentStep = Math.max(0, this.nextStep - 1);
+    const currentStep = Math.max(0, this.snapshot.position);
     this.startTime = audioEngine.now() - currentStep * stepDuration;
+    this.nextStep = currentStep + 1;
     this.update({ bpm: nextBpm });
   }
 
@@ -150,7 +158,9 @@ export class SequencerService {
     this.startTime = audioEngine.now() + SEQUENCER_START_DELAY_SECONDS;
     this.nextStep = 0;
     this.eventsByStep = groupSequenceEventsByStep(this.snapshot.events, this.snapshot.stepCount);
-    this.update({ playing: true, position: 0 });
+    // The preroll is 60 ms; lighting step 1 before it starts made the playhead
+    // run a sixteenth ahead of the sound on every start.
+    this.update({ playing: true, position: -1 });
     this.timer = window.setInterval(() => this.tick(), SEQUENCER_TICK_MS);
     this.scheduleFrame();
     this.tick();
@@ -165,6 +175,10 @@ export class SequencerService {
       if (typeof window.cancelAnimationFrame === "function") window.cancelAnimationFrame(this.positionFrame);
       this.positionFrame = undefined;
     }
+    // The queue, not just the gates: pressing stop used to leave up to a
+    // lookahead window of already-scheduled hits sounding while the screen said
+    // stopped.
+    audioEngine.cancelScheduled();
     this.releaseActiveGates();
     if (!this.snapshot.playing && this.snapshot.position === -1) return;
     this.update({ playing: false, position: -1 });
@@ -191,53 +205,134 @@ export class SequencerService {
     void this.recordEvent(pad, step, velocity);
   }
 
-  async toggleStep(pad: Pad, step: number): Promise<void> {
-    const { projectId, patternId } = this.snapshot;
-    if (!projectId || !patternId) return;
+  /** Returns whether the press took a hit away, so the caller can offer it back. */
+  async toggleStep(pad: Pad, step: number): Promise<{ removed: boolean }> {
     const existing = findSequenceEvent(this.snapshot.events, pad.id, step);
-    try {
-      if (existing) {
-        await deleteSequenceEvent(existing.id);
-        this.applyEvents(removeSequenceEvent(this.snapshot.events, pad.id, step));
-      } else {
-        const saved = await saveSequenceEvent({
-          projectId,
-          patternId,
-          padId: pad.id,
-          step,
-          velocity: 1,
-          lengthSteps: 1
-        });
-        this.applyEvents(upsertSequenceEvent(this.snapshot.events, saved));
-      }
-    } catch (error) {
-      this.reportError(error, "Unable to update the sequence step.");
-    }
+    await this.writeStep(pad, step, existing ? null : 1);
+    this.commitEdit();
+    return { removed: Boolean(existing) };
   }
 
   /**
-   * Shift-click places a step at the next strength, or moves one that is already
-   * set up a level. Placing a step by hand always wrote velocity 1, so a pattern
-   * programmed on screen could not carry a single accent; the recorder kept what
-   * the pad reported, and nothing could set it afterwards.
+   * Sets one cell to a strength, or clears it with `null`. Used by the drag
+   * that paints a run and by the strength keys; it writes nothing when the cell
+   * already holds that state, so dragging across a filled run costs no writes.
    */
-  async cycleStepVelocity(pad: Pad, step: number): Promise<void> {
+  async setStep(pad: Pad, step: number, velocity: number | null): Promise<void> {
+    const existing = findSequenceEvent(this.snapshot.events, pad.id, step);
+    if (velocity === null && !existing) return;
+    if (velocity !== null && existing && Math.abs(existing.velocity - velocity) < 0.001) return;
+    await this.writeStep(pad, step, velocity);
+    if (!this.painting) this.commitEdit();
+  }
+
+  /**
+   * Shift makes a step stronger and Alt makes it weaker, both stopping at the
+   * end of the range instead of wrapping. The old single-direction cycle turned
+   * a full hit into the softest one, so "make this louder" could destroy an
+   * accent. An empty cell takes the end the key is heading for.
+   */
+  async nudgeStepVelocity(pad: Pad, step: number, direction: 1 | -1): Promise<void> {
+    const existing = findSequenceEvent(this.snapshot.events, pad.id, step);
+    await this.writeStep(pad, step, shiftStepVelocity(existing?.velocity, direction));
+    this.commitEdit();
+  }
+
+  /** Starts collecting a drag so the whole run comes back with one undo. */
+  beginPaint(): void {
+    this.painting = true;
+    this.pendingEdit = [];
+  }
+
+  /** Ends the drag; a run that touched nothing leaves the previous undo alone. */
+  endPaint(): void {
+    this.painting = false;
+    this.commitEdit();
+  }
+
+  /** Puts back the cells the last edit touched, in one step. */
+  async undoEdit(): Promise<boolean> {
+    const edit = this.lastStepEdit;
+    this.lastStepEdit = null;
+    if (!edit?.cells.length) return false;
+    const { projectId, patternId } = this.snapshot;
+    if (!projectId || !patternId) return false;
+    try {
+      for (const cell of edit.cells) {
+        const current = findSequenceEvent(this.snapshot.events, cell.padId, cell.step);
+        if (cell.velocity === undefined) {
+          if (current) {
+            await deleteSequenceEvent(current.id);
+            this.applyEvents(removeSequenceEvent(this.snapshot.events, cell.padId, cell.step));
+          }
+          continue;
+        }
+        const saved = await saveSequenceEvent({
+          projectId,
+          patternId,
+          padId: cell.padId,
+          step: cell.step,
+          velocity: cell.velocity,
+          lengthSteps: cell.lengthSteps ?? 1
+        });
+        this.applyEvents(upsertSequenceEvent(this.snapshot.events, saved));
+      }
+      return true;
+    } catch (error) {
+      this.reportError(error, "Unable to undo the step change.");
+      return false;
+    }
+  }
+
+  get canUndo(): boolean {
+    return (this.lastStepEdit?.cells.length ?? 0) > 0;
+  }
+
+  /**
+   * Writes one cell and records what was there. Every path that changes a step
+   * goes through here, because the grid could take a hit away with one click and
+   * had no way back while clearing the whole pattern did.
+   */
+  private async writeStep(pad: Pad, step: number, velocity: number | null): Promise<void> {
     const { projectId, patternId } = this.snapshot;
     if (!projectId || !patternId) return;
     const existing = findSequenceEvent(this.snapshot.events, pad.id, step);
+    if (!this.pendingEdit) this.pendingEdit = [];
+    if (!this.pendingEdit.some((cell) => cell.padId === pad.id && cell.step === step)) {
+      this.pendingEdit.push({
+        padId: pad.id,
+        step,
+        velocity: existing?.velocity,
+        lengthSteps: existing?.lengthSteps
+      });
+    }
     try {
+      if (velocity === null) {
+        if (existing) {
+          await deleteSequenceEvent(existing.id);
+          this.applyEvents(removeSequenceEvent(this.snapshot.events, pad.id, step));
+        }
+        return;
+      }
       const saved = await saveSequenceEvent({
         projectId,
         patternId,
         padId: pad.id,
         step,
-        velocity: nextStepVelocity(existing?.velocity),
+        velocity,
         lengthSteps: existing?.lengthSteps ?? 1
       });
       this.applyEvents(upsertSequenceEvent(this.snapshot.events, saved));
     } catch (error) {
-      this.reportError(error, "Unable to change the step strength.");
+      this.reportError(error, "Unable to update the sequence step.");
     }
+  }
+
+  private commitEdit(): void {
+    const cells = this.pendingEdit ?? [];
+    this.pendingEdit = null;
+    if (cells.length === 0) return;
+    this.lastStepEdit = { cells };
   }
 
   async clear(): Promise<void> {
@@ -332,7 +427,9 @@ export class SequencerService {
   private frame = (): void => {
     if (!this.snapshot.playing) return;
     const elapsed = audioEngine.now() - this.startTime;
-    const position = getPlayheadStep(elapsed, getStepDurationSeconds(this.snapshot.bpm), this.snapshot.stepCount);
+    // Nothing is lit during the preroll: `getPlayheadStep` folds a negative
+    // elapsed time onto step 1, which drew the first highlight 60 ms early.
+    const position = elapsed < 0 ? -1 : getPlayheadStep(elapsed, getStepDurationSeconds(this.snapshot.bpm), this.snapshot.stepCount);
     if (position !== this.snapshot.position) this.update({ position });
     this.scheduleFrame();
   };

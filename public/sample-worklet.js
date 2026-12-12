@@ -63,6 +63,7 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
         }
       }
       this.voices.push({
+        scheduled: message.scheduled === true,
         padId: message.padId,
         sampleId: message.sampleId,
         projectId: sample.projectId,
@@ -94,7 +95,28 @@ class WebMpcSampleProcessor extends AudioWorkletProcessor {
     }
 
     if (message.type === "stopAll") {
+      // A voice that has not reached its first frame yet is dropped rather than
+      // released: a release ramp starting on frame zero renders one full-gain
+      // sample and then a click.
+      this.voices = this.voices.filter((voice) => voice.scheduledStartFrame <= this.frameCount);
       this.stopVoices(() => true);
+    }
+
+    if (message.type === "cancelScheduled") {
+      // The transport queues a lookahead window 100 ms wide. Stopping used to
+      // release only gated voices, so pressing stop still played the next hit.
+      // Queued-but-unstarted voices are discarded; a voice that is already
+      // sounding is released only when asked, because a tempo change reuses it.
+      const releaseSounding = message.releaseSounding !== false;
+      this.voices = this.voices.filter((voice) => {
+        if (!voice.scheduled) return true;
+        if (voice.scheduledStartFrame > this.frameCount) return false;
+        if (releaseSounding) {
+          voice.stopping = true;
+          voice.releaseAge = 0;
+        }
+        return true;
+      });
     }
   }
 

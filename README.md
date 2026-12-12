@@ -38,9 +38,9 @@ The default interface is Japanese. These steps name the English labels so the li
 12. Use MIDI Learn on a selected pad if your controller sends different notes.
 13. Delete an assigned sample when you want to remove its IndexedDB blob and clear any pads that reference it.
 14. Delete a local project when you want to remove its pads, samples, sample blobs, and sync metadata.
-15. Program a pattern in the Sequence panel by clicking step cells for the visible bank.
+15. Program a pattern in the Sequence panel by clicking step cells for the visible bank. With a mouse, dragging across empty cells fills the run and dragging across filled ones clears it; `Shift` on a step raises its strength, `Alt` lowers it, and `Ctrl+Z` (or `Cmd+Z`) takes back the last step edit, including a run you just painted.
 16. Click `Play` to loop the 16-step pattern at the project BPM.
-17. Arm `Record` while the transport is playing to capture pad, keyboard, and MIDI hits; hits snap to the nearest 16th-note step.
+17. Arm `Record` while the transport is playing to capture pad, keyboard, and MIDI hits; hits snap to the nearest 16th-note step. While Record is armed the app bar carries a red rule and the stage a ring, so the mode is visible from the pads. A pad with no sample records nothing and says so once.
 18. Click `Clear` to remove every step from the project pattern.
 
 ## UI And Design System
@@ -137,6 +137,7 @@ The app includes a PWA manifest and service worker setup through Vite PWA. The m
 - AudioWorklet is used when Chrome can load it; AudioBufferSourceNode remains as a compatibility fallback.
 - PocketBase conflict resolution is basic and manual-sync-first.
 - Export is JSON with embedded data URLs rather than a zip archive.
+- Web MIDI access is requested from a gesture and belongs to the session: after a reload, `MIDI を有効化` in the app bar reconnects the controller without opening the settings drawer.
 - Sequencing is a single 16-step, 16th-note pattern per project.
 - Recording quantizes pad, keyboard, and MIDI hits to the nearest step; note-off length and unquantized capture are not implemented, and there is no metronome.
 - Sequence data is stored locally and included in export/import, but is not uploaded to PocketBase.

@@ -3,7 +3,7 @@ import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { SegmentedControl } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { triggerPad } from "../services/padTrigger";
+import { shouldWarnSilentPad, triggerPad } from "../services/padTrigger";
 import { useAppStore } from "../store/useAppStore";
 import type { Bank, Pad, Sample } from "../types/models";
 import { ActiveInputs } from "../utils/activeInputs";
@@ -91,8 +91,10 @@ export function PadGrid({ pads, samples, onRefresh }: Props) {
     }
     if (!samples.some((sample) => sample.id === pad.sampleId)) {
       // An empty pad is the most obvious object on the working screen. Without
-      // this, a press changed only the selection ring and read as broken.
-      showNotice({ key: "snackbar.padEmpty" });
+      // this, a press changed only the selection ring and read as broken. Said
+      // once per pad: the notice covered the bottom of the step grid while a new
+      // project, whose sixteen pads are all empty, was being programmed.
+      if (shouldWarnSilentPad(pad.id)) showNotice({ key: "snackbar.padEmpty" });
       return;
     }
     try {

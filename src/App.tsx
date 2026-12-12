@@ -309,7 +309,7 @@ export default function App() {
                     added under the pads was the only reason the page still scrolled
                     once the pattern fit beside them. */}
                 <SamplePanel projectId={currentProject.id} pads={pads} samples={samples} onRefresh={refresh} />
-                <MidiPanel projectId={currentProject.id} pads={pads} onRefresh={refresh} />
+                <MidiPanel projectId={currentProject.id} onRefresh={refresh} />
                 <SyncPanel projectId={currentProject.id} onRefresh={refresh} />
                 <SettingsPanel projectId={currentProject.id} onRefresh={refresh} />
               </>

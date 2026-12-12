@@ -13,6 +13,17 @@ export class ActiveInputs<T> {
     return value;
   }
 
+  /** Every held value whose key carries this note, for a note-off on any channel. */
+  releaseMatching(predicate: (key: string) => boolean): T[] {
+    const released: T[] = [];
+    for (const [key, value] of [...this.active]) {
+      if (!predicate(key)) continue;
+      this.active.delete(key);
+      released.push(value);
+    }
+    return released;
+  }
+
   drain(): T[] {
     const values = Array.from(this.active.values());
     this.active.clear();

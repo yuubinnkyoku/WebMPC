@@ -4,8 +4,8 @@ import type { MouseEvent, PointerEvent } from "react";
 /** How long after a handled touch the browser may still deliver its click. */
 const CLICK_AFTER_TOUCH_MS = 700;
 
-/** Both a pointer event and a mouse event carry the modifier the action reads. */
-type ActivationSource = { shiftKey: boolean };
+/** Both a pointer event and a mouse event carry the modifiers the action reads. */
+type ActivationSource = { shiftKey: boolean; altKey: boolean };
 
 /**
  * Chromium synthesises no click while a second touch point is down, so a control

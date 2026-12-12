@@ -243,6 +243,7 @@ m3e-button-segment {
 .app-shell {
   --app-bar-height: 65px;
   --app-gutter: 16px;
+  --app-recording-rule: 3px;
   --app-max-width: 1600px;
 
   display: flex;
@@ -416,8 +417,15 @@ m3e-button-segment {
     min-height: 32px;
   }
 
+  /* `max-height: none` let the card grow to 903 px on a 390 x 844 phone: with the
+     pane switch, the card header, the status line and the tempo row above the
+     grid, the document reached 1 056 px and the whole page scrolled while a
+     finger was programming a step. The grid keeps the card's floor and scrolls
+     inside it, the way it already does everywhere else. 456 px is the chrome
+     measured at 390 x 844, tempo row included. The short-landscape rule below
+     owns its own bound and keeps it. */
   .stage[data-pane="pattern"] .sequence-scroll {
-    max-height: none;
+    max-height: max(120px, calc(100dvh - 456px));
   }
 }
 
@@ -993,6 +1001,14 @@ m3e-snackbar.snackbar-actionable {
 /* One column for the whole pads card. Constraining the surface alone left the
    title at the card edge, the bank control past the last pad, and the hint in
    the middle: three different left and right edges in one card. */
+/* Below this width the label costs the header a second row and the pad surface
+   the height it needs; the icon, the tooltip and the accessible name stay. */
+@media (max-width: 600px) {
+  .midi-enable-label {
+    display: none;
+  }
+}
+
 .pad-panel .panel-header {
   width: 100%;
   /* The header keeps the full card width so the bank control lands on the same
@@ -1376,6 +1392,25 @@ m3e-button.recording {
   --m3e-tonal-button-selected-container-color: var(--md-sys-color-error-container);
   --m3e-tonal-button-selected-label-text-color: var(--md-sys-color-on-error-container);
   --m3e-tonal-button-selected-icon-color: var(--md-sys-color-on-error-container);
+}
+
+/* Recording is a mode, not a button state. The arm used to change 2 463 px of
+   1 296 000 and nothing at all on the pad surface, so a person playing pads into
+   an armed transport could rewrite their own pattern without noticing. The line
+   across the sticky bar and the ring around the stage are always on screen and
+   shift no layout. */
+html[data-recording] .app-bar {
+  box-shadow: inset 0 calc(-1 * var(--app-recording-rule)) 0 0 var(--md-sys-color-error);
+}
+
+html[data-recording] .stage {
+  outline: var(--app-recording-rule) solid var(--md-sys-color-error);
+  outline-offset: calc(-1 * var(--app-recording-rule));
+}
+
+/* Armed but stopped is a different promise from recording: it is dashed. */
+html[data-recording="armed"] .stage {
+  outline-style: dashed;
 }
 
 /* The library's own icon rule wins over the variable for this variant, and an

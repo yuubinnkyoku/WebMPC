@@ -97,6 +97,17 @@ With the dev server running, open the Vite URL printed by `bun run dev` such as 
 - every card title renders at the same type size (title-medium), and the project count sits in the Projects card header
 - deleting a project, deleting a sample, and clearing the sequence each show a snackbar that dismisses itself, Escape dismisses it, and focus moves to a stable control in the same card
 - `すべて停止` stops the sequencer transport, clears the Record arm, and returns the transport button to `再生`
+- `停止` silences the hit that was already queued: with hits on steps 1/5/9/13 at 120 BPM, the audio output after the click is silence, not one more hit 60-120 ms later
+- a tempo change during playback keeps the step that is sounding and starts the new spacing at the next one, with no step arriving out of order
+- the first step lights with the first sound, not before it, and a painted run of steps comes back with one `Ctrl+Z`
+- dragging across empty cells fills the run and dragging across filled ones clears it; on a touch screen the same drag scrolls the grid instead
+- `Shift` on a step raises its strength and stops at 100 %; `Alt` lowers it and stops at 25 %; a full hit is never replaced by the softest one
+- taking a hit away offers `元に戻す` in the snackbar, and the action restores the step at the strength it had
+- `MIDI を有効化` is offered in the app bar while access has not been granted this session, and pressing it connects the controller without opening the settings drawer
+- a MIDI note on a pad with no sample produces no recorded step, and says so once per pad instead of on every press
+- learning a note another pad already owned names that pad in the snackbar
+- while Record is armed the sticky bar carries a rule and the stage a ring, and the status line reads `録音中` rather than `再生中`
+- at 390 x 844 the pattern pane holds document height = viewport, with the step grid scrolling inside its card
 - an error raised from a card below the fold scrolls its banner into view, with the title and the localized message on separate lines
 - with the bundle's request blocked or reset, the boot shell states 「アプリを読み込めませんでした…」 in `role="alert"` with a focused 再読み込み button instead of spinning forever
 - the boot shell is a `role="status"` region with visible text from first paint, and a slow-but-successful download never reaches the failure state (measured at 120 kbps / 2× CPU)

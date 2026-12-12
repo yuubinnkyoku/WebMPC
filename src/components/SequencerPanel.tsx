@@ -5,12 +5,14 @@ import { useT } from "../i18n/useT";
 import { ConfirmDialog, TextField } from "../m3e/controls";
 import { sequencer } from "../services/sequencer";
 import { ensureSequencePattern, getSequenceEvents } from "../services/storage";
+import { shouldWarnSilentPad } from "../services/padTrigger";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
 import { sortPadsForSurface } from "../utils/padLayout";
 import { countBankHits, countDormantHits, countOtherBankHits, findSequenceEvent, getOtherBankHitSteps, getStepLevelPercent, getStepVelocityPercent } from "../utils/sequencer";
 import { useMediaQuery } from "../utils/useMediaQuery";
 import { parseRequiredNumberInput } from "../utils/numberInput";
+import { isModalSurfaceOpen, shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PanelHeader } from "./PanelHeader";
 import { useSequencerTransport } from "./useSequencerTransport";
@@ -49,20 +51,105 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
   // A step on a pad with no sample is saved, counts as a hit, and plays
   // nothing. Say so once per entry instead of letting the silence read as a
   // broken transport.
+  // A drag that ends over a cell still fires one click there; that click is the
+  // paint's echo, not a second instruction. It is swallowed once, and only
+  // within a moment of the release, so a deliberate second press on the same
+  // cell is never lost.
+  const paintedAt = useRef({ time: 0 });
+
   const toggleStepWithHint = useCallback(
-    (pad: Pad, step: number, set: boolean, cycleStrength = false) => {
-      // Shift-click raises the strength instead of clearing the step: placing a
-      // step by hand always wrote full velocity, so a pattern programmed on
-      // screen could not hold an accent while a recorded one could.
-      if (cycleStrength) {
-        void sequencer.cycleStepVelocity(pad, step);
+    (pad: Pad, step: number, set: boolean, modifiers: { shiftKey: boolean; altKey: boolean }) => {
+      if (paintedAt.current.time && Date.now() - paintedAt.current.time < 400) {
+        paintedAt.current.time = 0;
         return;
       }
-      if (!set && !pad.sampleId) showNotice({ key: "sequencer.stepWithoutSample", params: { pad: pad.padIndex + 1 } });
-      void sequencer.toggleStep(pad, step);
+      // Shift raises the strength and Alt lowers it; both stop at the end of the
+      // range. Shift used to cycle upward and wrap, so "louder" on a full hit
+      // wrote the softest one.
+      if (modifiers.shiftKey || modifiers.altKey) {
+        void sequencer.nudgeStepVelocity(pad, step, modifiers.altKey ? -1 : 1);
+        return;
+      }
+      if (!set && !pad.sampleId && shouldWarnSilentPad(pad.id)) {
+        showNotice({ key: "sequencer.stepWithoutSample", params: { pad: pad.padIndex + 1 } });
+      }
+      void sequencer.toggleStep(pad, step).then((result) => {
+        // A hit is one stray click away from gone. Clearing the whole pattern
+        // offered a way back; taking one step away did not.
+        if (result.removed) {
+          showNotice({
+            key: "snackbar.stepRemoved",
+            params: { pad: pad.padIndex + 1, step: step + 1 },
+            action: { kind: "undoStepEdit" }
+          });
+        }
+      });
     },
     [showNotice]
   );
+
+  /**
+   * Dragging across the grid paints the state of the cell it started from: an
+   * empty cell fills the run, a filled one clears it. Filling eight steps was
+   * eight separate presses. Only a mouse paints — on a touch screen the same
+   * drag has to keep scrolling the grid, or the steps past step 4 are
+   * unreachable on a phone.
+   */
+  const dragStart = useRef<{ pad: Pad; step: number; set: boolean } | null>(null);
+  const paint = useRef<{ enabled: boolean } | null>(null);
+
+  // Nothing is written on the press: a press that does not move is a plain
+  // click, and the click handler owns that. Writing here made every mouse click
+  // a paint, so the click was swallowed and the removal never offered itself
+  // back.
+  const startPaint = useCallback((pad: Pad, step: number, set: boolean, event: PaintStart) => {
+    if (event.pointerType !== "mouse" || event.button !== 0 || event.shiftKey || event.altKey) return;
+    dragStart.current = { pad, step, set };
+  }, []);
+
+  const movePaint = useCallback((pad: Pad, step: number) => {
+    const start = dragStart.current;
+    if (!start) return;
+    if (!paint.current) {
+      // The first other cell the pointer reached: this is a drag, not a click.
+      paint.current = { enabled: !start.set };
+      sequencer.beginPaint();
+      void sequencer.setStep(start.pad, start.step, start.set ? null : 1);
+    }
+    if (pad.id === start.pad.id && step === start.step) return;
+    void sequencer.setStep(pad, step, paint.current.enabled ? 1 : null);
+  }, []);
+
+  useEffect(() => {
+    function finish() {
+      dragStart.current = null;
+      if (!paint.current) return;
+      paint.current = null;
+      // The click that follows a drag is the paint's echo, not a second edit.
+      paintedAt.current.time = Date.now();
+      sequencer.endPaint();
+    }
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    return () => {
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+    };
+  }, []);
+
+  // The grid could lose a hit to one stray click with no way back, while
+  // clearing the whole pattern offered an undo. One key now takes back the last
+  // step edit wherever the focus sits on the surface.
+  useEffect(() => {
+    function onKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key.toLowerCase() !== "z" || !(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (shouldIgnorePadKeyboardEventTarget(event.target) || isModalSurfaceOpen()) return;
+      event.preventDefault();
+      void sequencer.undoEdit();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
   const padsRef = useRef(pads);
   const projectRef = useRef(project);
 
@@ -368,8 +455,19 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
           <p className="supporting-text" role="status">
             {ready
               ? [
-                  snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped"),
-                  snapshot.recording ? (armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")) : "",
+                  // The mode word names recording. Before this, the status line
+                  // said "playing" while the only sign of an armed transport was
+                  // a 14 px dot in the app bar, and the pad surface did not
+                  // change at all: a person could overwrite a pattern with their
+                  // own playing without noticing.
+                  snapshot.recording
+                    ? armedIdle
+                      ? t("sequencer.armedIdle")
+                      : t("sequencer.recording")
+                    : snapshot.playing
+                      ? t("sequencer.playing")
+                      : t("sequencer.stopped"),
+                  snapshot.recording && !armedIdle ? t("sequencer.armed") : "",
                   t("sequencer.toolbarCounts", { steps: snapshot.stepCount, bank: selectedBank, hits: bankHits, others: otherHits }),
                   dormantHits > 0 ? t("sequencer.dormantHits", { hits: dormantHits }) : ""
                 ]
@@ -452,8 +550,19 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                                 })
                               : t("sequencer.cellAria", { pad: pad.padIndex + 1, step: step + 1 })
                           }
+                          title={
+                            event
+                              ? t(dormant ? "sequencer.cellTitleDormant" : "sequencer.cellTitleOn", {
+                                  pad: pad.padIndex + 1,
+                                  step: step + 1,
+                                  level: strength
+                                })
+                              : undefined
+                          }
                           onFocus={focusCell}
                           onToggle={toggleStepWithHint}
+                          onPaintStart={startPaint}
+                          onPaintMove={movePaint}
                         />
                       );
                     })}
@@ -504,20 +613,28 @@ type StepCellProps = {
   focusable: boolean;
   disabled: boolean;
   label: string;
+  /** The same reading as the accessible name, for a pointer that cannot hear it. */
+  title?: string;
   onFocus: (row: number, step: number) => void;
-  onToggle: (pad: Pad, step: number, set: boolean, cycleStrength?: boolean) => void;
+  onToggle: (pad: Pad, step: number, set: boolean, modifiers: ActivationModifiers) => void;
+  onPaintStart: (pad: Pad, step: number, set: boolean, event: PaintStart) => void;
+  onPaintMove: (pad: Pad, step: number) => void;
 };
+
+/** What the press carried: Shift and Alt choose a strength instead of a toggle. */
+type ActivationModifiers = { shiftKey: boolean; altKey: boolean };
+type PaintStart = ActivationModifiers & { pointerType: string; button: number };
 
 /**
  * One step. Extracted and memoised because the transport advances eight times a
  * second: re-rendering the 256 inline cells rewrote 66 DOM nodes per tick, and
  * only the two columns whose highlight moved actually change.
  */
-const StepCell = memo(function StepCell({ pad, row, step, set, level, dormant, current, beat, barStart, barEnd, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
+const StepCell = memo(function StepCell({ pad, row, step, set, level, dormant, current, beat, barStart, barEnd, focusable, disabled, label, title, onFocus, onToggle, onPaintStart, onPaintMove }: StepCellProps) {
   // A step must answer while a thumb rests on a pad: two-hand programming is
   // the point of a step sequencer, and a click-only cell is dead during any
   // multi-touch gesture.
-  const activation = useTouchActivation((event) => onToggle(pad, step, set, event.shiftKey));
+  const activation = useTouchActivation((event) => onToggle(pad, step, set, event));
   return (
     <button
       type="button"
@@ -526,12 +643,17 @@ const StepCell = memo(function StepCell({ pad, row, step, set, level, dormant, c
       aria-current={current ? "true" : undefined}
       className={`sequence-cell${dormant ? " dormant" : ""}${beat ? " beat" : ""}${barStart ? " bar-start" : ""}${barEnd ? " bar-end" : ""}${set ? " filled" : ""}${current ? " current" : ""}`}
       aria-label={label}
+      title={title}
       data-row={row}
       data-step={step}
       style={{ "--step-level": `${level}%` } as CSSProperties}
       tabIndex={focusable ? 0 : -1}
       disabled={disabled}
       onFocus={() => onFocus(row, step)}
+      onPointerDown={(event) => onPaintStart(pad, step, set, event)}
+      onPointerEnter={(event) => {
+        if (event.buttons === 1) onPaintMove(pad, step);
+      }}
       {...activation}
     />
   );

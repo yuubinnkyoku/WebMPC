@@ -27,6 +27,7 @@ let nextNoticeId = 1;
  */
 export type NoticeAction =
   | { kind: "undoSequenceClear" }
+  | { kind: "undoStepEdit" }
   | { kind: "undoPadReset"; padId: string; patch: Pick<Pad, PadParameter> }
   // A pasted sound replaces the sample too, so its undo carries the sample id.
   | { kind: "undoPadPaste"; padId: string; patch: PadPatchUndo };
@@ -52,6 +53,8 @@ type AppState = {
   selectedPadIndex: number;
   stagePane: StagePane;
   midiEnabled: boolean;
+  /** The browser refused, or timed out on, the MIDI permission. */
+  midiDenied: boolean;
   midiInputs: string[];
   midiMessages: MidiMessage[];
   learningPad?: { bank: Bank; padIndex: number };
@@ -70,6 +73,7 @@ type AppState = {
   setSelectedPadIndex: (index: number) => void;
   setStagePane: (pane: StagePane) => void;
   setMidi: (enabled: boolean, inputs: string[]) => void;
+  setMidiDenied: (denied: boolean) => void;
   pushMidiMessage: (message: MidiMessage) => void;
   setLearningPad: (pad?: { bank: Bank; padIndex: number }) => void;
   setAudio: (audio: AudioEngineState) => void;
@@ -93,6 +97,7 @@ export const useAppStore = create<AppState>()(
   selectedPadIndex: 0,
   stagePane: "pads",
   midiEnabled: false,
+  midiDenied: false,
   midiInputs: [],
   midiMessages: [],
   audio: { ready: false, usingWorklet: false, message: { key: "audio.status.stopped" } },
@@ -105,6 +110,7 @@ export const useAppStore = create<AppState>()(
   setSelectedPadIndex: (index) => set({ selectedPadIndex: index }),
   setStagePane: (pane) => set({ stagePane: pane }),
   setMidi: (enabled, inputs) => set({ midiEnabled: enabled, midiInputs: inputs }),
+  setMidiDenied: (midiDenied) => set({ midiDenied }),
   pushMidiMessage: (message) =>
     set((state) => ({ midiMessages: prependMidiMessage(state.midiMessages, message) })),
   setLearningPad: (pad) => set({ learningPad: pad }),

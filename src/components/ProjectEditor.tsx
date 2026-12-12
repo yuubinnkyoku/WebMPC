@@ -10,6 +10,7 @@ import { useMediaQuery } from "../utils/useMediaQuery";
 import { PadGrid } from "./PadGrid";
 import { useFocusContinuity } from "./useFocusContinuity";
 import { SequencerPanel } from "./SequencerPanel";
+import { useMidiInput } from "./useMidiInput";
 import { useAudioControl } from "./useAudioControl";
 
 type Props = {
@@ -39,6 +40,9 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   const setStagePane = useAppStore((state) => state.setStagePane);
   // A resize can hide the panel that holds focus; see the hook for the pivots.
   useFocusContinuity(setStagePane);
+  // The controller plays the pads whether or not the settings drawer has ever
+  // been opened; configuring it stays in the drawer.
+  useMidiInput({ projectId: project?.id ?? "", pads, onRefresh });
   const samplesRef = useRef(samples);
   const raisedAudioError = useRef(false);
   const onRefreshRef = useRef(onRefresh);

@@ -29,6 +29,7 @@ export function AppSnackbar({ onRefresh }: Props) {
     // press has to be read off the element rather than from a separate handler.
     if (!element.open && element.isActionTaken && action) {
       if (action.kind === "undoSequenceClear") void sequencer.undoClear();
+      if (action.kind === "undoStepEdit") void sequencer.undoEdit();
       // The sequencer carries its own snapshot to its subscribers; a pad row
       // lives in App's state, so the undo has to ask for a re-read.
       if (action.kind === "undoPadReset") void patchPad(action.padId, action.patch).then(() => onRefresh());

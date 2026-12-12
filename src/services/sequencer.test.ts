@@ -159,6 +159,82 @@ describe("sequencer transport", () => {
     expect(await getSequenceEvents(project.id)).toHaveLength(0);
   });
 
+  it("drops the queued lookahead when the transport stops", async () => {
+    // Pressing stop left up to 100 ms of already-scheduled hits sounding while
+    // the screen said stopped: the one-shot voices were never cancelled.
+    const { project, pattern, pad } = await setupProject();
+    const sequencer = new SequencerService();
+    vi.spyOn(audioEngine, "now").mockReturnValue(5);
+    vi.stubGlobal("window", { setInterval, clearInterval, setTimeout, clearTimeout });
+    vi.spyOn(audioEngine, "playPad").mockResolvedValue(undefined);
+    const cancelScheduled = vi.spyOn(audioEngine, "cancelScheduled");
+    sequencer.configure({ projectId: project.id, patternId: pattern.id, bpm: 120, pads: [pad], events: [] });
+    sequencer.start();
+    sequencer.stop();
+    expect(cancelScheduled).toHaveBeenCalledWith();
+  });
+
+  it("lights nothing during the preroll", async () => {
+    // The first highlight used to appear 60 ms before the first sound.
+    const { project, pattern, pad } = await setupProject();
+    const sequencer = new SequencerService();
+    vi.spyOn(audioEngine, "now").mockReturnValue(7);
+    vi.stubGlobal("window", { setInterval, clearInterval, setTimeout, clearTimeout });
+    vi.spyOn(audioEngine, "playPad").mockResolvedValue(undefined);
+    sequencer.configure({ projectId: project.id, patternId: pattern.id, bpm: 120, pads: [pad], events: [] });
+    sequencer.start();
+    expect(sequencer.getSnapshot().position).toBe(-1);
+  });
+
+  it("re-anchors the grid when the tempo changes mid-playback", async () => {
+    // At 120 -> 240 BPM the next step was already queued at the old spacing, so
+    // it landed early, out of order, or after the screen had moved past it.
+    const { project, pattern, pad } = await setupProject();
+    const sequencer = new SequencerService();
+    let clock = 3;
+    vi.spyOn(audioEngine, "now").mockImplementation(() => clock);
+    vi.stubGlobal("window", { setInterval, clearInterval, setTimeout, clearTimeout });
+    vi.spyOn(audioEngine, "playPad").mockResolvedValue(undefined);
+    const cancelScheduled = vi.spyOn(audioEngine, "cancelScheduled");
+    sequencer.configure({ projectId: project.id, patternId: pattern.id, bpm: 120, pads: [pad], events: [] });
+    sequencer.start();
+    clock = 3.3;
+    sequencer.setBpm(240);
+    // Only the queue is dropped; the step that is already sounding keeps ringing.
+    expect(cancelScheduled).toHaveBeenCalledWith(false);
+    expect(sequencer.getSnapshot().bpm).toBe(240);
+  });
+
+  it("takes back one step edit, and the run a drag painted", async () => {
+    const { project, pattern, pad } = await setupProject();
+    const sequencer = new SequencerService();
+    vi.spyOn(audioEngine, "now").mockReturnValue(0);
+    sequencer.configure({ projectId: project.id, patternId: pattern.id, bpm: 120, pads: [pad], events: [] });
+
+    await sequencer.toggleStep(pad, 0);
+    expect(sequencer.getSnapshot().events).toHaveLength(1);
+    await sequencer.undoEdit();
+    expect(sequencer.getSnapshot().events).toHaveLength(0);
+    expect(await getSequenceEvents(project.id)).toHaveLength(0);
+
+    // One press back, including the strength it had.
+    await sequencer.nudgeStepVelocity(pad, 2, 1);
+    const before = sequencer.getSnapshot().events[0]!;
+    expect(before.velocity).toBe(1);
+    await sequencer.nudgeStepVelocity(pad, 2, -1);
+    expect(sequencer.getSnapshot().events[0]!.velocity).toBe(0.75);
+    await sequencer.undoEdit();
+    expect(sequencer.getSnapshot().events[0]!.velocity).toBe(1);
+
+    // A drag is one undo, not one per cell.
+    sequencer.beginPaint();
+    for (const step of [4, 5, 6]) await sequencer.setStep(pad, step, 1);
+    sequencer.endPaint();
+    expect(sequencer.getSnapshot().events.filter((event) => event.padId === pad.id)).toHaveLength(4);
+    expect(await sequencer.undoEdit()).toBe(true);
+    expect(await getSequenceEvents(project.id)).toHaveLength(1);
+  });
+
   it("requires audio before starting", async () => {
     const { project, pattern, pad } = await setupProject();
     audioEngine.state = { ready: false, usingWorklet: false, message: { key: "audio.status.stopped" } };

@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
 import { TextField } from "../m3e/controls";
 import { parseRequiredNumberInput } from "../utils/numberInput";
 import { sequencer } from "../services/sequencer";
+import { midiService } from "../services/midi";
+import { requestMidiAccess } from "../services/midiControl";
 import { useAppStore } from "../store/useAppStore";
 import type { Project } from "../types/models";
 import { useMediaQuery } from "../utils/useMediaQuery";
@@ -125,6 +127,29 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
   const playing = ready && snapshot.playing;
   const recording = ready && snapshot.recording;
 
+  const midiEnabled = useAppStore((state) => state.midiEnabled);
+  const midiSupported = useRef(midiService.isSupported()).current;
+  const [enablingMidi, setEnablingMidi] = useState(false);
+  const enableMidi = useCallback(async () => {
+    setEnablingMidi(true);
+    try {
+      await requestMidiAccess();
+    } finally {
+      setEnablingMidi(false);
+    }
+  }, []);
+
+  // An armed transport has to be visible without looking at the record button:
+  // the app bar carries a line and the stage carries a ring while it is on.
+  useEffect(() => {
+    const root = document.documentElement;
+    if (recording) root.dataset.recording = playing ? "recording" : "armed";
+    else delete root.dataset.recording;
+    return () => {
+      delete root.dataset.recording;
+    };
+  }, [recording, playing]);
+
   return (
     <div slot="trailing" className="app-bar-transport">
       {project && !compact && onBpmChange ? (
@@ -215,6 +240,20 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
       >
         <m3e-icon name="fiber_manual_record" filled={recording}></m3e-icon>
       </m3e-icon-button>
+      {/* The pads print "MIDI 36" the moment a mapping exists, which reads as
+          "connected". Access is requested from a gesture and lives only for the
+          session, so after a reload nothing is listening until this is pressed —
+          and this is the one strip that is on screen on every layout. */}
+      {midiSupported && !midiEnabled ? (
+        <m3e-icon-button
+          aria-label={t("midi.enableAria")}
+          title={t("midi.enableAria")}
+          disabled={enablingMidi}
+          onClick={() => void enableMidi()}
+        >
+          <m3e-icon name="graphic_eq"></m3e-icon>
+        </m3e-icon-button>
+      ) : null}
       <m3e-icon-button
         aria-label={t("app.openSettings")}
         title={t("app.openSettings")}

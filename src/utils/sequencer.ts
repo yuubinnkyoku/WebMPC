@@ -207,14 +207,18 @@ export function getSequenceEventVelocity(event: SequenceEvent): number {
 export const STEP_VELOCITY_LEVELS = [0.25, 0.5, 0.75, 1] as const;
 
 /**
- * The next strength after `current`, wrapping back to the softest. An unset step
- * starts at the softest rather than full so a shift-click always changes what is
- * on screen, and a value recorded from a pad lands on the first level above it.
+ * The next strength in one direction, stopping at the end of the range. An unset
+ * cell takes the end the caller is heading for, so "louder" never places a
+ * whisper and "softer" never places a full hit.
  */
-export function nextStepVelocity(current?: number): number {
-  if (current === undefined) return STEP_VELOCITY_LEVELS[0];
+export function shiftStepVelocity(current: number | undefined, direction: 1 | -1): number {
+  const loudest = STEP_VELOCITY_LEVELS[STEP_VELOCITY_LEVELS.length - 1];
+  if (current === undefined) return direction > 0 ? loudest : STEP_VELOCITY_LEVELS[0];
   const value = normalizeSequenceVelocity(current);
-  return STEP_VELOCITY_LEVELS.find((level) => level > value + 0.001) ?? STEP_VELOCITY_LEVELS[0];
+  if (direction > 0) {
+    return STEP_VELOCITY_LEVELS.find((level) => level > value + 0.001) ?? loudest;
+  }
+  return [...STEP_VELOCITY_LEVELS].reverse().find((level) => level < value - 0.001) ?? STEP_VELOCITY_LEVELS[0];
 }
 
 /**

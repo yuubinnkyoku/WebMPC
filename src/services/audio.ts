@@ -16,6 +16,9 @@ type FallbackVoice = {
   sampleId: string;
   projectId: string;
   stopping: boolean;
+  /** Started by the sequencer rather than by a hand, so the transport can drop it. */
+  scheduled?: boolean;
+  startAt?: number;
 };
 
 export type AudioEngineState = {
@@ -282,7 +285,8 @@ export class AudioEngine {
         oneShot: pad.oneShot,
         chokeGroup: pad.chokeGroup,
         delaySeconds: Math.max(0, startAt - this.context.currentTime),
-        gateSeconds: options.gateSeconds
+        gateSeconds: options.gateSeconds,
+        scheduled: options.when !== undefined
       });
       return;
     }
@@ -315,7 +319,15 @@ export class AudioEngine {
     gain.connect(panner);
     panner.connect(this.master);
 
-    const voice: FallbackVoice = { source, gain, sampleId: loaded.sample.id, projectId: loaded.sample.projectId, stopping: false };
+    const voice: FallbackVoice = {
+      source,
+      gain,
+      sampleId: loaded.sample.id,
+      projectId: loaded.sample.projectId,
+      stopping: false,
+      scheduled: options.when !== undefined,
+      startAt
+    };
     source.start(options.when, playbackWindow.startSeconds, playSeconds);
     this.fadeGain(gain, gateSeconds ?? windowSeconds, startAt);
     this.trackPadVoice(pad.id, voice);
@@ -354,6 +366,30 @@ export class AudioEngine {
     }
     this.activeByPad.clear();
     this.activeByChokeGroup.clear();
+  }
+
+  /**
+   * Drops what the sequencer has queued and not yet started, so pressing stop
+   * stops. The transport schedules 100 ms ahead; releasing only the gated voices
+   * left the next one-shot hit audible for up to 118 ms after the button, while
+   * the playhead had already gone out.
+   *
+   * `releaseSounding` is false for a tempo change: the step that is sounding keeps
+   * ringing, only the queue that was spaced by the old tempo is discarded.
+   */
+  cancelScheduled(releaseSounding = true): void {
+    if (this.workletNode) {
+      this.workletNode.port.postMessage({ type: "cancelScheduled", releaseSounding });
+      return;
+    }
+    const now = this.context?.currentTime ?? 0;
+    for (const active of this.activeByPad.values()) {
+      for (const voice of active) {
+        if (!voice.scheduled) continue;
+        const pending = voice.startAt !== undefined && voice.startAt > now + 0.001;
+        if (releaseSounding || pending) this.stopVoice(voice);
+      }
+    }
   }
 
   private fadeGain(gain: GainNode, duration: number, startTime?: number): void {
