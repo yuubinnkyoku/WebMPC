@@ -8,7 +8,7 @@ import { ensureSequencePattern, getSequenceEvents } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
 import { sortPadsForSurface } from "../utils/padLayout";
-import { countBankHits, findSequenceEvent, getStepLevelPercent } from "../utils/sequencer";
+import { countBankHits, countOtherBankHits, findSequenceEvent, getOtherBankHitSteps, getStepLevelPercent } from "../utils/sequencer";
 import { useMediaQuery } from "../utils/useMediaQuery";
 import { parseRequiredNumberInput } from "../utils/numberInput";
 import { getVisiblePads } from "../utils/visiblePads";
@@ -75,8 +75,13 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
   const steps = useMemo(() => Array.from({ length: snapshot.stepCount }, (_, index) => index), [snapshot.stepCount]);
   const sampleById = useMemo(() => new Map(samples.map((sample) => [sample.id, sample])), [samples]);
   // The grid shows one bank, so the count next to it has to be that bank's: a
-  // project-wide total reads "25 hits" over a bank holding 24.
+  // project-wide total reads "25 hits" over a bank holding 24. The rest of the
+  // pattern is counted apart from it, because it still plays: a grid showing no
+  // hit over a project holding eight of them in other banks read "0 hits" while
+  // all eight sounded.
   const bankHits = useMemo(() => countBankHits(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
+  const otherHits = useMemo(() => countOtherBankHits(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
+  const otherBankSteps = useMemo(() => getOtherBankHitSteps(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
 
   // Geometry is measured on resize only and cached, because the transport reads
   // it eight times a second: a getBoundingClientRect per step would force a
@@ -147,6 +152,28 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
       return row === current.row && step === current.step ? current : { row, step };
     });
   }, [snapshot.stepCount, rows.length]);
+
+  // Light the pads the transport is playing. A sequenced hit went straight to
+  // the audio engine, so the pad surface stayed dark through a whole bar: the
+  // only cue that anything was sounding was the thin column under the playhead,
+  // and nothing at all for the hits this grid does not draw.
+  const flashPad = useAppStore((state) => state.flashPad);
+  const flashedStep = useRef(-1);
+  useEffect(() => {
+    if (!snapshot.playing) {
+      flashedStep.current = -1;
+      return;
+    }
+    const step = snapshot.position;
+    if (step < 0 || step === flashedStep.current) return;
+    flashedStep.current = step;
+    const playable = new Map(visiblePads.map((pad) => [pad.id, pad]));
+    for (const event of snapshot.events) {
+      if (event.step !== step) continue;
+      const pad = playable.get(event.padId);
+      if (pad) flashPad(pad.bank, pad.padIndex);
+    }
+  }, [snapshot.position, snapshot.playing, snapshot.events, visiblePads, flashPad]);
 
   useEffect(() => {
     sequencer.stop();
@@ -341,7 +368,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
               ? [
                   snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped"),
                   snapshot.recording ? (armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")) : "",
-                  t("sequencer.toolbarCounts", { steps: snapshot.stepCount, bank: selectedBank, hits: bankHits })
+                  t("sequencer.toolbarCounts", { steps: snapshot.stepCount, bank: selectedBank, hits: bankHits, others: otherHits })
                 ]
                   .filter(Boolean)
                   .join(" · ")
@@ -373,8 +400,12 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                   <span
                     key={step}
                     role="columnheader"
-                    aria-label={t("sequencer.stepColumn", { step: step + 1 })}
-                    className={`sequence-step-number${step % 4 === 0 ? " beat" : ""}${step === 0 ? " bar-start" : ""}${step === snapshot.stepCount - 1 ? " bar-end" : ""}${snapshot.position === step ? " current" : ""}`}
+                    aria-label={
+                      otherBankSteps.has(step)
+                        ? `${t("sequencer.stepColumn", { step: step + 1 })} ${t("sequencer.stepOtherBank")}`
+                        : t("sequencer.stepColumn", { step: step + 1 })
+                    }
+                    className={`sequence-step-number${step % 4 === 0 ? " beat" : ""}${step === 0 ? " bar-start" : ""}${step === snapshot.stepCount - 1 ? " bar-end" : ""}${snapshot.position === step ? " current" : ""}${otherBankSteps.has(step) ? " other-bank" : ""}`}
                   >
                     {step + 1}
                   </span>
@@ -427,7 +458,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
         <ConfirmDialog
           open
           title={t("sequencer.clearTitle")}
-          message={t("sequencer.clearMessage", { hits: snapshot.events.length })}
+          message={t("sequencer.clearMessage", { hits: snapshot.events.length, others: otherHits })}
           confirmLabel={t("sequencer.clear")}
           onCancel={() => setConfirmClear(false)}
           onConfirm={async () => {

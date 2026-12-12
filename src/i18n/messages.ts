@@ -209,8 +209,18 @@ export const en = {
   "sequencer.clear": "Clear",
   // The pattern is one bar of sixteenths; nothing else in the UI said so, and a
   // first-time reader looked for a way to make eight bars.
-  "sequencer.toolbarCounts": ({ steps, bank, hits }) =>
-    `${number(steps) === 16 ? "1 bar of 16ths" : `${number(steps)} steps`} · bank ${bank} · ${number(hits)} ${number(hits) === 1 ? "hit" : "hits"}`,
+  // The bank is named because the grid draws only that bank, and the rest of the
+  // pattern is counted separately: an empty grid over a project whose other banks
+  // hold eight hits used to read "0 hits" while all eight played.
+  "sequencer.toolbarCounts": ({ steps, bank, hits, others }) =>
+    [
+      number(steps) === 16 ? "1 bar of 16ths" : `${number(steps)} steps`,
+      `bank ${bank}`,
+      `${number(hits)} ${number(hits) === 1 ? "hit" : "hits"}`,
+      number(others) > 0 ? `+${number(others)} in other banks` : ""
+    ]
+      .filter(Boolean)
+      .join(" · "),
   "sequencer.loading": "Loading pattern…",
   "sequencer.stepWithoutSample":
     "Pad {pad} has no sample, so this step will be silent. Load a sample and assign it to the pad.",
@@ -221,14 +231,22 @@ export const en = {
   "sequencer.grid": "Step grid",
   "sequencer.padColumn": "Pad",
   "sequencer.stepColumn": ({ step }) => `Step ${step}`,
+  // A dot in the step-number row: this step holds a hit the visible bank cannot
+  // draw, so an empty grid over a playing pattern says where the sound is.
+  "sequencer.stepOtherBank": "also holds a hit in another bank",
   "sequencer.noSample": "No sample assigned",
   "sequencer.empty": "none",
   "sequencer.cellAria": ({ pad, step }) => `Pad ${pad}, step ${step}`,
   "sequencer.cellAriaOn": ({ pad, step, level }) => `Pad ${pad}, step ${step}, set, strength ${level}%`,
   "sequencer.hintNoAudio":
     "Click a cell to toggle a step, or shift-click it to raise its strength. Click Start audio before playing or recording the sequence.",
+  // Says what the action removes, which is not what the grid shows: clearing
+  // from a bank that looks empty still deletes the other banks' hits, and an
+  // undo is offered for nine seconds afterwards, so the dialog must not claim
+  // the deletion is final.
   "sequencer.clearTitle": "Clear pattern?",
-  "sequencer.clearMessage": ({ hits }) => `Remove all ${hits} hits from this pattern? This cannot be undone.`,
+  "sequencer.clearMessage": ({ hits, others }) =>
+    `Remove all ${number(hits)} hits from this pattern?${number(others) > 0 ? ` ${number(others)} of them are in other banks, off this grid.` : ""} You can undo for a few seconds afterwards.`,
   "error.sequence.load": "Unable to load the sequence.",
   "error.sequence.start": "Unable to start the sequence.",
   "error.sequence.noProject": "Select a project before playing the sequence.",
@@ -569,8 +587,15 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.playing": "再生中",
   "sequencer.stopped": "停止中",
   "sequencer.clear": "クリア",
-  "sequencer.toolbarCounts": ({ steps, bank, hits }) =>
-    `${steps === 16 ? "1小節（16分音符）" : `${steps} ステップ`} · バンク ${bank} · ${hits} ヒット`,
+  "sequencer.toolbarCounts": ({ steps, bank, hits, others }) =>
+    [
+      steps === 16 ? "1小節（16分音符）" : `${steps} ステップ`,
+      `バンク ${bank}`,
+      `${hits} ヒット`,
+      number(others) > 0 ? `ほか${number(others)}件` : ""
+    ]
+      .filter(Boolean)
+      .join(" · "),
   "sequencer.loading": "パターンを読み込み中…",
   "sequencer.stepWithoutSample":
     "パッド {pad} にサンプルが無いため、このステップは無音です。サンプルを読み込んで割り当ててください。",
@@ -581,6 +606,7 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.grid": "ステップグリッド",
   "sequencer.padColumn": "パッド",
   "sequencer.stepColumn": ({ step }) => `ステップ ${step}`,
+  "sequencer.stepOtherBank": "他のバンクにもヒットがあります",
   "sequencer.noSample": "サンプル未割り当て",
   "sequencer.empty": "なし",
   "sequencer.cellAria": ({ pad, step }) => `パッド ${pad}、ステップ ${step}`,
@@ -588,7 +614,8 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.hintNoAudio":
     "セルをクリックするとステップを切り替え、Shift+クリックで強さが変わります。再生・録音の前にオーディオを開始してください。",
   "sequencer.clearTitle": "パターンをクリアしますか？",
-  "sequencer.clearMessage": ({ hits }) => `このパターンの${hits}件のヒットを削除しますか？この操作は取り消せません。`,
+  "sequencer.clearMessage": ({ hits, others }) =>
+    `このパターンの${hits}件のヒットを削除しますか？${number(others) > 0 ? `うち${number(others)}件は表示中のバンクではなく、このグリッドには出ていません。` : ""}削除後しばらくは「元に戻す」で復元できます。`,
   "error.sequence.load": "シーケンスを読み込めませんでした。",
   "error.sequence.start": "シーケンスを開始できませんでした。",
   "error.sequence.noProject": "シーケンスを再生する前にプロジェクトを選択してください。",

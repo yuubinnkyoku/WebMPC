@@ -139,6 +139,28 @@ export function countBankHits(events: SequenceEvent[], visiblePads: { id: string
   return events.filter((event) => ids.has(event.padId)).length;
 }
 
+/**
+ * Hits the grid cannot draw, because they belong to another bank.
+ *
+ * One pattern holds all four banks, and the matrix draws sixteen rows for the
+ * bank in hand, so a project can be playing eight hits over a grid showing none.
+ * Said apart from the visible count, the status line can account for both.
+ */
+export function countOtherBankHits(events: SequenceEvent[], visiblePads: { id: string }[]): number {
+  const ids = new Set(visiblePads.map((pad) => pad.id));
+  return events.filter((event) => !ids.has(event.padId)).length;
+}
+
+/** Steps holding a hit outside the visible bank, marked in the step-number row. */
+export function getOtherBankHitSteps(events: SequenceEvent[], visiblePads: { id: string }[]): Set<number> {
+  const ids = new Set(visiblePads.map((pad) => pad.id));
+  const steps = new Set<number>();
+  for (const event of events) {
+    if (!ids.has(event.padId)) steps.add(event.step);
+  }
+  return steps;
+}
+
 export function groupSequenceEventsByStep(events: SequenceEvent[], stepCount = SEQUENCER_STEP_COUNT): Map<number, SequenceEvent[]> {
   const steps = normalizeStepCount(stepCount);
   const grouped = new Map<number, SequenceEvent[]>();

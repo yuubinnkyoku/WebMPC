@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import type { SequenceEvent } from "../types/models";
 import {
   countBankHits,
+  countOtherBankHits,
   findSequenceEvent,
+  getOtherBankHitSteps,
   getSequenceEventKey,
   getSequenceGateSeconds,
   getStepLevelPercent,
@@ -193,5 +195,35 @@ describe("sequence event helpers", () => {
     expect(countBankHits(events, [{ id: "pad_a1" }, { id: "pad_a2" }])).toBe(2);
     expect(countBankHits(events, [{ id: "pad_b1" }])).toBe(1);
     expect(countBankHits(events, [])).toBe(0);
+  });
+
+  it("says how much of the pattern the grid cannot draw", () => {
+    // One pattern holds all four banks and the matrix draws sixteen rows for the
+    // bank in hand, so an empty grid over eight hits elsewhere read "0 hits"
+    // while all eight played. The two counts are reported apart.
+    const events = [
+      makeEvent({ id: "a", padId: "pad_a1", step: 0 }),
+      makeEvent({ id: "b", padId: "pad_b1", step: 4 }),
+      makeEvent({ id: "c", padId: "pad_b2", step: 4 }),
+      makeEvent({ id: "d", padId: "pad_b3", step: 12 })
+    ];
+    const visible = [{ id: "pad_a1" }];
+    expect(countBankHits(events, visible)).toBe(1);
+    expect(countOtherBankHits(events, visible)).toBe(3);
+    expect(countOtherBankHits(events, [{ id: "pad_a1" }, { id: "pad_b1" }, { id: "pad_b2" }, { id: "pad_b3" }])).toBe(0);
+    expect(countOtherBankHits(events, [])).toBe(4);
+  });
+
+  it("marks the steps that hold a hit in another bank", () => {
+    const events = [
+      makeEvent({ id: "a", padId: "pad_a1", step: 0 }),
+      makeEvent({ id: "b", padId: "pad_b1", step: 4 }),
+      makeEvent({ id: "c", padId: "pad_b2", step: 4 }),
+      makeEvent({ id: "d", padId: "pad_a1", step: 9 })
+    ];
+    const steps = getOtherBankHitSteps(events, [{ id: "pad_a1" }]);
+    expect([...steps].sort((left, right) => left - right)).toEqual([4]);
+    expect(getOtherBankHitSteps(events, []).size).toBe(3);
+    expect(getOtherBankHitSteps([], [{ id: "pad_a1" }]).size).toBe(0);
   });
 });

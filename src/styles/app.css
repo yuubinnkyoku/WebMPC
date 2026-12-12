@@ -494,7 +494,9 @@ m3e-button-segment {
   margin-inline-start: auto;
   background-color: currentcolor;
   mask: var(--chevron) center / 20px no-repeat;
-  transition: transform var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
+  /* No transition, deliberately: <details> snaps its panel open and shut, so a
+     200 ms chevron turn was the only thing moving while the content jumped. The
+     marker matches the panel it points at. */
 }
 
 .pad-hints[open] > summary::after {
@@ -533,7 +535,6 @@ m3e-button-segment {
   /* A chevron, masked from a token colour so forced colours keep it. */
   mask: var(--chevron) center / 20px no-repeat;
   transform: rotate(0deg);
-  transition: transform var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
 }
 
 .pad-params[open] > summary::before {
@@ -779,6 +780,11 @@ m3e-button-segment {
 m3e-snackbar {
   --m3e-snackbar-max-width: calc(100vw - 32px);
   --m3e-snackbar-min-width: 0;
+  /* The library's entrance is a 250 ms scaleY from 0.8, so a confirmation
+     arrives with its own text compressed for a quarter of a second, and it
+     leaves in the frame the notice clears. Fading is the one motion that both
+     directions share; the squash is suppressed. */
+  transform: none;
 }
 
 /* The toast is a confirmation, never a control. Anchoring it to the bottom of
@@ -988,7 +994,13 @@ m3e-snackbar.snackbar-actionable {
   /* Enlarged text must not paint outside the pad. */
   overflow: hidden;
   -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
+  /* The border, the fill and the text all change together when a pad fires. Only
+     the fill was transitioned, so a lit pad swapped its outline and its label at
+     one frame while the background took 100 ms to arrive. */
+  transition:
+    background-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard),
+    border-color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard),
+    color var(--md-sys-motion-duration-short2) var(--md-sys-motion-easing-standard);
 }
 
 .pad::after {
@@ -1203,6 +1215,20 @@ m3e-snackbar.snackbar-actionable {
 .sequence-step-number.current {
   color: var(--md-sys-color-tertiary);
   font-weight: var(--md-sys-typescale-label-large-weight);
+}
+
+/* One pattern holds every bank; the grid draws one. A step that also holds a
+   hit in another bank gets a dot under its number, so a grid showing no hit
+   over a pattern that is audibly playing says which columns the sound comes
+   from instead of reading as empty. */
+.sequence-step-number.other-bank::after {
+  content: "";
+  display: block;
+  width: 4px;
+  height: 4px;
+  margin: 1px auto 0;
+  border-radius: var(--md-sys-shape-corner-full);
+  background-color: var(--md-sys-color-tertiary);
 }
 
 .sequence-corner {
@@ -1459,6 +1485,148 @@ m3e-button.recording m3e-icon {
      scrolls inside the card only on a window too short for sixteen rows. */
   .sequence-scroll {
     max-height: max(240px, calc(100dvh - 257px));
+  }
+}
+
+/* Short and wide: a phone on its side, or a small tablet. 844 x 390 is what a
+   rotated phone reports, and it used to be the worst of both layouts — too
+   short to stack, since the pad surface alone asked for its 520 px width and so
+   for 520 px of height in a 390 px window, which put the bottom two pad rows
+   429 px below the fold; and far too wide to leave as one column, since the
+   pads took 520 of the 844 px and the other 324 px held nothing. Both panels
+   therefore share the row here, as they do from 1 280 px up, and the surface is
+   bounded by the window height instead of its width: 56dvh leaves the pad card
+   its header and the pattern card its toolbar, and every pad still clears the
+   24 px target floor. */
+@media (min-width: 600px) and (max-height: 560px) {
+  .app-body {
+    padding-block: 8px;
+  }
+
+  .stage {
+    /* Two bounds, because one is not enough: 56dvh is what keeps a 500-600 px
+       window from spending its whole height on pads, and 100dvh - 200px is what
+       fits a 360-390 px one, where the pad card's own header and the body's
+       padding leave 200 px for the surface. The lower bound keeps the control at
+       the top of the card from being squeezed into a column narrower than the
+       four bank letters. */
+    --pad-surface: clamp(150px, min(56dvh, 100dvh - 200px), 396px);
+    --sequence-step-min: 36px;
+    grid-template-columns: var(--pad-surface) minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+
+  .stage > .stage-pads {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .stage > .sequence-panel {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  /* Both panes are on screen, so the switch has nothing to switch and the
+     element that carried it took 40 px of a 390 px height. */
+  .stage-pane-switch {
+    display: none;
+  }
+
+  /* The pane rules below 1 280 px hide one panel or the other; there is room
+     for both here, and `display: block` is what an m3e-card host resolves to
+     once those rules stop applying. */
+  .stage[data-pane="pads"] > .sequence-panel,
+  .stage[data-pane="pattern"] > .stage-pads {
+    display: block;
+  }
+
+  /* Sixteen rows do not fit a 390 px window above the 24 px floor, so the
+     matrix keeps the floor and scrolls inside its card — a scrollbar inside a
+     panel, never a document that moves under a finger that is playing. */
+  .sequence-row {
+    gap: 2px;
+  }
+
+  /* The pad card's title and its bank control shared a 184 px line and could not
+     fit it, so the header wrapped to 130 px — a third of the whole window spent
+     on the word "Pads" above four bank letters. The bank letters are the part
+     that does something, so the title steps aside here; the grid keeps its own
+     accessible name. */
+  .pad-panel .panel-heading {
+    display: none;
+  }
+
+  .pad-panel .panel-header,
+  .sequence-panel .panel-header {
+    padding-bottom: 8px;
+  }
+
+  /* The shortcut legend is a keyboard reference, and this geometry is a rotated
+     phone: it costs 58 px of a 390 px window to describe keys that are not
+     attached. The pads keep the same description in their own labels. */
+  .pad-hints {
+    display: none;
+  }
+
+  .pad-panel .panel-stack,
+  .sequence-panel .panel-stack {
+    gap: 6px;
+  }
+
+  /* The 84 px floor exists so a pad never shrinks below a comfortable target on
+     a wide desktop. Here the surface is square and its width already comes from
+     the window height, so the floor only broke the square: pads stayed 84 px
+     tall inside 50 px tracks, the grid grew to 354 px, and the bottom two rows
+     went off the screen the floor was meant to protect. 6 px of padding keeps
+     the name and the note inside a 50 px pad. */
+  .pad {
+    min-height: 0;
+    padding: 6px;
+    gap: 2px;
+  }
+
+  .pad-grid {
+    gap: 6px;
+  }
+
+  /* A 390 px window leaves a 35-50 px pad, and the three lines a desktop pad
+     carries need 38 px inside its 23 px content box: the sample name and the
+     MIDI note were cut mid-glyph on every pad. The number and the shortcut stay
+     — they are what a finger needs while playing — and the two name lines are
+     read out by the pad's own label and printed in full by the step rows
+     beside it. */
+  .pad-name,
+  .pad-note,
+  /* A keyboard letter on a rotated phone labels keys that are not attached, and
+     the 20 px it shares with the pad number left both cut off. */
+  .pad-index kbd {
+    display: none;
+  }
+
+  .pad {
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sequence-cell {
+    min-height: var(--md-sys-measurement-space300);
+  }
+
+  /* Below 720 px the tempo field lives in this card, and its label, input and
+     hint take 83 px of a 360 px window — a quarter of the screen for the one
+     number that is also the app bar's. Pinned to 48 px it still reads as a
+     field, and the error message overlays the grid instead of pushing it. */
+  .sequence-tempo m3e-form-field {
+    height: var(--md-sys-measurement-space600);
+  }
+
+  /* 246 px is what the app bar, the body padding, the card header, the tempo
+     field and the status line take above the matrix in this geometry. The floor
+     is two rows: below that the card would be a title over a slit, and the two
+     smallest landscape windows carry 36 px of document scroll instead — every
+     pad still on screen, the matrix still scrolling inside its own box. */
+  .sequence-scroll {
+    max-height: max(96px, calc(100dvh - 246px));
   }
 }
 

@@ -9,6 +9,7 @@ import type { Pad, Project, Sample } from "../types/models";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
 import { useMediaQuery } from "../utils/useMediaQuery";
 import { PadGrid } from "./PadGrid";
+import { useFocusContinuity } from "./useFocusContinuity";
 import { SequencerPanel } from "./SequencerPanel";
 import { useAudioControl } from "./useAudioControl";
 
@@ -36,6 +37,8 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   const { start } = useAudioControl();
   const stagePane = useAppStore((state) => state.stagePane);
   const setStagePane = useAppStore((state) => state.setStagePane);
+  // A resize can hide the panel that holds focus; see the hook for the pivots.
+  useFocusContinuity(setStagePane);
   const samplesRef = useRef(samples);
   const raisedAudioError = useRef(false);
   const onRefreshRef = useRef(onRefresh);

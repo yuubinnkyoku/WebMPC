@@ -911,15 +911,56 @@ audio (notice, focus stays), type a tempo without blurring (the transport double
 in speed), open the drawer (pad shortcuts blocked, Escape restores them), and
 arrow keys that stop at the grid edges.
 
+## Evaluation round 22 (2026-12-13), second pass: one pattern, four banks
+
+Three evaluators took lenses this project had never used: cross-bank coherence
+during performance, the motion language, and live window resizing. The first
+found the round's real defect, and it was a data-loss trap rather than a layout
+one: the project holds **one** 16-step pattern, the matrix draws **one** bank,
+and every surface that counts, clears or explains the pattern was written as if
+the two were the same thing.
+
+| Finding | Evidence | Decision |
+|---|---|---|
+| Clearing from a bank that looks empty deletes the other banks' hits | A1 on steps 1/5, B1 on 3/7: bank D showed 0 filled cells, `クリア` was enabled, and confirming removed all four events. The dialog counted 4 while the grid showed 0. | **Blocker, fixed.** The message states the total, says how many are off this grid (`うち4件は表示中のバンクではなく…`), and offers the undo it now really has. `sequencer.clearMessage` takes `others`. |
+| The status line said `0 ヒット` while thirteen hits played | 12 hits across A/B/C, bank D selected: `再生中 · 1小節（16分音符） · バンク D · 0 ヒット`, 13 triggers in 2.1 s. | **Major, fixed.** `ほか4件` / `+4 in other banks` in the same line, from `countOtherBankHits`. |
+| Nothing on screen located a hit outside the visible bank | 256 cell labels read `パッド N、ステップ M` with no bank; the only bank text outside the pad panel was the status line. | **Fixed.** Steps that hold a hit in another bank carry a 4 px dot under the step number and say so in the column header's label (`getOtherBankHitSteps`). |
+| Sequenced playback never lit a pad | `.pad.active` measured `[]` through a whole bar while four A1 hits sounded; `flashPad` was only called from live input. | **Fixed.** `SequencerPanel` lights the pads on each played step, so the surface shows what the transport is doing. |
+| The clear dialog claimed the deletion was final | `この操作は取り消せません` sat above a snackbar offering `元に戻す` for nine seconds. | **Fixed.** The copy names the undo instead. |
+| The toast entered by squashing its own text, then left in one frame | `matrix(1,0,0,0.800,0,0)` → 1.0 over 250 ms, rect 39→49 px; exit measured 13.8 ms with no fade, normal and reduced motion alike. | **Fixed.** `transform: none` on the host keeps the library's opacity fade, which is the one motion both directions share. |
+| `prefers-reduced-motion` still animated two app-owned chevrons | `transform 0.2s` on `.pad-hints > summary::after` and `.pad-params > summary::before` under `reduce`. | **Fixed** by removing both transitions: `<details>` snaps its panel, so the marker was the only thing moving while the content jumped. One rule less, no motion left to reduce. |
+| A lit pad changed its outline and label in one frame while its fill ramped | `background-color` was the only transitioned property; `border-color` went `primary` → `transparent` at 0 ms. | **Fixed.** `border-color` and `color` join the 100 ms transition. |
+| Dragging across 1 279/1 280 dropped keyboard focus to `<body>` | Focus on `パッド 13、ステップ 1` at 1280×900, one-pixel resize to 1 279: the panel went `display: none`, 16 rows → 0, `activeElement` = `BODY`, and returning to 1280 still left focus on the body so the next Tab started at the toast. The tempo field at 720 and the pane switch at 1 280 did the same. | **Major, fixed.** `useFocusContinuity` remembers the last focused element inside the stage; when a resize hides it, it re-opens the pane that held it and puts focus back, polling a few frames because neither the media query nor the React render lands in the resize's own frame. |
+| A landscape phone used a third of the width and needed 429 px of scroll | 844×390: the pad grid was sized from width alone (520×520 in a 390 px window), pads started at y=606, 4 of 16 on screen, document 819 px. 740×360 and 932×430 were the same shape. | **Major, fixed.** `(min-width: 600px) and (max-height: 560px)` uses the wide layout — pads left, pattern right, no pane switch — and bounds the surface by `min(56dvh, 100dvh - 200px)`. The 84 px pad floor is released here (it broke the square, not the target), the pad label keeps its number and drops two lines that were cut mid-glyph, and the matrix keeps its 24 px rows and scrolls in its card. 844×390, 932×430, 740×360, 640×360 and 600×400 now measure document height = viewport, 16/16 pads, 0 px horizontal overflow. |
+
+Rejected after measuring: animating the bank swap (the segmented control takes
+200 ms while 16 pads swap in one frame — the pads are an instrument surface and
+an instant swap is the behaviour a player needs; the mismatch is recorded, not
+animated); moving the playhead off `requestAnimationFrame` (a 240 ms main-thread
+block still advances the highlight three steps while the audio keeps time — the
+fix belongs on the audio thread, not in this round); hiding the pattern card's
+tempo field in short landscape (below 720 px the app bar does not carry it, and
+a tempo control that exists on neither surface is worse than a 48 px one).
+
+Verified on the production build: 28 size-and-theme combinations (14 sizes ×
+light/dark) at 16 pads, 256 cells, 0 px horizontal overflow, 0 clipped labels,
+0 console errors, and document height = viewport at every one of them. End to
+end: create, program two steps, shift-click to strength 51 %, start audio, play
+(playhead reaches step 10), stop, open the drawer, Escape, clear, undo (2 cells
+restored), reload (2 cells still there). Focus continuity: four pivots restore
+focus — 1 280→1 279 (pane switches to the pattern and the same cell takes
+focus), 1 279→1 280 (focus stays), the pane switch at 1 280 (focus moves into
+the grid), and 721→720 (focus moves to the card's tempo field).
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
 remains is a data-model or product question rather than placement:
 
-- **Bank switch during playback** keeps playing the previous bank while the grid and 「N ヒット」 show the new one; stopping on switch versus per-bank patterns is a product decision.
+- **Bank switch during playback** now accounts for itself — the status line adds `ほかN件` and the step-number row marks the steps it cannot draw — but the model itself is still one shared pattern: a hit recorded on bank B plays while bank D is selected, and the only way to see it is to switch banks. One pattern per bank would match what the grid suggests and is a data-model change.
+- **A 1 280 × 720 window shows 15 of 16 step rows.** The row floor is 24 px (WCAG 2.2 target size) and the matrix starts 257 px down, so the sixteenth row needs 22 px more than the window has. Recorded, not worked around.
 - **Single 984 KB script** (237 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes.
 - **Sample editor** now lives in the drawer; it still has no waveform, no trim markers and no pad reset.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.
-- **Short landscape viewports** (844×390) still need 933 px for the pattern pane and 1,227 px for the pads pane: the app bar, the pane switch and the card chrome take 251 px of a 390 px window, so the matrix shows one row. A landscape layout that drops the pane switch and shrinks the chrome is the next step there.
 - **A step still cannot be longer than one step.** `lengthSteps` is written as 1 by both the toggle and the recorder and no control sets it, while the scheduler drops the gate entirely for the 64 default one-shot pads. Velocity is now shown and can be set in four levels. A tie handle and a sustained-pad default are a feature, not a placement decision.
 - **Creating a duplicate project name is silent.** `snackbar.projectExists` is defined and referenced nowhere.
