@@ -11,7 +11,7 @@ import { BANKS } from "../utils/banks";
 import { getKeyboardPadIndex, getKeyboardPadLabel } from "../utils/keyboardPads";
 import { getPadColumnPosition, getPadRowPosition } from "../utils/padLayout";
 import { getNextPadIndex } from "../utils/padNavigation";
-import { shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
+import { isModalSurfaceOpen, shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PadButton } from "./PadButton";
 import { PanelHeader } from "./PanelHeader";
@@ -22,9 +22,9 @@ type Props = {
   /** Opens the sample import file chooser from the empty pad card. */
 };
 
-/** A modal dialog owns the keyboard; pad shortcuts must not play behind it. */
+/** A modal surface owns the keyboard; pad shortcuts must not play behind it. */
 function hasOpenDialog(): boolean {
-  return document.querySelector("m3e-dialog[open]") !== null;
+  return isModalSurfaceOpen();
 }
 
 export function PadGrid({ pads, samples }: Props) {
@@ -61,7 +61,12 @@ export function PadGrid({ pads, samples }: Props) {
   const onGridKeyDown = useCallback(
     (event: ReactKeyboardEvent<HTMLDivElement>) => {
       if (event.altKey || event.metaKey || rovingPadIndex === undefined) return;
-      const next = getNextPadIndex(rovingPadIndex, event.key, { ctrlKey: event.ctrlKey });
+      // Move from the pad that has focus, not from the selection: a pad can be
+      // focused without being selected, and the arrow then jumped to a column
+      // the user was not looking at.
+      const focusedIndex = (event.target as HTMLElement | null)?.closest?.<HTMLElement>("[data-pad-index]")?.dataset.padIndex;
+      const origin = focusedIndex === undefined ? rovingPadIndex : Number(focusedIndex);
+      const next = getNextPadIndex(origin, event.key, { ctrlKey: event.ctrlKey });
       if (next === undefined) return;
       event.preventDefault();
       setSelectedPadIndex(next);

@@ -46,7 +46,7 @@ describe("translate", () => {
   it("uses Japanese copy for the same key", () => {
     expect(translate("ja", "projects.count", { count: 3 })).toBe("3 件");
     expect(translate("ja", "sequencer.toolbarCounts", { steps: 16, bank: "A", hits: 4 })).toBe(
-      "16分音符1小節 · バンク A · 4 ヒット"
+      "1小節（16分音符） · バンク A · 4 ヒット"
     );
   });
 

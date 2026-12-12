@@ -350,6 +350,63 @@ m3e-button-segment {
   gap: var(--app-gutter);
 }
 
+/* The pane switch only exists where the two panels cannot share the screen.
+   A 390 px window holds a 356 px pad surface and no step row at all: the grid
+   began 691 px down a 1 868 px document, so the pattern was a scroll away from
+   the pads that write into it. Below 1 280 px the stage shows one pane at a time
+   and both are one tap apart; record, play, and stop stay in the app bar, so
+   switching panes never takes the transport away. From 1 280 px up both panels
+   are on screen, and the switch leaves the tab order with them because it is
+   display:none rather than visibility:hidden. The two breakpoints are the same
+   number because 1 280 px is where the pads and the pattern start sharing the
+   screen: between 900 px and 1 279 px the panels only stack, and a stacked
+   pattern had no step row on screen at 1 024 x 768. */
+.stage-pane-switch {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  justify-content: flex-start;
+}
+
+.stage-pane-switch-caption {
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--md-sys-typescale-label-large-font);
+  font-size: var(--md-sys-typescale-label-large-size);
+  font-weight: var(--md-sys-typescale-label-large-weight);
+}
+
+@media (min-width: 1280px) {
+  .stage-pane-switch {
+    display: none;
+  }
+}
+
+@media (max-width: 1279px) {
+  /* "13 なし" fits a 64 px gutter at label-medium, and the 32 px it returns to
+     the grid is a whole extra step column on a 390 px screen. */
+  .sequence-scroll {
+    --sequence-label-width: 64px;
+  }
+
+  .stage[data-pane="pads"] > .sequence-panel,
+  .stage[data-pane="pattern"] > .stage-pads,
+  .stage[data-pane="pattern"] > .panel:not(.pad-panel):not(.sequence-panel) {
+    display: none;
+  }
+
+  /* The sample editor belongs with the pads that choose the sound, so the
+     pattern pane drops it and the step grid stops sharing the window with
+     anything. 32 px rows then put all sixteen rows on a 390 px phone screen;
+     the 46dvh window they replace showed eight. */
+  .stage[data-pane="pattern"] .sequence-cell {
+    min-height: 32px;
+  }
+
+  .stage[data-pane="pattern"] .sequence-scroll {
+    max-height: none;
+  }
+}
+
 /* Wide: pads and the sample card share the first row and the pattern takes the
    second. Below 900 px the three stack in their document order, which puts the
    step grid directly after the pads. */
@@ -999,7 +1056,9 @@ m3e-snackbar {
 
 /* A number field the width of its content, not of the card. */
 .sequence-tempo {
-  flex: 0 0 132px;
+  /* Hugs its field. A fixed 132 px reserved 49 px of empty paper under an 83 px
+     text field, which on a 390 px phone was a step and a half of pattern. */
+  flex: 0 0 auto;
   min-width: 0;
 }
 
@@ -1048,8 +1107,10 @@ m3e-snackbar {
 .sequence-grid {
   /* 44 px per step, not 48: at 1280 the card gives the pane 878 px, so a 48 px
      floor pushed step 16 behind the fade on the most common desktop width.
-     44 px is still a comfortable target and leaves ~45 px per column. */
-  min-width: calc(var(--sequence-label-width) + var(--sequence-step-count, 16) * 44px + var(--sequence-step-count, 16) * 4px);
+     44 px is still a comfortable target and leaves ~45 px per column. The
+     stage layout narrows the floor to 40 px where the matrix shares its row
+     with the pads, which is what buys all sixteen rows a place on screen. */
+  min-width: calc(var(--sequence-label-width) + var(--sequence-step-count, 16) * var(--sequence-step-min, 44px) + var(--sequence-step-count, 16) * 4px);
 }
 
 @media (max-width: 1340px) {
@@ -1071,6 +1132,15 @@ m3e-snackbar {
 .sequence-step-number.beat {
   color: var(--md-sys-color-on-surface);
   font-weight: var(--md-sys-typescale-label-small-weight);
+}
+
+/* Step 1 is the bar, not the first of four equal beats. Weight alone could not
+   say so: label-small and label-large both resolve to 500, so the number grows
+   to the label-large size and only step 1 does. */
+.sequence-step-number.bar-start {
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--md-sys-typescale-label-large-size);
+  font-weight: var(--md-sys-typescale-label-large-weight);
 }
 
 .sequence-step-number.current {
@@ -1107,6 +1177,17 @@ m3e-snackbar {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The pad in hand marks its row. The step rows run at a different pitch from
+   the pad rows, so their order matches but their rows never line up, and the
+   pad numbers were the only link between the two surfaces. Selecting a pad now
+   carries down to the row it writes into. */
+.sequence-row.selected .sequence-pad-label {
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-weight: var(--md-sys-typescale-label-large-weight);
+  border-radius: var(--md-sys-shape-corner-extra-small);
 }
 
 /* Record is a tonal toggle, so the selected fill alone is subtle next to the
@@ -1153,6 +1234,21 @@ m3e-button.recording m3e-icon {
   border-inline-start-color: var(--md-sys-color-on-surface-variant);
 }
 
+/* Step 1 is not one of the four beats: it starts the loop. Drawn with the same
+   2 px rule as steps 5, 9 and 13, nothing on screen said where the bar turned
+   over, and the playhead's wrap from 16 to 1 had no landmark to wrap at. The
+   bar start takes a heavier, darker rule and step 16 closes the bar with the
+   same weight on the right edge. */
+.sequence-cell.bar-start {
+  border-inline-start-width: 3px;
+  border-inline-start-color: var(--md-sys-color-on-surface);
+}
+
+.sequence-cell.bar-end {
+  border-inline-end-width: 3px;
+  border-inline-end-color: var(--md-sys-color-on-surface);
+}
+
 .sequence-cell:hover {
   background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, var(--md-sys-color-surface-container));
 }
@@ -1185,6 +1281,11 @@ m3e-button.recording m3e-icon {
   /* Solid tertiary clears 3:1 against an empty cell in both themes, so the
      playhead is visible without reading the step numbers. */
   background: var(--md-sys-color-tertiary);
+  /* On a filled cell the playhead swaps primary for tertiary at 1.00:1 relative
+     luminance in both themes: on a row where every step is filled, the current
+     column was located only by the empty cells beside it. A 3 px bar in
+     on-tertiary rides on top of either fill, so the column is read by shape. */
+  box-shadow: inset 0 3px 0 0 var(--md-sys-color-on-tertiary);
 }
 
 .sequence-cell.filled.current {
@@ -1204,6 +1305,60 @@ m3e-button.recording m3e-icon {
 .sequence-cell:disabled {
   opacity: 0.38;
   cursor: default;
+}
+
+/* Wide enough for the pattern to stand beside the pads instead of under them.
+   Below this the matrix is 1 200 px wide and takes the second row; from 1 280 px
+   the pad column keeps 396 px and the matrix still clears 800 px, which is
+   sixteen 40 px steps plus the name gutter. 1 240 px was the first width that
+   cleared the floor on paper and the last that cleared it in practice: the
+   measured pane was 762 px there and hid step 16 behind the fade until 1 278. Standing beside the pads is what
+   lets all sixteen rows sit on screen at once: stacked underneath, the grid
+   started at 753 px on a 900 px window and never showed more than two rows
+   without scrolling, so a 16-step pattern could not be read as a pattern. Rows
+   drop to 32 px for the same reason: 16 x 48 px plus the header is 849 px, and
+   no desktop height fits that below an 84 px app bar. 32 px still clears the
+   24 px minimum for a dense matrix, and only applies where a pointer is the
+   likely input; the phone layout below 1 240 px keeps 48 px rows. */
+@media (min-width: 1280px) {
+  .stage {
+    /* A fixed pad column, not a dvh-derived one: the matrix beside it is the
+       part that has to be measurable, and a window 200 px taller used to widen
+       the pads and squeeze three steps off the grid. */
+    --pad-surface: 396px;
+    --sequence-step-min: 40px;
+    grid-template-columns: var(--pad-surface) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+
+  /* The sample card follows the pads it describes down the left column, so the
+     pad, its sound, and its pattern are all visible together. */
+  .stage > .stage-pads {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .stage > .panel:not(.pad-panel):not(.sequence-panel) {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .stage > .sequence-panel {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+  }
+
+  .sequence-cell {
+    min-height: 32px;
+  }
+
+  /* Sized to the window, not to a share of it: 597 px of grid (a 17 px header
+     and sixteen 32 px rows with 4 px gaps) plus the card's 146 px of chrome has
+     to fit under the app bar, and the matrix scrolls inside the card only on a
+     window too short for that. */
+  .sequence-scroll {
+    max-height: max(240px, calc(100dvh - 262px));
+  }
 }
 
 .sequence-hint {

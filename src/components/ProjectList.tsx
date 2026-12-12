@@ -73,7 +73,13 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0, o
       // the new row so the next Tab continues from the project, not the top.
       window.setTimeout(() => {
         const row = document.querySelector<HTMLElement>(".project-row-current m3e-list-item-button");
-        (row ?? nameInput.current)?.focus();
+        // Creating from the empty screen runs this write with the drawer shut,
+        // so both the new row and the name field are inside a hidden panel and
+        // focus fell to BODY. The pad surface is the next thing the user can
+        // act on there, and it is the only visible target when the drawer is
+        // closed.
+        const pad = document.querySelector<HTMLElement>('.pad-grid [data-pad-index][tabindex="0"]');
+        (row ?? nameInput.current ?? pad ?? document.getElementById("main"))?.focus();
       }, 0);
     } catch (error) {
       setError(toAppError(error, "error.project.create"));

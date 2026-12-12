@@ -14,6 +14,7 @@ export function useAudioControl() {
   const masterGain = useAppStore((state) => state.settings.masterGain);
   const setAudio = useAppStore((state) => state.setAudio);
   const setError = useAppStore((state) => state.setError);
+  const showNotice = useAppStore((state) => state.showNotice);
 
   // The browser can suspend the context without asking; follow it instead of
   // showing a stale "ready".
@@ -32,6 +33,10 @@ export function useAudioControl() {
       const state = await audioEngine.start();
       audioEngine.setMasterGain(masterGain);
       setAudio(state);
+      // Starting audio is the app's main call to action and its only feedback
+      // used to be the button being replaced by an unlabelled icon: success and
+      // failure looked alike. The notice is also the live-region announcement.
+      showNotice({ key: "snackbar.audioStarted" });
     } catch (error) {
       // Reflect the engine's real state ("blocked") instead of leaving the UI
       // on the previous one.

@@ -73,6 +73,9 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, g
       style={{ gridRowStart: gridRow + 1, gridColumnStart: gridColumn + 1 }}
       tabIndex={tabIndex}
       aria-label={formatPadAriaLabel(pad, sample, shortcut)}
+      // A 84 px pad clips a long file name after two lines with no way to read
+      // the rest; the row header in the pattern already carried the full name.
+      title={sample ? sampleName : undefined}
       aria-current={selected ? "true" : undefined}
       className={`pad ${selected ? "selected" : ""} ${active ? "active" : ""}`}
       onClick={(event) => {

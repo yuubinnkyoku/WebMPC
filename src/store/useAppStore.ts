@@ -26,10 +26,14 @@ type SyncViewState = {
 
 type SettingsState = UserSettings;
 
+/** Narrow screens show the instrument or the pattern, never both. */
+export type StagePane = "pads" | "pattern";
+
 type AppState = {
   currentProjectId?: string;
   selectedBank: Bank;
   selectedPadIndex: number;
+  stagePane: StagePane;
   midiEnabled: boolean;
   midiInputs: string[];
   midiMessages: MidiMessage[];
@@ -45,6 +49,7 @@ type AppState = {
   setCurrentProjectId: (id?: string) => void;
   setSelectedBank: (bank: Bank) => void;
   setSelectedPadIndex: (index: number) => void;
+  setStagePane: (pane: StagePane) => void;
   setMidi: (enabled: boolean, inputs: string[]) => void;
   pushMidiMessage: (message: MidiMessage) => void;
   setLearningPad: (pad?: { bank: Bank; padIndex: number }) => void;
@@ -66,6 +71,7 @@ export const useAppStore = create<AppState>()(
   persist<AppState, [], [], PersistedAppState>((set) => ({
   selectedBank: "A",
   selectedPadIndex: 0,
+  stagePane: "pads",
   midiEnabled: false,
   midiInputs: [],
   midiMessages: [],
@@ -77,6 +83,7 @@ export const useAppStore = create<AppState>()(
   setCurrentProjectId: (id) => set({ currentProjectId: id }),
   setSelectedBank: (bank) => set({ selectedBank: bank }),
   setSelectedPadIndex: (index) => set({ selectedPadIndex: index }),
+  setStagePane: (pane) => set({ stagePane: pane }),
   setMidi: (enabled, inputs) => set({ midiEnabled: enabled, midiInputs: inputs }),
   pushMidiMessage: (message) =>
     set((state) => ({ midiMessages: prependMidiMessage(state.midiMessages, message) })),

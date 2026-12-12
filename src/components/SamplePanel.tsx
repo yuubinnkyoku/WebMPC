@@ -158,7 +158,15 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               {t("sample.cancel")}
             </m3e-button>
           ) : null}
-          <m3e-button variant="text" disabled={pad.midiNote === undefined} onClick={() => void updatePad({ midiNote: undefined })}>
+          <m3e-button
+            variant="text"
+            disabled={pad.midiNote === undefined}
+            onClick={() => {
+              // This clears one pad's note assignment, not a MIDI subsystem, and
+              // it used to do so with no confirmation and no notice.
+              void updatePad({ midiNote: undefined }).then(() => showNotice({ key: "snackbar.midiCleared" }));
+            }}
+          >
             {t("sample.clearMidi")}
           </m3e-button>
         </PanelHeader>

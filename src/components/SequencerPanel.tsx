@@ -28,6 +28,10 @@ type Props = {
 export function SequencerPanel({ project, pads, samples, showTransport = true, onBpmChange }: Props) {
   const t = useT();
   const selectedBank = useAppStore((state) => state.selectedBank);
+  // The row and the pad are the same object seen twice. With sixteen rows beside
+  // sixteen pads the numbers alone were the only link, so the row of the pad in
+  // hand now carries its own mark.
+  const selectedPadIndex = useAppStore((state) => state.selectedPadIndex);
   const audioReady = useAppStore((state) => state.audio.ready);
   const showNotice = useAppStore((state) => state.showNotice);
   const setError = useAppStore((state) => state.setError);
@@ -182,10 +186,21 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
       // value so the field never looks erased, and say why nothing changed.
       setBpmError(true);
       setDraftBpm(String(project.bpm));
+      // The live tempo followed the digits while they were in range; put it
+      // back now that the field falls back to the stored value.
+      sequencer.setBpm(project.bpm);
       return;
     }
     setBpmError(false);
     if (bpm !== project.bpm) onBpmChange?.(bpm);
+  }
+
+  /** See AppBarTransport: the pattern follows the digits, the project follows
+      the blur, so the field can never show a tempo the transport is not using. */
+  function applyLiveBpm(value: string) {
+    const next = parseRequiredNumberInput(value);
+    if (next === undefined || next < 20 || next > 300) return;
+    sequencer.setBpm(next);
   }
 
   useEffect(() => {
@@ -263,7 +278,16 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                 {t("sequencer.clear")}
               </m3e-button>
             </>
-          ) : null}
+          ) : (
+            // The stage layout moved Play and Record to the app bar and dropped
+            // the whole group, which took Clear with it: the confirm dialog
+            // stayed in the code and no control opened it, so a recorded
+            // pattern could not be erased at all.
+            <m3e-button variant="text" disabled={!ready || snapshot.events.length === 0} onClick={() => setConfirmClear(true)}>
+              <m3e-icon slot="icon" name="delete"></m3e-icon>
+              {t("sequencer.clear")}
+            </m3e-button>
+          )}
         </PanelHeader>
         <div slot="content" className="panel-stack">
           {/* The app bar has no room for the tempo field on a phone, so the
@@ -281,10 +305,19 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                 errorText={t("project.bpmError")}
                 onChange={(value) => {
                   setDraftBpm(value);
+                  applyLiveBpm(value);
                 }}
                 onBlur={commitBpm}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") event.currentTarget.blur();
+                  // Enter commits without leaving the field; blurring it dropped
+                  // the focus ring onto BODY. See AppBarTransport.
+                  if (event.key === "Enter") {
+                    commitBpm();
+                    return;
+                  }
+                  if (event.key.length === 1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) {
+                    event.preventDefault();
+                  }
                 }}
               />
             </div>
@@ -329,7 +362,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                     key={step}
                     role="columnheader"
                     aria-label={t("sequencer.stepColumn", { step: step + 1 })}
-                    className={`sequence-step-number${step % 4 === 0 ? " beat" : ""}${snapshot.position === step ? " current" : ""}`}
+                    className={`sequence-step-number${step % 4 === 0 ? " beat" : ""}${step === 0 ? " bar-start" : ""}${step === snapshot.stepCount - 1 ? " bar-end" : ""}${snapshot.position === step ? " current" : ""}`}
                   >
                     {step + 1}
                   </span>
@@ -338,7 +371,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
               {rows.map((pad, row) => {
                 const sampleName = sampleById.get(pad.sampleId ?? "")?.name;
                 return (
-                  <div key={pad.id} className="sequence-row" role="row" aria-rowindex={row + 2}>
+                  <div key={pad.id} className={`sequence-row${pad.padIndex === selectedPadIndex ? " selected" : ""}`} role="row" aria-rowindex={row + 2}>
                     <span className="sequence-pad-label" role="rowheader" title={sampleName ?? t("sequencer.noSample")}>
                       <span className="sequence-pad-label-text">
                         {pad.padIndex + 1} {sampleName ?? t("sequencer.empty")}
@@ -355,6 +388,8 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                           set={Boolean(event)}
                           current={snapshot.position === step}
                           beat={step % 4 === 0}
+                          barStart={step === 0}
+                          barEnd={step === snapshot.stepCount - 1}
                           focusable={activeCell.row === row && activeCell.step === step}
                           disabled={!ready}
                           label={
@@ -404,6 +439,9 @@ type StepCellProps = {
   set: boolean;
   current: boolean;
   beat: boolean;
+  /** Step 1 opens the bar; step 16 closes it. */
+  barStart: boolean;
+  barEnd: boolean;
   focusable: boolean;
   disabled: boolean;
   label: string;
@@ -416,14 +454,14 @@ type StepCellProps = {
  * second: re-rendering the 256 inline cells rewrote 66 DOM nodes per tick, and
  * only the two columns whose highlight moved actually change.
  */
-const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
+const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, barStart, barEnd, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
   return (
     <button
       type="button"
       role="gridcell"
       aria-selected={set}
       aria-current={current ? "true" : undefined}
-      className={`sequence-cell${beat ? " beat" : ""}${set ? " filled" : ""}${current ? " current" : ""}`}
+      className={`sequence-cell${beat ? " beat" : ""}${barStart ? " bar-start" : ""}${barEnd ? " bar-end" : ""}${set ? " filled" : ""}${current ? " current" : ""}`}
       aria-label={label}
       data-row={row}
       data-step={step}

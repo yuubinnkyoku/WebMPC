@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useT } from "../i18n/useT";
 import { TextField } from "../m3e/controls";
 import { parseRequiredNumberInput } from "../utils/numberInput";
+import { sequencer } from "../services/sequencer";
 import { useAppStore } from "../store/useAppStore";
 import type { Project } from "../types/models";
 import { useMediaQuery } from "../utils/useMediaQuery";
@@ -50,10 +51,26 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
       // value so the field never looks erased, and say why nothing changed.
       setBpmError(true);
       setDraftBpm(String(stored));
+      // The live tempo followed the digits while they were in range; put it
+      // back now that the field falls back to the stored value.
+      sequencer.setBpm(stored);
       return;
     }
     setBpmError(false);
     if (bpm !== stored) onBpmChange?.(bpm);
+  }
+
+  /**
+   * The pattern follows the digits, not the blur. Typing 240 used to leave the
+   * field reading 240 while the transport kept running at 120 BPM until the
+   * field lost focus, which reads as a tempo that does not work. Only the live
+   * tempo moves here; the project write still happens on blur, so a four-digit
+   * typo does not reach IndexedDB.
+   */
+  function applyLiveBpm(value: string) {
+    const next = parseRequiredNumberInput(value);
+    if (next === undefined || next < 20 || next > 300) return;
+    sequencer.setBpm(next);
   }
 
   const playing = ready && snapshot.playing;
@@ -73,33 +90,49 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
             errorText={t("project.bpmError")}
             onChange={(value) => {
               setDraftBpm(value);
+              applyLiveBpm(value);
             }}
             onBlur={commitBpm}
             onKeyDown={(event) => {
-              if (event.key === "Enter") event.currentTarget.blur();
+              // Enter commits without leaving the field. Blurring it dropped the
+              // focus ring onto BODY and sent the next Tab back to the top of
+              // the page, on the control a keyboard user visits most.
+              if (event.key === "Enter") {
+                commitBpm();
+                return;
+              }
+              // type="number" still accepts e, +, - and . and empties the field
+              // when a letter slips in; a BPM is a whole number, so the key is
+              // refused before the browser can wipe the value.
+              if (event.key.length === 1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) {
+                event.preventDefault();
+              }
             }}
           />
         </div>
       ) : null}
-      {audioReady ? (
-        // The audio card that owned this button only renders before the engine
-        // starts, so "stop all" disappeared from the whole UI the moment there
-        // was something to stop. It lives beside the transport it silences.
-        <m3e-icon-button aria-label={t("audio.stopAll")} title={t("audio.stopAll")} onClick={stopAll}>
-          <m3e-icon name="volume_off"></m3e-icon>
-        </m3e-icon-button>
-      ) : compact ? (
+      {/* One button, two jobs. Starting the engine and silencing everything are
+          never both available at once, and swapping the element for another one
+          the moment the engine came up dropped the focus ring onto BODY: a
+          keyboard user lost their place on the app's first call to action. The
+          same element now changes its label, icon, and variant in place, which
+          keeps focus where the press happened and shows a word instead of an
+          unlabelled icon when the engine is running. */}
+      {compact ? (
         <m3e-icon-button
-          aria-label={t("audio.start")}
-          title={t("audio.start")}
-          onClick={() => void start()}
+          aria-label={audioReady ? t("audio.stopAll") : t("audio.start")}
+          title={audioReady ? t("audio.stopAll") : t("audio.start")}
+          onClick={() => (audioReady ? stopAll() : void start())}
         >
-          <m3e-icon name="volume_up"></m3e-icon>
+          <m3e-icon name={audioReady ? "volume_off" : "volume_up"}></m3e-icon>
         </m3e-icon-button>
       ) : (
-        <m3e-button variant="filled" onClick={() => void start()}>
-          <m3e-icon slot="icon" name="volume_up"></m3e-icon>
-          {t("audio.start")}
+        <m3e-button
+          variant={audioReady ? "tonal" : "filled"}
+          onClick={() => (audioReady ? stopAll() : void start())}
+        >
+          <m3e-icon slot="icon" name={audioReady ? "volume_off" : "volume_up"}></m3e-icon>
+          {audioReady ? t("audio.stopAll") : t("audio.start")}
         </m3e-button>
       )}
       <m3e-icon-button

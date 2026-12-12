@@ -28,10 +28,14 @@ export function getNextPadIndex(
       return Math.min(clamped + 1, rowEnd);
     case "ArrowLeft":
       return Math.max(clamped - 1, rowStart);
+    // Clamping a vertical move kept the index inside the grid but not the
+    // column: Down from pad 3 landed on pad 1 and Up from pad 13 on pad 16, so
+    // the selection jumped sideways at the top and bottom rows and the next
+    // Enter played a different pad. Leaving the grid is a no-op instead.
     case "ArrowDown":
-      return Math.max(clamped - PAD_GRID_COLUMNS, 0);
+      return clamped - PAD_GRID_COLUMNS < 0 ? undefined : clamped - PAD_GRID_COLUMNS;
     case "ArrowUp":
-      return Math.min(clamped + PAD_GRID_COLUMNS, last);
+      return clamped + PAD_GRID_COLUMNS > last ? undefined : clamped + PAD_GRID_COLUMNS;
     case "Home":
       return options.ctrlKey ? 0 : rowStart;
     case "End":

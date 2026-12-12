@@ -34,6 +34,11 @@ export function SettingsDrawer({ open, onClose, title, children }: Props) {
     if (!element) return;
     if (open && !element.end) element.end = true;
     if (!open && element.end) element.end = false;
+    // Focus is trapped in the panel, but the document-level pad shortcuts only
+    // knew about dialogs: with the drawer open, Q and 2 still played and
+    // selected the pads behind it. The flag marks the surface as modal for
+    // those listeners, which cannot see React state.
+    element.dataset.modalSurface = open ? "open" : "closed";
   }, [open]);
 
   // Focus moves into the panel so the first Tab reaches its controls rather

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
+import { SegmentedControl } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
 import { getSyncState } from "../services/sync";
 import { useAppStore } from "../store/useAppStore";
@@ -29,6 +30,8 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
   const audioReady = useAppStore((state) => state.audio.ready);
+  const stagePane = useAppStore((state) => state.stagePane);
+  const setStagePane = useAppStore((state) => state.setStagePane);
   const samplesRef = useRef(samples);
   const raisedAudioError = useRef(false);
   const onRefreshRef = useRef(onRefresh);
@@ -120,14 +123,32 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
 
   return (
     <main className="editor" id="main" tabIndex={-1}>
+      {/* A 390 px window holds a 356 px pad surface and nothing else: the step
+          grid started 691 px down the page and no step row was on the first
+          screen. Below 900 px the instrument and the pattern take turns, one tap
+          apart, instead of stacking into a 1 868 px document. The switch is
+          hidden once both fit side by side, so it never adds a control to the
+          desktop stage that already shows everything. */}
+      <div className="stage-pane-switch">
+        {/* The control had no visible label, so it read as one string against
+            the card title below it: "パッド パターン パッド". */}
+        <span className="stage-pane-switch-caption">{t("project.paneSwitch")}</span>
+        <SegmentedControl
+          label={t("project.paneSwitch")}
+          value={stagePane}
+          options={[
+            { value: "pads", label: t("project.panePads") },
+            { value: "pattern", label: t("project.panePattern") }
+          ]}
+          onChange={(value) => setStagePane(value === "pattern" ? "pattern" : "pads")}
+        />
+      </div>
       {/* The stage: what is played, what it plays, and the pattern. Everything
           that configures rather than performs lives in the drawer, so the pad
-          surface and the step grid both fit on one screen. */}
-      {/* Document order is pads, then pattern, then the sample that the pads
-          play. At 900 px and up the pads and the sample card share the first
-          row and the pattern takes the second; below that the three stack in
-          this order, so a phone reaches the step grid right after the pads. */}
-      <section className="stage" aria-label={t("project.stageLabel")}>
+          surface and the step grid both fit on one screen. Document order is
+          pads, then pattern, then the sample the pads play, so a phone reaches
+          the grid right after the pads in either pane. */}
+      <section className="stage" aria-label={t("project.stageLabel")} data-pane={stagePane}>
         <div className="stage-pads">
           <PadGrid pads={pads} samples={samples} />
         </div>

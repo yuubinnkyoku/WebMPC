@@ -838,6 +838,46 @@ errors. Document height 3,149 → 1,200 px at 1280×900 and 4,188 → 1,868 px a
 390×844. Full flow (create → program → start audio → play → stop → rename →
 switch → reload) passes with the tempo and the renamed title surviving.
 
+## Evaluation round 22 (2026-12-13): the pattern beside the pads
+
+Three independent evaluators measured the round-21 build through three lenses
+that had not been used before: the musical meaning of the step model, the honesty
+of the microcopy, and completing every task from the keyboard alone. Their
+reports agreed on one structural fact that my own measurement confirmed: the
+pattern still could not be read as a pattern.
+
+| Finding | Evidence | Decision |
+|---|---|---|
+| The matrix was stacked under everything, so at most three of sixteen rows were on screen | 1280x900: `.sequence-scroll` began at y=753 with a 414 px window and the document was 1,200 px; 390x844: y=691 with **no** step row on the first screen and a 1,868 px document; 1024x768: 0 rows. | **Major, fixed.** From 1,280 px the stage puts the matrix in the second column and the pads in the first, so the pattern is beside the instrument: 16 of 16 rows fully on screen at 1,280, 1,366, 1,440 and 1,920, no inner scroll, document 1,084 px. Row height drops 48 to 32 px and the step floor 44 to 40 px only in that layout, which is what buys sixteen rows under an 84 px app bar. |
+| Below 1,280 px the pad surface and the pattern cannot share the screen, and the pattern lost | At 390x844 the pads card is 610 px and the pattern began 691 px down a 1,868 px document: zero step rows on the first screen. | **Fixed.** A pane switch (`パッド` / `パターン`) shows one at a time below 1,280 px. Pattern pane: 16/16 rows at 768x1024 (document exactly 1,024 px), 11/16 at 390x844 and 1024x768; document 1,207 to 1,032 px at 390 and 1,139 to 949 px at 1024x768. Record, play and stop stay in the app bar, so switching panes never takes the transport away. |
+| Step 1 was drawn exactly like steps 5, 9 and 13, and step 16 had no closing edge | Light theme: step 1 and step 5 both measured `2px rgb(73,69,79)` with the same number colour, and nothing in the UI named the bar end. A 16-step loop had no visible wrap point. | **Major, fixed.** `.bar-start` draws a 3 px on-surface rule on step 1 plus a label-large step number; `.bar-end` closes step 16 with the same weight. Measured 3 px `rgb(29,27,32)` against 2 px `rgb(73,69,79)`, number 14 px against 11 px. |
+| Typing a tempo did not change the tempo until the field lost focus | The field showed 240 while the transport ran at 125 ms/step; after Enter it was 62.4 ms/step. | **Major, fixed.** The digits drive `sequencer.setBpm` as soon as they form an in-range number; the project write still waits for blur, so a four-digit typo never reaches IndexedDB. Measured mean step interval 118 ms to about 57 ms with the field still focused (20 ms polling). |
+| Focus fell to `BODY` after starting audio, committing a tempo, and creating a project from the empty screen | `document.activeElement` was `body` in all three cases, so the next Tab restarted at the top of the page. | **Major, fixed.** Start audio and Stop all are now one element that changes its label, icon and variant in place, so focus survives the swap (measured: focus stays on the button, whose text becomes 「すべて停止」). Enter in the tempo field commits without blurring. Creating from the empty screen falls back to the pad surface when the drawer that owns the row is shut. |
+| The settings drawer is modal for focus but not for the keyboard | With focus inside the drawer, `Q` and `2` still played and selected pads behind it; `hasOpenDialog()` only knew about `m3e-dialog[open]`. | **Major, fixed.** Any surface that traps focus publishes `data-modal-surface="open"`, and `isModalSurfaceOpen()` in `utils/keyboardTarget.ts` is the single predicate. Measured: `A` with the drawer open left the selection at pad 0, and the same key after Escape moved it to pad 8. |
+| Vertical arrow keys slid sideways at the top and bottom rows | `ArrowDown` from pad 4 went to pad 1 and `ArrowUp` from pad 13 to pad 16: the index was clamped, so the column changed under the move. | **Fixed.** Leaving the grid is a no-op (`undefined`), and the move is computed from the focused pad rather than the selected one. The regression test was rewritten to cover eight cases. |
+| The clear control did not exist in the stage layout | `showTransport={false}` dropped the whole header group and Clear was inside it; the confirm dialog stayed in the code, so a recorded pattern could not be erased. A search for 「クリア」 among the controls measured 0. | **Fixed.** The pattern card always carries Clear, disabled while the pattern is empty. Measured: 1 control, the dialog opens with 「パターンをクリアしますか？」, clearing leaves 0 filled cells and the notice 「パターンをクリアしました」. |
+| Starting audio produced no visible confirmation | The only change was a labelled button turning into an unlabelled icon; 「オーディオ準備完了」 lived inside the closed drawer. | **Fixed.** The start path posts a notice (which is also the live-region announcement) and the same button now reads 「すべて停止」 instead of being an icon. |
+| 「MIDI を解除」 silently destroyed the selected pad's note assignment | Measured `MIDI 36` to `MIDI 未設定` with no dialog and no notice, while 「サンプルを削除」 on the same card confirms first. | **Fixed.** Relabelled 「ノート解除」 and followed by 「ノート割り当てを解除しました」. |
+| One concept, three names | The pane said 「パターン」 and the card 「シーケンス」, and the clear dialog used both. 「割り当て済みサンプル」 was paired with the value 「なし」. The status line read 「16分音符1小節」 with no space where every other number has one. | **Fixed.** Pattern everywhere (`sequencer.title`, `clearTitle`, `snackbar.sequenceCleared`); 「このパッドのサンプル」 and 「未割り当て」; 「1小節（16分音符）」. The record button now says 「録音を停止」 instead of 「録音待機を解除」 while it is recording, and the English status fragments start with a capital. |
+| A label was clipped at every desktop width | 「終了位置（ms・0で最後まで）」 measured 152 px in a 143 px slot at 1,280, 1,366, 1,440 and 1,920 px. | **Fixed.** 「終了（ms・0=最後）」 and "End (ms, 0 = end)" fit without an ellipsis at every width measured. |
+| Two adjacent fields in the drawer both read 「プロジェクト名」 with the same value | Renaming the open project and naming a new one were one word apart. | **Fixed.** 「現在のプロジェクト名」 and 「新しいプロジェクト名」. |
+| The playhead was a hue swap only on filled cells | Primary against tertiary measured 1.00:1 relative luminance in both themes, so a fully filled row showed the playhead only by its empty neighbours. | **Fixed.** A 3 px `on-tertiary` bar rides on top of either fill. |
+| `m3e-snackbar` joins the tab order while it is visible | Its closing button made the toaster a tab stop for six seconds. | **Deferred.** Removing it needs a library change; the notice is the live region and the button is a real action. Recorded here. |
+
+Rejected after measuring: keeping the 48 px step row in the wide layout (16 x 48
+plus the header is 849 px, and no desktop window fits that below an 84 px app
+bar); dropping the sample card from the stage entirely (it is the only place a
+pad's sound is chosen); leaving the wide breakpoint at 1,240 (1,240 to 1,277 px
+clipped step 16 by up to 38 px, and 1,280 is where the pane first measures
+802/802).
+
+Verified on the production build: 20 viewport and theme combinations at 16 pads,
+16 rows, 256 cells, 0 px horizontal overflow, 0 banners, 0 console errors, and no
+clipped label. End-to-end: create, program, clear (dialog and notice), start
+audio (notice, focus stays), type a tempo without blurring (the transport doubles
+in speed), open the drawer (pad shortcuts blocked, Escape restores them), and
+arrow keys that stop at the grid edges.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
@@ -847,4 +887,6 @@ remains is a data-model or product question rather than placement:
 - **Single 984 KB script** (237 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes.
 - **Sample editor** has no waveform, no trim markers and no pad reset.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.
-- **Short landscape viewports** (844×390) still put the whole stage in 1,608 px: the pads keep their height, so 8 of 16 are visible without scrolling.
+- **Short landscape viewports** (844×390) still need 933 px for the pattern pane and 1,227 px for the pads pane: the app bar, the pane switch and the card chrome take 251 px of a 390 px window, so the matrix shows one row. A landscape layout that drops the pane switch and shrinks the chrome is the next step there.
+- **A step is on or off.** `velocity` and `lengthSteps` exist in `sequenceEvents` and are always written as 1, and recording discards velocity. An accent or gate editor is a feature, not a placement decision.
+- **Creating a duplicate project name is silent.** `snackbar.projectExists` is defined and referenced nowhere.
