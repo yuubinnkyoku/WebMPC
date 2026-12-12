@@ -254,7 +254,17 @@ export class SequencerService {
   async undoEdit(): Promise<boolean> {
     const edit = this.lastStepEdit;
     this.lastStepEdit = null;
-    if (!edit?.cells.length) return false;
+    if (!edit?.cells.length) {
+      // Clearing a pattern is the largest edit the grid can make, and it already
+      // held its rows for an undo — but that undo lived only in the snackbar, so
+      // Ctrl+Z, the one key that takes something back, did nothing after the one
+      // action that loses the most. Whichever came last wins.
+      if (this.clearedEvents?.length) {
+        await this.undoClear();
+        return true;
+      }
+      return false;
+    }
     const { projectId, patternId } = this.snapshot;
     if (!projectId || !patternId) return false;
     try {
@@ -285,7 +295,7 @@ export class SequencerService {
   }
 
   get canUndo(): boolean {
-    return (this.lastStepEdit?.cells.length ?? 0) > 0;
+    return (this.lastStepEdit?.cells.length ?? 0) > 0 || (this.clearedEvents?.length ?? 0) > 0;
   }
 
   /**
@@ -343,6 +353,9 @@ export class SequencerService {
     // can offer the only recovery the app has.
     const removed = [...this.snapshot.events];
     try {
+      // A clear is newer than any step edit, so the older undo must not answer
+      // the next Ctrl+Z.
+      this.lastStepEdit = null;
       await clearSequenceEvents(projectId);
       this.clearedEvents = removed;
       this.applyEvents([]);

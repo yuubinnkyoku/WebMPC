@@ -1,20 +1,25 @@
-import { useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import type { LanguagePreference } from "../i18n/translate";
 import { SelectField, SliderField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { downloadProject, importProjectFile } from "../services/exportImport";
+import { downloadProject } from "../services/exportImport";
 import { requestPersistentStorage } from "../services/storagePersistence";
+import { readStorageReport, type StorageReport } from "../services/storageReport";
 import { useAppStore } from "../store/useAppStore";
+import { formatBytes } from "../utils/format";
 import { PanelHeader } from "./PanelHeader";
+import { ProjectImportButton } from "./ProjectImportButton";
 
 type Props = {
   projectId?: string;
   onRefresh: (projectId?: string) => Promise<void>;
+  /** Bumped after every data write, so the numbers on screen are not stale. */
+  revision?: number;
 };
 
-export function SettingsPanel({ projectId, onRefresh }: Props) {
+export function SettingsPanel({ projectId, onRefresh, revision = 0 }: Props) {
   const t = useT();
   const masterGain = useAppStore((state) => state.settings.masterGain);
   const language = useAppStore((state) => state.settings.language);
@@ -22,18 +27,35 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
   const setLanguage = useAppStore((state) => state.setLanguage);
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
-  const fileInput = useRef<HTMLInputElement>(null);
   const [exporting, setExporting] = useState(false);
+  const [storage, setStorage] = useState<StorageReport | undefined>(undefined);
+  const [storageRead, setStorageRead] = useState(false);
+  const [asking, setAsking] = useState(false);
 
-  async function importFile(file?: File) {
-    if (!file) return;
+  // The panel used to describe storage in prose and show no number at all, so a
+  // project holding megabytes of unreferenced samples looked identical to an
+  // empty one. Re-read after every write instead of once on mount.
+  useEffect(() => {
+    let live = true;
+    void readStorageReport().then((report) => {
+      if (!live) return;
+      setStorage(report);
+      setStorageRead(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, [revision]);
+
+  async function askToKeep() {
+    setAsking(true);
     try {
-      const project = await importProjectFile(file);
-      void requestPersistentStorage();
-      await onRefresh(project.id);
-      showNotice({ key: "snackbar.projectImported", params: { name: project.name } });
-    } catch (error) {
-      setError(toAppError(error, "error.project.import"));
+      const granted = await requestPersistentStorage();
+      setStorage(await readStorageReport());
+      setStorageRead(true);
+      showNotice({ key: granted ? "settings.storageRequested" : "settings.storageRefused" });
+    } finally {
+      setAsking(false);
     }
   }
 
@@ -104,23 +126,7 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
             <m3e-icon slot="icon" name="download"></m3e-icon>
             {exporting ? t("settings.exporting") : t("settings.export")}
           </m3e-button>
-          <m3e-button variant="outlined" onClick={() => fileInput.current?.click()}>
-            <m3e-icon slot="icon" name="upload"></m3e-icon>
-            {t("settings.import")}
-          </m3e-button>
-          <input
-            ref={fileInput}
-            id="project-import"
-            hidden
-            type="file"
-            accept=".json,.webmpc.json,application/json"
-            aria-label={t("settings.importAria")}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              void importFile(file);
-            }}
-          />
+          <ProjectImportButton labelKey="settings.import" ariaLabelKey="settings.importAria" onImported={onRefresh} />
         </div>
         <m3e-divider></m3e-divider>
         {/* Chrome granted persistent storage only on heuristics the app cannot
@@ -130,6 +136,30 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
         <m3e-heading variant="title" size="small" level={3}>
           {t("settings.storage")}
         </m3e-heading>
+        {/* The prose below was the whole answer, and it is the same for an empty
+            project and for one holding six orphaned files. A number and the
+            browser's own persistence answer make the difference visible. */}
+        <p className="supporting-text" role="status">
+          {!storageRead
+            ? t("app.loadingSettings")
+            : storage
+              ? t("settings.storageUsage", {
+                  used: formatBytes(storage.usage),
+                  quota: formatBytes(storage.quota)
+                })
+              : t("settings.storageUsageUnknown")}
+        </p>
+        {storage ? (
+          <p className="supporting-text">
+            {storage.persisted ? t("settings.storagePersisted") : t("settings.storageNotPersisted")}
+          </p>
+        ) : null}
+        {storage && !storage.persisted ? (
+          <m3e-button variant="outlined" disabled={asking} aria-busy={asking || undefined} onClick={() => void askToKeep()}>
+            <m3e-icon slot="icon" name="lock"></m3e-icon>
+            {t("settings.storageRequest")}
+          </m3e-button>
+        ) : null}
         <p className="supporting-text">{t("settings.storageHint")}</p>
       </div>
     </m3e-card>

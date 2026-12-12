@@ -235,6 +235,31 @@ describe("sequencer transport", () => {
     expect(await getSequenceEvents(project.id)).toHaveLength(1);
   });
 
+  it("takes back the whole pattern after a clear, and a newer step edit first", async () => {
+    const { project, pattern, pad } = await setupProject();
+    const sequencer = new SequencerService();
+    vi.spyOn(audioEngine, "now").mockReturnValue(0);
+    sequencer.configure({ projectId: project.id, patternId: pattern.id, bpm: 120, pads: [pad], events: [] });
+    for (const step of [0, 4, 8]) await sequencer.setStep(pad, step, 1);
+    expect(await getSequenceEvents(project.id)).toHaveLength(3);
+
+    await sequencer.clear();
+    expect(await getSequenceEvents(project.id)).toHaveLength(0);
+    // Ctrl+Z used to reach only step edits, so the one key that takes something
+    // back did nothing after the one action that loses the most.
+    expect(await sequencer.undoEdit()).toBe(true);
+    expect(await getSequenceEvents(project.id)).toHaveLength(3);
+    expect(sequencer.getSnapshot().events).toHaveLength(3);
+
+    // A clear followed by a step edit: the edit is newer, so it goes first.
+    await sequencer.clear();
+    await sequencer.setStep(pad, 2, 1);
+    expect(await sequencer.undoEdit()).toBe(true);
+    expect(sequencer.getSnapshot().events).toHaveLength(0);
+    expect(await sequencer.undoEdit()).toBe(true);
+    expect(sequencer.getSnapshot().events).toHaveLength(3);
+  });
+
   it("requires audio before starting", async () => {
     const { project, pattern, pad } = await setupProject();
     audioEngine.state = { ready: false, usingWorklet: false, message: { key: "audio.status.stopped" } };

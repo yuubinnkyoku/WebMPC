@@ -92,6 +92,10 @@ export const en = {
   "project.openList": "Open a project",
   "project.createFirst": "Create a project",
   "project.importFirst": "Import from a file",
+  "project.dropHint": "You can also drop a .webmpc.json file anywhere on this screen.",
+  "drop.title": "Drop to load",
+  "drop.hint": "Audio lands on the pad under the pointer · a project file opens as a new project",
+  "sample.dropHint": "You can also drop audio files onto the pad surface.",
   "project.importSuffix": " import",
   "project.summary": ({ bpm, version }) => `${bpm} BPM · version ${version}`,
   "project.name": "Current project name",
@@ -150,6 +154,18 @@ export const en = {
   "sample.emptyOption": "None",
   "sample.unknownType": "unknown type",
   "sample.delete": "Delete sample",
+  "sample.library": ({ count, size, unused }) =>
+    `Sample library: ${number(count)} · ${text(size)}${number(unused) > 0 ? ` · ${number(unused)} unused` : ""}`,
+  "sample.libraryHint":
+    "Every file in this project. A sample no pad uses takes up space and can be deleted here.",
+  "sample.libraryEmpty": "No samples yet. Import an audio file to fill the library.",
+  "sample.libraryUnused": "unused",
+  "sample.libraryUsedBy": ({ pads }) => `used by ${text(pads)}`,
+  "sample.libraryDeleteAria": ({ name }) => `Delete ${text(name)}`,
+  "sample.libraryFreed": ({ name, size }) => `Deleted ${text(name)} and freed ${text(size)}.`,
+  "sample.cleared": ({ pad }) => `Cleared the sample from pad ${text(pad)}.`,
+  "sample.reused": ({ name }) =>
+    `${text(name)} is already in this project, so the existing copy is used.`,
   "sample.field.gain": "Gain",
   "sample.field.pan": "Pan",
   "sample.field.pitch": "Pitch",
@@ -188,6 +204,9 @@ export const en = {
   "sample.deletePadsFallback": "the pads using it",
   "sample.deleteConfirm": "Delete sample",
   "error.sample.import": "Unable to import sample.",
+  "error.drop.oneProject": "Drop one project file at a time. Remove the other files and try again.",
+  "error.drop.needsProject": "Create or open a project first, then drop the audio file on a pad.",
+  "error.drop.unsupported": ({ name }) => `${text(name)} is not an audio file or a project file, so it was not read.`,
   "error.sample.decode": ({ name }) =>
     `Could not decode ${text(name)} as audio. The file may be corrupt.`,
   "error.sample.delete": "Unable to delete sample.",
@@ -201,6 +220,7 @@ export const en = {
   "midi.refresh": "Refresh MIDI",
   "midi.enable": "Enable MIDI",
   "midi.enableAria": "Enable MIDI — the controller is not connected yet",
+  "midi.deniedAria": "MIDI permission was refused — open the settings to see why",
   "midi.available": "Web MIDI is supported in this browser",
   "midi.unavailable": "Web MIDI unavailable in this browser",
   "midi.denied": "Web MIDI permission was not granted. Allow MIDI for this site, then retry.",
@@ -258,6 +278,7 @@ export const en = {
   "sequencer.armedIdle": "start playback to record",
   "sequencer.recordArmed": "Armed",
   "sequencer.stopRecording": "Stop recording",
+  "sequencer.disarm": "Disarm recording",
   "sequencer.grid": "Step grid",
   "sequencer.padColumn": "Pad",
   "sequencer.stepColumn": ({ step }) => `Step ${step}`,
@@ -349,6 +370,15 @@ export const en = {
   "settings.storage": "Where your work is stored",
   "settings.storageHint":
     "Projects and samples are kept in this browser's storage on this device. Nothing is uploaded, so there is no copy anywhere else. Clearing the browser's site data, or the browser reclaiming space when the disk runs low, deletes them. Export a project to keep a copy you can restore.",
+  "settings.storageUsage": ({ used, quota }) => `${text(used)} used of ${text(quota)} available`,
+  "settings.storageUsageUnknown": "This browser does not report how much space the app uses.",
+  "settings.storagePersisted": "This browser has agreed to keep the data when space runs low.",
+  "settings.storageNotPersisted":
+    "This browser may delete the data when space runs low. Export the projects you want to keep.",
+  "settings.storageRequest": "Ask the browser to keep this data",
+  "settings.storageRequested": "Storage is now protected from automatic cleanup.",
+  "settings.storageRefused":
+    "The browser did not grant protected storage. Keep an exported copy of anything you cannot lose.",
 
   "dialog.cancel": "Cancel",
   "dialog.close": "Close",
@@ -370,6 +400,12 @@ export const en = {
     `Exported ${text(name)}. ${number(count)} pad${number(count) === 1 ? "" : "s"} pointed at a sample that no longer exists, so they were written empty.`,
   "snackbar.projectExists": "A project with that name already exists.",
   "snackbar.sampleImported": ({ name }) => `Imported ${text(name)}.`,
+  "snackbar.sampleImportedReplaced": ({ name, pad, previous }) =>
+    `Imported ${text(name)} and replaced ${text(previous)} on pad ${text(pad)}.`,
+  "snackbar.sampleImportedTrimAdjusted": ({ name, end }) =>
+    `Imported ${text(name)}; the previous trim did not fit, so it now plays 0-${number(end)} ms.`,
+  "snackbar.samplesImported": ({ count, name, pad }) =>
+    `Imported ${number(count)} files; ${text(name)} is on pad ${text(pad)}.`,
   "snackbar.audioNeeded": "Start audio first to hear pads.",
   "snackbar.transportNeedsAudio": "Start audio to play or record the pattern.",
   "snackbar.audioStarted": "Audio started. Press play to run the pattern.",
@@ -517,6 +553,10 @@ export const ja: Record<MessageKey, Message> = {
   "project.openList": "プロジェクトを開く",
   "project.createFirst": "プロジェクトを作成",
   "project.importFirst": "プロジェクトファイルを読み込む",
+  "project.dropHint": "この画面に .webmpc.json をドロップしても読み込めます。",
+  "drop.title": "ドロップして読み込む",
+  "drop.hint": "音声はポインタの下のパッドへ · プロジェクトファイルは新しいプロジェクトとして開きます",
+  "sample.dropHint": "パッド面に音声ファイルをドロップしても読み込めます。",
   "project.importSuffix": "（読み込み）",
   "project.summary": ({ bpm, version }) => `${bpm} BPM · バージョン ${version}`,
   "project.name": "現在のプロジェクト名",
@@ -575,6 +615,17 @@ export const ja: Record<MessageKey, Message> = {
   "sample.emptyOption": "未割り当て",
   "sample.unknownType": "種類不明",
   "sample.delete": "サンプルを削除",
+  "sample.library": ({ count, size, unused }) =>
+    `サンプル在庫: ${number(count)} 件 · ${text(size)}${number(unused) > 0 ? ` · 未使用 ${number(unused)} 件` : ""}`,
+  "sample.libraryHint":
+    "このプロジェクトのファイル一覧です。どのパッドも使っていないサンプルは容量を占めるので、ここから削除できます。",
+  "sample.libraryEmpty": "まだサンプルがありません。音声ファイルを読み込むと在庫に並びます。",
+  "sample.libraryUnused": "未使用",
+  "sample.libraryUsedBy": ({ pads }) => `${text(pads)} で使用`,
+  "sample.libraryDeleteAria": ({ name }) => `${text(name)} を削除`,
+  "sample.libraryFreed": ({ name, size }) => `「${text(name)}」を削除し、${text(size)} 空けました。`,
+  "sample.cleared": ({ pad }) => `パッド ${text(pad)} のサンプルを解除しました`,
+  "sample.reused": ({ name }) => `「${text(name)}」はこのプロジェクトに既にあるため、そのまま使います。`,
   "sample.field.gain": "ゲイン",
   "sample.field.pan": "パン",
   "sample.field.pitch": "ピッチ",
@@ -611,6 +662,9 @@ export const ja: Record<MessageKey, Message> = {
   "sample.deletePadsFallback": "使用中のパッド",
   "sample.deleteConfirm": "サンプルを削除",
   "error.sample.import": "サンプルを読み込めませんでした。",
+  "error.drop.oneProject": "プロジェクトファイルは 1 つずつドロップしてください。ほかのファイルを外してから試してください。",
+  "error.drop.needsProject": "先にプロジェクトを作成するか開いてから、音声ファイルをパッドにドロップしてください。",
+  "error.drop.unsupported": ({ name }) => `${text(name)} は音声ファイルでもプロジェクトファイルでもないため読み込みませんでした。`,
   "error.sample.decode": ({ name }) =>
     `「${text(name)}」を音声としてデコードできませんでした。ファイルが壊れている可能性があります。`,
   "error.sample.delete": "サンプルを削除できませんでした。",
@@ -624,6 +678,7 @@ export const ja: Record<MessageKey, Message> = {
   "midi.refresh": "MIDI を再取得",
   "midi.enable": "MIDI を有効化",
   "midi.enableAria": "MIDI を有効化（コントローラはまだ接続されていません）",
+  "midi.deniedAria": "MIDI の使用が許可されていません。設定を開いて確認します",
   "midi.available": "このブラウザは Web MIDI に対応しています",
   "midi.unavailable": "このブラウザでは Web MIDI を利用できません",
   "midi.denied": "MIDI の使用が許可されていません。このサイトで MIDI を許可してから再試行してください。",
@@ -676,6 +731,7 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.armedIdle": "再生すると録音します",
   "sequencer.recordArmed": "録音待機",
   "sequencer.stopRecording": "録音を停止",
+  "sequencer.disarm": "録音待機を解除",
   "sequencer.grid": "ステップグリッド",
   "sequencer.padColumn": "パッド",
   "sequencer.stepColumn": ({ step }) => `ステップ ${step}`,
@@ -760,6 +816,15 @@ export const ja: Record<MessageKey, Message> = {
   "settings.storage": "データの保存場所",
   "settings.storageHint":
     "プロジェクトとサンプルは、この端末のこのブラウザ内にだけ保存されます。どこにも送信していないため、ほかの場所に控えはありません。サイトデータの削除、またはディスクの空きが少ないときにブラウザが行う領域の解放で、失われます。残しておきたいプロジェクトは書き出してください。",
+  "settings.storageUsage": ({ used, quota }) => `使用量 ${text(used)} / 上限 ${text(quota)}`,
+  "settings.storageUsageUnknown": "このブラウザは使用量を報告しません。",
+  "settings.storagePersisted": "このブラウザは、空き容量が少なくなってもデータを保持する設定です。",
+  "settings.storageNotPersisted":
+    "このブラウザは、空き容量が少なくなるとデータを削除する可能性があります。残したいプロジェクトは書き出してください。",
+  "settings.storageRequest": "ブラウザに保持を依頼する",
+  "settings.storageRequested": "データが自動削除の対象外になりました。",
+  "settings.storageRefused":
+    "ブラウザは保持を許可しませんでした。失えないものは書き出した控えを残してください。",
 
   "dialog.cancel": "キャンセル",
   "dialog.close": "閉じる",
@@ -781,6 +846,12 @@ export const ja: Record<MessageKey, Message> = {
     `「${text(name)}」を書き出しました。${number(count)} 件のパッドは参照先のサンプルが見つからないため、空として書き出しました`,
   "snackbar.projectExists": "同じ名前のプロジェクトがすでにあります",
   "snackbar.sampleImported": ({ name }) => `「${text(name)}」を読み込みました`,
+  "snackbar.sampleImportedReplaced": ({ name, pad, previous }) =>
+    `「${text(name)}」を読み込み、パッド ${text(pad)} の「${text(previous)}」と入れ替えました`,
+  "snackbar.sampleImportedTrimAdjusted": ({ name, end }) =>
+    `「${text(name)}」を読み込みました。前のトリムが収まらないため 0〜${number(end)} ms に合わせました`,
+  "snackbar.samplesImported": ({ count, name, pad }) =>
+    `${number(count)} 件読み込みました。1 件目の「${text(name)}」をパッド ${text(pad)} に割り当てています`,
   "snackbar.audioNeeded": "パッドを鳴らすにはオーディオを開始してください",
   "snackbar.transportNeedsAudio": "パターンを再生・録音するにはオーディオを開始してください",
   "snackbar.audioStarted": "オーディオを開始しました。▶ で再生できます",

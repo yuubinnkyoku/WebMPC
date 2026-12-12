@@ -136,6 +136,10 @@ export function PadGrid({ pads, samples, onRefresh }: Props) {
           return;
         }
       }
+      // Ctrl+Z is undo on the step grid, and it used to play pad 13 as well:
+      // one key, two actions. Any modifier that means "command" belongs to the
+      // other surface, never to the keyboard pads.
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
       const padIndex = getKeyboardPadIndex(event.code);
       if (padIndex === undefined) return;
       const pad = visiblePads.find((item) => item.padIndex === padIndex);
@@ -148,6 +152,8 @@ export function PadGrid({ pads, samples, onRefresh }: Props) {
     }
 
     function onKeyUp(event: KeyboardEvent) {
+      // Releasing a key is not an instruction: a pad held while Ctrl goes down
+      // must still release, so the modifiers are deliberately not checked here.
       const padIndex = getKeyboardPadIndex(event.code);
       if (padIndex === undefined) return;
       const pad = activeKeyboardPads.current.release(event.code);

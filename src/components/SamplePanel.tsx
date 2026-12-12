@@ -5,15 +5,17 @@ import { useT } from "../i18n/useT";
 import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
 import { sequencer } from "../services/sequencer";
-import { deleteSample, getSampleBlob, importSample, patchPad, updateSampleDuration } from "../services/storage";
+import { deleteSample, patchPad } from "../services/storage";
+import { assignSampleToPad, intakeSampleFile } from "../services/sampleIntake";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
-import { probeAudioBlob } from "../utils/audioDecode";
 import { formatBytes, formatDurationMs } from "../utils/format";
 import { parseOptionalNumberInput, parseRequiredNumberInput } from "../utils/numberInput";
 import { buildPadResetPatch, getModifiedPadParameters, snapshotPadParameters } from "../utils/padDefaults";
+import { getSampleUsage, summarizeSampleLibrary } from "../utils/sampleUsage";
 import { formatSampleName } from "../utils/sampleLoadMessage";
 import { PanelHeader } from "./PanelHeader";
+import { buildImportNotice } from "./sampleImportNotice";
 import { copyPadSound, pastePadSound } from "./padSoundTransfer";
 
 type Props = {
@@ -35,7 +37,11 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   const midiInputs = useAppStore((state) => state.midiInputs);
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
-  const [confirmDeleteSample, setConfirmDeleteSample] = useState(false);
+  // Deleting a sample used to be reachable only through the selected pad, so a
+  // file that no pad pointed at could not be deleted at all. The inventory below
+  // names the row instead of assuming it is the assigned one.
+  const [pendingDeleteSampleId, setPendingDeleteSampleId] = useState<string | undefined>(undefined);
+  const librarySummary = useRef<HTMLElement | null>(null);
   const [trimError, setTrimError] = useState<"start" | "end" | undefined>(undefined);
   const [chokeDraft, setChokeDraft] = useState("");
   const fileInput = useRef<HTMLInputElement>(null);
@@ -48,52 +54,53 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
     setChokeDraft(pad?.chokeGroup ?? "");
   }, [pad?.id, pad?.chokeGroup]);
 
-  async function handleFile(file?: File) {
-    if (!file) return;
+  async function handleFiles(files: File[]) {
+    if (files.length === 0) return;
     // A new attempt supersedes the last failure; otherwise a successful retry
     // leaves its own error banner on screen next to the success notice.
     setError(undefined);
+    const previousSampleId = pad?.sampleId;
+    const previousSampleName = assignedSample?.name;
+    const previousTrim = { startMs: pad?.startMs ?? 0, endMs: pad?.endMs };
+    const imported: Sample[] = [];
+    let reused = 0;
+    let rejected: { name: string; reason: "invalid" | "empty" | "decode" } | undefined;
     try {
-      // The engine decodes the file again on load and records the duration
-      // there. Decoding it here as well doubled the cost of an import
-      // (measured 277 ms at 1x CPU for a 5 MB file).
-      const sample = await importSample(projectId, file);
-      const reject = async () => {
-        // A file the engine cannot decode is not a sample: keeping it left a
-        // dead row and a pad that looked assigned but never sounded, while
-        // the success toast contradicted the error banner.
-        await deleteSample(sample.id).catch(() => undefined);
-        await onRefresh();
-        setError({ key: "error.sample.decode", params: { name: formatSampleName(sample.name) } });
-      };
-      let durationMs = sample.durationMs;
-      if (audioEngine.state.ready) {
-        try {
-          await audioEngine.loadSample(sample);
-        } catch {
-          await reject();
-          return;
+      for (const file of files) {
+        const result = await intakeSampleFile(projectId, file);
+        if (result.kind === "rejected") {
+          rejected = { name: result.name, reason: result.reason };
+          continue;
         }
-      } else {
-        // Importing before Start audio is normal. Probe with an
-        // OfflineAudioContext so a corrupt file is rejected now instead of
-        // being announced as imported and failing only when audio starts.
-        const blob = await getSampleBlob(sample.id);
-        const probe = blob ? await probeAudioBlob(blob) : { decodable: false };
-        if (!probe.decodable) {
-          await reject();
-          return;
-        }
-        if (probe.durationMs !== undefined) {
-          durationMs = Math.round(probe.durationMs);
-          await updateSampleDuration(sample.id, durationMs);
-        }
+        if (result.reused) reused += 1;
+        imported.push(result.sample);
       }
-      if (pad) {
-        await patchAssignment(sample.id, durationMs);
+      const first = imported[0];
+      let trimAdjusted = false;
+      if (first && pad) {
+        const assignment = await assignSampleToPad(pad, first);
+        trimAdjusted = assignment.trimAdjusted;
       }
       await onRefresh();
-      showNotice({ key: "snackbar.sampleImported", params: { name: formatSampleName(sample.name) } });
+      if (rejected) {
+        setError(
+          rejected.reason === "decode"
+            ? { key: "error.sample.decode", params: { name: formatSampleName(rejected.name) } }
+            : rejected.reason === "empty"
+              ? { key: "error.sample.empty" }
+              : { key: "error.sample.notAudio" }
+        );
+      }
+      const notice = buildImportNotice({
+        accepted: imported,
+        reused,
+        trimAdjusted,
+        pad,
+        previousSampleId,
+        previousSampleName,
+        previousTrim
+      });
+      if (notice) showNotice(notice);
     } catch (error) {
       setError(toAppError(error, "error.sample.import"));
     }
@@ -144,48 +151,68 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
    * so.
    */
   async function assignSample(sampleId: string | undefined) {
-    const duration = samples.find((sample) => sample.id === sampleId)?.durationMs;
-    await patchAssignment(sampleId, duration);
-  }
-
-  async function patchAssignment(sampleId: string | undefined, duration: number | undefined) {
     if (!pad) return;
-    if (sampleId === undefined || duration === undefined) {
-      await updatePad({ sampleId });
-      return;
-    }
-    const end = pad.endMs;
-    const fits = pad.startMs < duration && (end === undefined || (end > pad.startMs && end <= duration));
-    if (fits) {
-      await updatePad({ sampleId });
-      return;
-    }
+    const sample = samples.find((item) => item.id === sampleId);
     try {
-      await patchPad(pad.id, { sampleId, startMs: 0, endMs: undefined });
+      const { trimAdjusted } = await assignSampleToPad(pad, sample);
       await onRefresh();
-      showNotice({ key: "sample.trimAdjusted", params: { start: 0, end: Math.round(duration) } });
+      if (trimAdjusted && sample) {
+        showNotice({ key: "sample.trimAdjusted", params: { start: 0, end: Math.round(sample.durationMs ?? 0) } });
+      }
     } catch (error) {
       setError(toAppError(error, "error.pad.update"));
     }
   }
 
-  /** Clearing keeps the pad's tuning, and says how much of it there is. */
+  /**
+   * Clearing keeps the pad's tuning and says how much of it there is. It also
+   * carries an undo: removing a sound from a pad looked harmless because the
+   * sample stayed in the library, but the pad kept eight values that had to be
+   * retyped to get the sound back.
+   */
   async function clearSample() {
     if (!pad) return;
     const kept = getModifiedPadParameters(pad).length;
-    await updatePad({ sampleId: undefined });
-    if (kept > 0) showNotice({ key: "sample.clearKept", params: { count: kept } });
+    const before = { sampleId: pad.sampleId, startMs: pad.startMs, endMs: pad.endMs };
+    try {
+      await assignSampleToPad(pad, undefined);
+      await onRefresh();
+      showNotice({
+        key: kept > 0 ? "sample.clearKept" : "sample.cleared",
+        params: { count: kept, pad: `${pad.bank}${pad.padIndex + 1}` },
+        action: { kind: "undoPadPaste", padId: pad.id, patch: before }
+      });
+    } catch (error) {
+      setError(toAppError(error, "error.pad.update"));
+    }
   }
 
-  async function removeAssignedSample() {
-    if (!assignedSample) return;
+  /**
+   * A sample that a pad plays asks first and names what it takes with it. One
+   * that nothing plays has no references to break, so it goes straight away and
+   * says how much room it freed — the file is still on the user's disk.
+   */
+  function requestDeleteSample(target: Sample) {
+    if (pads.some((item) => item.sampleId === target.id)) {
+      setPendingDeleteSampleId(target.id);
+      return;
+    }
+    void removeSample(target);
+  }
+
+  async function removeSample(target: Sample) {
     try {
-      audioEngine.unloadSample(assignedSample.id);
-      await deleteSample(assignedSample.id);
+      audioEngine.unloadSample(target.id);
+      await deleteSample(target.id);
       await onRefresh();
       await sequencer.reloadEvents();
-      showNotice({ key: "snackbar.sampleDeleted", params: { name: formatSampleName(assignedSample.name) } });
-      sampleSelect.current?.focus();
+      showNotice({
+        key: "sample.libraryFreed",
+        params: { name: formatSampleName(target.name), size: formatBytes(target.size) }
+      });
+      // The row that held the focus is gone; the inventory summary is the
+      // nearest surviving heading instead of the document body.
+      librarySummary.current?.focus();
     } catch (error) {
       setError(toAppError(error, "error.sample.delete"));
     }
@@ -219,6 +246,9 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   // The trim fields accept what the loaded file can hold. Without a loaded
   // sample there is nothing to trim, so the ceiling stays where it was.
   const trimMaxMs = assignedSample?.durationMs !== undefined ? Math.max(0, Math.round(assignedSample.durationMs)) : 600000;
+  const sampleUsages = getSampleUsage(samples, pads);
+  const library = summarizeSampleLibrary(sampleUsages);
+  const pendingDeleteSample = samples.find((sample) => sample.id === pendingDeleteSampleId);
   const modified = new Set(getModifiedPadParameters(pad));
   const modifiedCount = modified.size;
   const learning = learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex;
@@ -276,6 +306,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
           {/* With an empty library the pads are silent, and the import button is
               the only way out. Say so here, next to that button. */}
           {samples.length === 0 ? <p className="supporting-text">{t("pads.noSamples")}</p> : null}
+          <p className="supporting-text">{t("sample.dropHint")}</p>
           {canLearn ? null : <p className="supporting-text">{t("sample.learnNeedsMidi")}</p>}
           {/* A pad's sound is eight values spread over this panel. Copying it
               by hand cost 40 gestures and required reading six numbers from a
@@ -304,16 +335,20 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
             <m3e-button variant="text" disabled={!pad.sampleId} onClick={() => void clearSample()}>
               {t("sample.clearSample")}
             </m3e-button>
+            {/* Several files at once: the picker accepted one and the drop
+                route did not exist at all, so filling a kit was one dialog per
+                pad. The first accepted file still goes to the selected pad. */}
             <input
               ref={fileInput}
               hidden
               type="file"
+              multiple
               accept="audio/*"
               aria-label={t("sample.importAudio")}
               onChange={(event) => {
-                const file = event.target.files?.[0];
+                const files = Array.from(event.target.files ?? []);
                 event.target.value = "";
-                void handleFile(file);
+                void handleFiles(files);
               }}
             />
           </div>
@@ -330,12 +365,51 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               <span className="supporting-text">
                 {formatDurationMs(assignedSample.durationMs)} · {formatBytes(assignedSample.size)} · {assignedSample.mimeType || t("sample.unknownType")}
               </span>
-              <m3e-button variant="text" className="danger-button" onClick={() => setConfirmDeleteSample(true)}>
+              <m3e-button variant="text" className="danger-button" onClick={() => requestDeleteSample(assignedSample)}>
                 <m3e-icon slot="icon" name="delete"></m3e-icon>
                 {t("sample.delete")}
               </m3e-button>
             </div>
           ) : null}
+          {/* The panel used to describe only the sample of the selected pad, so
+              a file that no pad played was invisible: it stayed in storage, showed
+              up twice under the same name in the selector, and could not be
+              deleted because deletion lived inside the assigned-sample card. The
+              inventory makes every stored file reachable. */}
+          <details className="sample-library">
+            <summary ref={librarySummary}>
+              {t("sample.library", {
+                count: library.count,
+                size: formatBytes(library.bytes),
+                unused: library.unusedCount
+              })}
+            </summary>
+            <p className="supporting-text">{t("sample.libraryHint")}</p>
+            {sampleUsages.length === 0 ? (
+              <p className="supporting-text">{t("sample.libraryEmpty")}</p>
+            ) : (
+              <ul className="sample-library-list">
+                {sampleUsages.map(({ sample, padLabels }) => (
+                  <li key={sample.id} className="sample-library-row">
+                    <span className="sample-library-name">{formatSampleName(sample.name)}</span>
+                    <span className="supporting-text">
+                      {formatDurationMs(sample.durationMs)} · {formatBytes(sample.size)} ·{" "}
+                      {padLabels.length > 0
+                        ? t("sample.libraryUsedBy", { pads: padLabels.join(" · ") })
+                        : t("sample.libraryUnused")}
+                    </span>
+                    <m3e-icon-button
+                      aria-label={t("sample.libraryDeleteAria", { name: formatSampleName(sample.name) })}
+                      title={t("sample.libraryDeleteAria", { name: formatSampleName(sample.name) })}
+                      onClick={() => requestDeleteSample(sample)}
+                    >
+                      <m3e-icon name="delete"></m3e-icon>
+                    </m3e-icon-button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </details>
           {/* The pad plays what is here, so the six parameters are a tuning
               surface, not an audition surface. Collapsed they leave the selector
               and the pad one tap apart instead of 900 px of sliders. */}
@@ -447,21 +521,21 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
           </details>
         </div>
       </m3e-card>
-      {confirmDeleteSample && assignedSample ? (
+      {pendingDeleteSample ? (
         <ConfirmDialog
           open
           title={t("sample.deleteTitle")}
           message={t("sample.deleteMessage", {
-            name: assignedSampleName ?? "",
+            name: formatSampleName(pendingDeleteSample.name),
             pads:
               pads
-                .filter((item) => item.sampleId === assignedSample.id)
+                .filter((item) => item.sampleId === pendingDeleteSample.id)
                 .map((item) => `${item.bank}${item.padIndex + 1}`)
                 .join(" · ") || t("sample.deletePadsFallback"),
             // Deleting the sample deletes these rows too, so the count belongs
             // in the question rather than in a surprise afterwards.
             hits: pads
-              .filter((item) => item.sampleId === assignedSample.id)
+              .filter((item) => item.sampleId === pendingDeleteSample.id)
               .reduce(
                 (total, item) =>
                   total + sequencer.getSnapshot().events.filter((event) => event.padId === item.id).length,
@@ -469,10 +543,11 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               )
           })}
           confirmLabel={t("sample.deleteConfirm")}
-          onCancel={() => setConfirmDeleteSample(false)}
+          onCancel={() => setPendingDeleteSampleId(undefined)}
           onConfirm={() => {
-            setConfirmDeleteSample(false);
-            void removeAssignedSample();
+            const target = pendingDeleteSample;
+            setPendingDeleteSampleId(undefined);
+            void removeSample(target);
           }}
         />
       ) : null}

@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
-import { ConfirmDialog, TextField } from "../m3e/controls";
+import { ConfirmDialog } from "../m3e/controls";
 import { sequencer } from "../services/sequencer";
 import { ensureSequencePattern, getSequenceEvents } from "../services/storage";
 import { shouldWarnSilentPad } from "../services/padTrigger";
@@ -11,10 +11,10 @@ import type { Pad, Project, Sample } from "../types/models";
 import { sortPadsForSurface } from "../utils/padLayout";
 import { countBankHits, countDormantHits, countOtherBankHits, findSequenceEvent, getOtherBankHitSteps, getStepLevelPercent, getStepVelocityPercent } from "../utils/sequencer";
 import { useMediaQuery } from "../utils/useMediaQuery";
-import { parseRequiredNumberInput } from "../utils/numberInput";
 import { isModalSurfaceOpen, shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PanelHeader } from "./PanelHeader";
+import { TempoField } from "./TempoField";
 import { useSequencerTransport } from "./useSequencerTransport";
 import { useTouchActivation } from "./useTouchActivation";
 
@@ -25,7 +25,7 @@ type Props = {
   /** The header sits a screen away; the stage layout moves the verbs to the app bar. */
   showTransport?: boolean;
   /** Tempo is edited here, beside the grid it governs. */
-  onBpmChange?: (bpm: number) => void;
+  onBpmChange?: (bpm: number, projectId: string) => void;
 };
 
 export function SequencerPanel({ project, pads, samples, showTransport = true, onBpmChange }: Props) {
@@ -45,8 +45,6 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
   // The app bar carries the tempo field wherever it fits; the card carries it
   // otherwise, so the control is never more than one surface away.
   const compact = useMediaQuery("(max-width: 720px)");
-  const [draftBpm, setDraftBpm] = useState(String(project.bpm));
-  const [bpmError, setBpmError] = useState(false);
   const focusCell = useCallback((row: number, step: number) => setActiveCell({ row, step }), []);
   // A step on a pad with no sample is saved, counts as a hit, and plays
   // nothing. Say so once per entry instead of letting the silence read as a
@@ -295,36 +293,11 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
     sequencer.setPads(pads);
   }, [pads]);
 
+  // The app bar writes the tempo above 720 px; this card writes it below. Both
+  // render TempoField, so the debounce and the range live in one place.
   useEffect(() => {
     sequencer.setBpm(project.bpm);
-    // Another tab or an import can change the tempo under this field.
-    setDraftBpm(String(project.bpm));
-    setBpmError(false);
   }, [project.bpm]);
-
-  function commitBpm() {
-    const bpm = parseRequiredNumberInput(draftBpm);
-    if (bpm === undefined || bpm < 20 || bpm > 300) {
-      // An empty or out-of-range draft cannot be saved. Restore the stored
-      // value so the field never looks erased, and say why nothing changed.
-      setBpmError(true);
-      setDraftBpm(String(project.bpm));
-      // The live tempo followed the digits while they were in range; put it
-      // back now that the field falls back to the stored value.
-      sequencer.setBpm(project.bpm);
-      return;
-    }
-    setBpmError(false);
-    if (bpm !== project.bpm) onBpmChange?.(bpm);
-  }
-
-  /** See AppBarTransport: the pattern follows the digits, the project follows
-      the blur, so the field can never show a tempo the transport is not using. */
-  function applyLiveBpm(value: string) {
-    const next = parseRequiredNumberInput(value);
-    if (next === undefined || next < 20 || next > 300) return;
-    sequencer.setBpm(next);
-  }
 
   useEffect(() => {
     const handler = (error: unknown) => setError(toAppError(error, "error.sequence.start"));
@@ -423,31 +396,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
               field pushed the card title out of line with the others. */}
           {compact && onBpmChange ? (
             <div className="sequence-tempo">
-              <TextField
-                label={t("project.bpm")}
-                type="number"
-                min={20}
-                max={300}
-                value={draftBpm}
-                error={bpmError}
-                errorText={t("project.bpmError")}
-                onChange={(value) => {
-                  setDraftBpm(value);
-                  applyLiveBpm(value);
-                }}
-                onBlur={commitBpm}
-                onKeyDown={(event) => {
-                  // Enter commits without leaving the field; blurring it dropped
-                  // the focus ring onto BODY. See AppBarTransport.
-                  if (event.key === "Enter") {
-                    commitBpm();
-                    return;
-                  }
-                  if (event.key.length === 1 && !/[0-9]/.test(event.key) && !event.ctrlKey && !event.metaKey) {
-                    event.preventDefault();
-                  }
-                }}
-              />
+              <TempoField projectId={project.id} bpm={project.bpm} onChange={onBpmChange} />
             </div>
           ) : null}
           {/* One status line, directly above the grid it describes. The same

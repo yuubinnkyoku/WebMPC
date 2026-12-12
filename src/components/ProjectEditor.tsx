@@ -8,8 +8,10 @@ import type { Pad, Project, Sample } from "../types/models";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
 import { useMediaQuery } from "../utils/useMediaQuery";
 import { PadGrid } from "./PadGrid";
+import { ProjectImportButton } from "./ProjectImportButton";
 import { useFocusContinuity } from "./useFocusContinuity";
 import { SequencerPanel } from "./SequencerPanel";
+import { useFileDrop } from "./useFileDrop";
 import { useMidiInput } from "./useMidiInput";
 import { useAudioControl } from "./useAudioControl";
 
@@ -25,7 +27,7 @@ type Props = {
   /** Opens the drawer that holds the project list, MIDI, sync, and settings. */
   onOpenSettings?: () => void;
   /** One writer for the tempo, shared with the app bar field. */
-  onBpmChange?: (bpm: number) => void;
+  onBpmChange?: (bpm: number, projectId: string) => void;
 };
 
 export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject, onOpenSettings, onBpmChange, projectCount = 0 }: Props) {
@@ -43,6 +45,9 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   // The controller plays the pads whether or not the settings drawer has ever
   // been opened; configuring it stays in the drawer.
   useMidiInput({ projectId: project?.id ?? "", pads, onRefresh });
+  // Files arrive by drop as well as by picker; the window has to answer even
+  // before a project exists, or the browser opens the file and leaves the app.
+  const { dragging } = useFileDrop({ project, pads, samples, onRefresh });
   const samplesRef = useRef(samples);
   const raisedAudioError = useRef(false);
   const onRefreshRef = useRef(onRefresh);
@@ -107,15 +112,13 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
             <p className="supporting-text">
               {projectCount > 0 ? t("project.noneHintExisting", { count: projectCount }) : t("project.noneHint")}
             </p>
+            <p className="supporting-text">{t("project.dropHint")}</p>
             <div className="button-row">
               <m3e-button variant="filled" disabled={!onCreateProject} onClick={onCreateProject}>
                 <m3e-icon slot="icon" name="add"></m3e-icon>
                 {t("project.createFirst")}
               </m3e-button>
-              <m3e-button variant="outlined" onClick={() => document.getElementById("project-import")?.click()}>
-                <m3e-icon slot="icon" name="upload"></m3e-icon>
-                {t("project.importFirst")}
-              </m3e-button>
+              <ProjectImportButton labelKey="project.importFirst" ariaLabelKey="project.importFirst" onImported={onRefresh} />
               {onOpenSettings ? (
                 <m3e-button variant={projectCount > 0 ? "tonal" : "text"} onClick={onOpenSettings}>
                   <m3e-icon slot="icon" name="tune"></m3e-icon>
@@ -145,6 +148,15 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
             </div>
           </div>
         </m3e-card>
+      {dragging ? (
+        <div className="drop-overlay" aria-hidden="true">
+          <div className="drop-card">
+            <m3e-icon name="upload"></m3e-icon>
+            <strong>{t("drop.title")}</strong>
+            <span>{t("drop.hint")}</span>
+          </div>
+        </div>
+      ) : null}
       </main>
     );
   }
@@ -188,6 +200,15 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
           onBpmChange={onBpmChange}
         />
       </section>
+      {dragging ? (
+        <div className="drop-overlay" aria-hidden="true">
+          <div className="drop-card">
+            <m3e-icon name="upload"></m3e-icon>
+            <strong>{t("drop.title")}</strong>
+            <span>{t("drop.hint")}</span>
+          </div>
+        </div>
+      ) : null}
     </main>
   );
 }

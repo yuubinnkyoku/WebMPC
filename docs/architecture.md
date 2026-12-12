@@ -9,12 +9,15 @@ Components live in `src/components`.
 - `ProjectList` creates, selects, and deletes local projects.
 - `ProjectEditor` owns the main workspace and project metadata editing.
 - `PadGrid` and `PadButton` render the 4x4 banked pad surface, desktop keyboard shortcuts for the selected bank, and release-based stopping for non-one-shot screen or keyboard triggers. The surface is a single tab stop with a roving tabindex: arrows move by pad or row, Home/End by row edge, ctrl+Home/End to the grid edges, and Space or Enter plays the focused pad. Shortcuts stay inert while a modal dialog is open. Keyboard presses retain the original pad until release and drain held gated pads on bank changes, focus loss, page hiding, or unmount.
-- `SamplePanel` imports audio, assigns or clears samples, deletes assigned sample blobs, shows sample and MIDI mapping metadata, edits pad parameters including trim, gain, pan, pitch, MIDI note, and choke group, starts/cancels MIDI Learn, and can clear a pad MIDI note.
+- `SamplePanel` imports audio (one or many files), assigns or clears samples, shows a project-wide **sample inventory** with each file's size, duration and the pads that play it, deletes any sample from that inventory, shows sample and MIDI mapping metadata, edits pad parameters including trim, gain, pan, pitch, MIDI note, and choke group, starts/cancels MIDI Learn, and can clear a pad MIDI note.
 - `SequencerPanel` shows the 16-step pattern for the visible bank, toggles steps, and controls transport playback, recording arm, and pattern clearing.
 - `MidiPanel` and `MidiMonitor` request Web MIDI access and show incoming messages.
 - `AudioSetupButton` starts the browser audio engine after a user gesture.
 - `SyncPanel` exposes optional PocketBase sign-in and manual sync.
-- `SettingsPanel` exposes persisted user settings such as master gain and also hosts project import/export tools.
+- `SettingsPanel` exposes persisted user settings such as master gain, hosts project import/export, and reports this origin's storage: `estimate()` usage against quota, whether the browser granted persistent storage, and a button that asks for it when it has not.
+- `TempoField` is the one tempo control; the app bar renders it above 720 px and the pattern card below it, so both doors debounce and persist identically.
+- `ProjectImportButton` owns the hidden file input it triggers, so the empty stage can import a bundle before the settings drawer has ever mounted.
+- `useFileDrop` binds window-level `dragenter`/`dragover`/`drop`: it prevents the browser's default "open the dropped file", shows a drop overlay, imports a `.webmpc.json` as a new project, and reads audio onto the pad under the pointer.
 - `PanelHeader` renders the shared card header (title-medium, optional supporting line, trailing actions) so every card uses one header pattern.
 - `AppSnackbar` renders `m3e-snackbar` while the store holds a notice, so project, sample, and sequence deletion report a result without a layout shift.
 
@@ -122,6 +125,17 @@ The Docker frontend uses `/pb` as its default PocketBase base URL. nginx removes
 ## Import / Export
 
 `src/services/exportImport.ts` exports `.webmpc.json` bundles with metadata, sequence patterns and events, and sample blobs encoded as data URLs. Import creates new project, pad, sample, pattern, and event IDs to avoid overwriting existing local projects.
+
+## File intake
+
+`src/services/sampleIntake.ts` is the single path a file takes into a project, shared by the picker and by a drop:
+
+- rejects a file that is not audio or is empty before any write;
+- looks the SHA-256 up first, so importing the same bytes twice reuses the row and the blob instead of doubling storage;
+- decodes through the engine when audio is running, otherwise probes with an `OfflineAudioContext`, and deletes the row it just wrote when the file cannot be decoded;
+- `assignSampleToPad` keeps a trim that still fits the new sample, resets it and reports when it does not, and keeps the pad's seven sound parameters on a clear.
+
+`src/utils/droppedFiles.ts` classifies a dropped file by name and type only: `.json` is a project candidate (validated by the importer), audio by type or extension, everything else is unsupported and named in the error.
 
 ## PWA Layer
 

@@ -233,6 +233,42 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
    clear the sample, not leave it behind.
 3. Confirm the copy carries no MIDI note: the target keeps its own note.
 
+## File Intake Checks
+
+1. On a fresh profile with no project, press `プロジェクトファイルを読み込む` on the empty stage:
+   confirm the file picker opens *without* opening the settings drawer first, and that choosing
+   an exported bundle opens it with 16 pads.
+2. Drop a `.wav` onto a pad: confirm the overlay says `ドロップして読み込む`, the file is
+   imported, the pad under the pointer plays it, and the snackbar names the file.
+3. Drop the same file again: confirm the project still holds one sample row and the notice says
+   the existing copy is used.
+4. Drop a file onto a pad that already has a sample: confirm the notice says the pad's previous
+   sample was replaced and `元に戻す` restores it (measured: `snare.wav` → undo → `kick.wav`).
+5. Drop a `.txt`: confirm the error names the file and no sample row is created.
+6. Drop a `.webmpc.json`: confirm a second project appears and the original is untouched.
+7. Drop an audio file with no project open: confirm `先にプロジェクトを作成するか開いてから…`
+   and that the browser did not navigate away from the app.
+8. Select two files in the sample picker at once: confirm both are stored, the first is assigned
+   to the selected pad, and the notice states the count.
+
+## Sample Inventory Checks
+
+1. Import a file, then press `サンプルを解除`: confirm the sample stays in the project and the
+   inventory summary reads `N 件 · size · 未使用 1 件`.
+2. Open the inventory: confirm each row shows duration, size, and either `A1 で使用` or `未使用`,
+   and that its delete button names the file.
+3. Delete an unused sample: confirm the row and its blob are gone and the notice states the bytes
+   freed. Delete a used one: confirm the dialog names the pads and the step count first.
+4. Open `設定とデータ` → `データの保存場所`: confirm a real usage figure against the quota, the
+   browser's persistence answer, and (when storage is not persistent) the request button.
+
+## Tempo Checks
+
+1. At 1280 px, type a tempo into the app bar field and reload without leaving the field: confirm
+   the value survives.
+2. At 390 px, switch to the pattern pane, type a tempo into the card field, and reload without
+   leaving the field: confirm the value survives (both fields render the same control).
+
 ## PocketBase Checks
 
 Follow `docs/pocketbase.md` for setup and collection rules, then verify:

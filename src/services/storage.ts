@@ -293,6 +293,21 @@ export async function getSamples(projectId: string): Promise<Sample[]> {
   return rows.map(sanitizeSample).filter((sample): sample is Sample => sample !== undefined);
 }
 
+/**
+ * The same bytes imported twice used to become two rows and two blobs: the
+ * sha256 was stored and never consulted, so a five-cycle import/clear routine
+ * left five copies of the same file (882 044 B each in the round-27 measurement).
+ * A sample is identified by its content within a project.
+ */
+export async function findSampleByHash(projectId: string, hash: string): Promise<Sample | undefined> {
+  const normalized = hash.toLowerCase();
+  const candidates = await db.samples.where("hash").equals(hash).toArray();
+  return (
+    candidates.find((sample) => sample.projectId === projectId && sample.hash.toLowerCase() === normalized) ??
+    undefined
+  );
+}
+
 export async function importSample(projectId: string, file: File, durationMs?: number): Promise<Sample> {
   if (!isAudioFile(file)) {
     throw new LocalizedError("error.sample.notAudio");

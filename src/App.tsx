@@ -37,6 +37,13 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [pads, setPads] = useState<Pad[]>([]);
   const [samples, setSamples] = useState<Sample[]>([]);
+  // Storage numbers belong to the data, not to the moment the panel mounted: an
+  // import or a deletion has to move them. Every refresh replaces these arrays,
+  // so this counter is the cheapest honest signal that a write happened.
+  const [dataRevision, setDataRevision] = useState(0);
+  useEffect(() => {
+    setDataRevision((count) => count + 1);
+  }, [projects, pads, samples]);
   const [loading, setLoading] = useState(true);
   // The empty state asks the rail to create a project with the name already in
   // its field, so both creation paths share one write and one dedupe guard.
@@ -158,9 +165,22 @@ export default function App() {
   // One tempo writer: the app bar field and the pattern card field both call
   // this, so they cannot disagree about what is stored.
   const saveBpm = useCallback(
-    async (bpm: number) => {
-      const project = useAppStore.getState().currentProjectId;
+    async (bpm: number, projectId?: string) => {
+      // The field names its project: a debounced write can land while the user
+      // has already opened another one, and it must not move that project's
+      // tempo. Without the override the latest opened project wins.
+      const project = projectId ?? useAppStore.getState().currentProjectId;
       if (!project) return;
+      if (projectId && useAppStore.getState().currentProjectId !== projectId) {
+        // Still write it — the user's tempo belongs to the project they typed in
+        // — but do not refresh a stage that is now showing something else.
+        try {
+          await updateProjectDetails(projectId, { bpm: Math.max(20, Math.min(300, bpm)) });
+        } catch (error) {
+          setError(toAppError(error, "error.project.update"));
+        }
+        return;
+      }
       const next = Math.max(20, Math.min(300, bpm));
       try {
         await updateProjectDetails(project, { bpm: next });
@@ -311,10 +331,10 @@ export default function App() {
                 <SamplePanel projectId={currentProject.id} pads={pads} samples={samples} onRefresh={refresh} />
                 <MidiPanel projectId={currentProject.id} onRefresh={refresh} />
                 <SyncPanel projectId={currentProject.id} onRefresh={refresh} />
-                <SettingsPanel projectId={currentProject.id} onRefresh={refresh} />
+                <SettingsPanel projectId={currentProject.id} onRefresh={refresh} revision={dataRevision} />
               </>
             ) : (
-              <SettingsPanel onRefresh={refresh} />
+              <SettingsPanel onRefresh={refresh} revision={dataRevision} />
             )}
           </Suspense>
         ) : null}

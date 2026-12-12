@@ -17,6 +17,7 @@ import {
   getProject,
   getMidiMappings,
   getSampleBlob,
+  findSampleByHash,
   getSamples,
   getSequenceEvents,
   getSequencePattern,
@@ -94,6 +95,18 @@ describe("local storage and project bundles", () => {
     expect(samples[0]?.name).toBe("kick.wav");
     expect(blob?.size).toBe(file.size);
     await expect(readWavMarkers(blob as Blob)).resolves.toEqual({ riff: "RIFF", wave: "WAVE" });
+  });
+
+  it("finds a sample by its content within the same project only", async () => {
+    const project = await createProject("Hash owner");
+    const other = await createProject("Hash stranger");
+    const sample = await importSample(project.id, createPcmWavFile("kick.wav"), 100);
+
+    expect((await findSampleByHash(project.id, sample.hash))?.id).toBe(sample.id);
+    // The same bytes belong to their project; another project must not adopt the
+    // row, or deleting one project would pull the sample out of the other.
+    expect(await findSampleByHash(other.id, sample.hash)).toBeUndefined();
+    expect(await findSampleByHash(project.id, "0".repeat(64))).toBeUndefined();
   });
 
   it("keeps project, pad assignment, and sample blob available after reopening IndexedDB", async () => {
