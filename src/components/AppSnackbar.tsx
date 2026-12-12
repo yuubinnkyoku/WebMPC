@@ -1,16 +1,22 @@
 import { useEffect, useRef } from "react";
 import { useT } from "../i18n/useT";
+import { patchPad } from "../services/storage";
 import { sequencer } from "../services/sequencer";
 import { useElementEvent } from "../m3e/useElementEvent";
 import { useAppStore } from "../store/useAppStore";
 
 type SnackbarElement = HTMLElement & { open: boolean; ariaLive: string; isActionTaken: boolean };
 
+type Props = {
+  /** Re-read the project after an undo that wrote through the storage service. */
+  onRefresh: () => void | Promise<void>;
+};
+
 /**
  * Visual result message. Mounted only while a notice exists so each message
  * gets a fresh element; `App` owns the persistent live region that announces it.
  */
-export function AppSnackbar() {
+export function AppSnackbar({ onRefresh }: Props) {
   const t = useT();
   const notice = useAppStore((state) => state.notice);
   const dismissNotice = useAppStore((state) => state.dismissNotice);
@@ -21,8 +27,11 @@ export function AppSnackbar() {
   useElementEvent(ref, "toggle", (element) => {
     // The action button closes the snackbar before the close event runs, so the
     // press has to be read off the element rather than from a separate handler.
-    if (!element.open && element.isActionTaken && action === "undoSequenceClear") {
-      void sequencer.undoClear();
+    if (!element.open && element.isActionTaken && action) {
+      if (action.kind === "undoSequenceClear") void sequencer.undoClear();
+      // The sequencer carries its own snapshot to its subscribers; a pad row
+      // lives in App's state, so the undo has to ask for a re-read.
+      if (action.kind === "undoPadReset") void patchPad(action.padId, action.patch).then(() => onRefresh());
     }
     // The element closing must only clear the notice it was showing. A new
     // notice can replace this one while the old close event is still queued;

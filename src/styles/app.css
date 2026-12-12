@@ -59,6 +59,20 @@ body {
   letter-spacing: var(--md-sys-typescale-title-large-tracking);
 }
 
+/* The shell's one sentence. It is a status, not a title: body size, secondary
+   colour, and it wraps rather than pushing the bar off a 320 px screen. */
+.boot-status {
+  max-width: 32ch;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--md-sys-typescale-body-medium-font);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  font-weight: var(--md-sys-typescale-body-medium-weight);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-body-medium-tracking);
+  text-align: center;
+  text-wrap: balance;
+}
+
 .boot-progress {
   position: relative;
   width: 160px;
@@ -467,6 +481,19 @@ m3e-button-segment {
   padding-top: 8px;
 }
 
+/* A shut disclosure still had its content laid out: Chrome gives the closed
+   `::details-content` box `content-visibility: hidden`, which skips painting but
+   keeps the paragraph's 46 px box, so the hidden sentence below the pad grid
+   pushed the document past the window — 747 px of content in a 740 px phone at
+   360 px wide, with the sentence it hides cut in half at the fold. Neither
+   disclosure animates, so taking the content out of layout is free. The
+   paragraph keeps its id, and a description referenced by aria-describedby is
+   still read out when its element is display:none. */
+.pad-hints:not([open]) > :not(summary),
+.pad-params:not([open]) > :not(summary) {
+  display: none;
+}
+
 /* Sits under the grid at the same 44px row height as the other disclosures,
    so the shortcuts are discoverable without costing a line on every screen. */
 .pad-hints > summary {
@@ -801,6 +828,12 @@ m3e-snackbar {
    The keyboard inset still lifts it above an on-screen keyboard. */
 m3e-snackbar {
   position: fixed;
+  /* Above the modal drawer (z-index 20). The pad parameters live in that
+     drawer, so every undo offered for a pad edit is raised while the drawer is
+     open; at z-index auto the toast sat under the scrim, its centre hit-tested
+     the drawer container, and the Undo could not be pressed at all. Dialogs are
+     native <dialog> in the top layer, so they still cover it. */
+  z-index: 30;
   /* The library anchors the toast to 100vh. When the keyboard only shrinks the
      visual viewport, that anchor is behind the keyboard; the inset lifts it. */
   inset: auto 0 calc(16px + var(--app-keyboard-inset, 0px)) 0;
@@ -975,8 +1008,13 @@ m3e-snackbar.snackbar-actionable {
   flex-direction: column;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 4px;
-  padding: 12px;
+  /* Three lines — pad number, sample name, MIDI note — measured 97 px inside
+     the 85 px a desktop pad gets: the note crossed the bottom edge, and the
+     level bar drawn at the bottom landed on the note. 8 px of padding and a
+     2 px gap fit the stack in 85 px exactly, which leaves the bottom padding
+     free for the bar. */
+  gap: 2px;
+  padding: 8px 12px;
   /* The documented native-button exception is about the element, not its
      metrics: without this the pad box keeps Chrome's UA 13.33px font. */
   font: inherit;
@@ -1101,6 +1139,48 @@ m3e-snackbar.snackbar-actionable {
 .pad.active .pad-note {
   color: var(--md-sys-color-on-primary-container);
 }
+
+/* The pad said nothing about level: gain 1.5 and gain 0 rendered the same box,
+   and the only way to compare two pads was to open the drawer twice, 8 actions
+   apart. The bar draws the pad's share of the gain range, so a quiet pad is a
+   short bar and a muted one is an empty track. */
+.pad-level {
+  position: absolute;
+  /* In the bottom padding, clear of the MIDI note's descender box (which ends
+     2 px above this) and of the border below it. */
+  right: 10px;
+  bottom: 3px;
+  left: 10px;
+  height: 2px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-outline-variant);
+}
+
+.pad-level::after {
+  content: "";
+  display: block;
+  width: var(--pad-level, 0%);
+  height: 100%;
+  border-radius: inherit;
+  background: var(--md-sys-color-secondary);
+}
+
+/* Muted keeps its track in the error role: no fill is the shape signal, and the
+   colour says the pad is silent on purpose rather than thinly played. */
+.pad-level.muted {
+  background: var(--md-sys-color-error);
+}
+
+.pad.active .pad-level::after {
+  background: var(--md-sys-color-on-primary-container);
+}
+
+.pad.selected .pad-level::after {
+  background: var(--md-sys-color-primary);
+}
+
+/* A shut pad's hint rows are gone from layout (see .pad-hints:not([open])), so
+   the name and the note keep the room the disclosure used to take. */
 
 /* Every numeric surface here changes in place, so proportional digits would
    shift the surrounding layout each time a value updates. */
@@ -1563,8 +1643,11 @@ m3e-button.recording m3e-icon {
 
   /* The shortcut legend is a keyboard reference, and this geometry is a rotated
      phone: it costs 58 px of a 390 px window to describe keys that are not
-     attached. The pads keep the same description in their own labels. */
-  .pad-hints {
+     attached. The pads keep the same description in their own labels. The
+     audio-start sentence says the same thing the bar's own button does, and it
+     is the only content of this card's last row before audio starts. */
+  .pad-hints,
+  .pad-audio-hint {
     display: none;
   }
 
@@ -1621,12 +1704,30 @@ m3e-button.recording m3e-icon {
   }
 
   /* 246 px is what the app bar, the body padding, the card header, the tempo
-     field and the status line take above the matrix in this geometry. The floor
-     is two rows: below that the card would be a title over a slit, and the two
-     smallest landscape windows carry 36 px of document scroll instead — every
-     pad still on screen, the matrix still scrolling inside its own box. */
+     field, the status line and the gesture hint take above the matrix at 740 px
+     and wider. The floor is two rows: below that the card would be a title over
+     a slit. */
   .sequence-scroll {
     max-height: max(96px, calc(100dvh - 246px));
+  }
+
+  /* "Start audio to record this pattern" is a second copy of what the app bar's
+     own transport says, and on a 360 px-tall window it costs 52 px of a matrix
+     that only gets three rows. The pad hints go for the same reason. */
+  .sequence-audio-hint {
+    display: none;
+  }
+}
+
+/* 600-700 px wide and short: the card header wraps the tempo field into three
+   lines, so 269 px is what sits above the matrix here, not 246. The old constant
+   promised a fit that measurement contradicted: 600 x 400 rendered a 475 px
+   document in a 400 px window, and 640 x 360 a 412 px one, with the last rows
+   under the fold. Two rows at the 24 px target floor are the minimum, and both
+   of these windows carry three. */
+@media (min-width: 600px) and (max-width: 700px) and (max-height: 560px) {
+  .sequence-scroll {
+    max-height: max(50px, calc(100dvh - 269px));
   }
 }
 
@@ -1638,6 +1739,25 @@ m3e-button.recording m3e-icon {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+}
+
+.param-reset-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* A dot after the label, not a sentence: six of these share one grid, and the
+   shape survives grayscale and forced-colors. */
+.field-modified {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 6px;
+  border-radius: var(--md-sys-shape-corner-full);
+  background: var(--md-sys-color-primary);
+  vertical-align: middle;
 }
 
 .sample-meta {

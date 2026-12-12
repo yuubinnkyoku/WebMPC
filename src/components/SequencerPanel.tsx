@@ -376,7 +376,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
           </p>
           {/* The reason Play is disabled has to sit with the disabled buttons;
               the audio card is a full screen away when the sequencer is in view. */}
-          {audioReady ? null : <p className="supporting-text">{t("sequencer.hintNoAudio")}</p>}
+          {audioReady ? null : <p className="supporting-text sequence-audio-hint">{t("sequencer.hintNoAudio")}</p>}
           <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
             {announcement}
           </span>
@@ -465,7 +465,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
             setConfirmClear(false);
             await sequencer.clear();
             if (sequencer.getSnapshot().events.length === 0) {
-              showNotice({ key: "snackbar.sequenceCleared", action: "undoSequenceClear" });
+              showNotice({ key: "snackbar.sequenceCleared", action: { kind: "undoSequenceClear" } });
               const grid = gridRef.current;
               const cell = grid?.querySelector<HTMLButtonElement>('[data-step][tabindex="0"]') ?? grid?.querySelector<HTMLButtonElement>("[data-step]");
               cell?.focus();

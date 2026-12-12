@@ -2,9 +2,10 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { AppError, LocalizedMessage, LanguagePreference } from "../i18n/translate";
 import type { AudioEngineState } from "../services/audio";
-import type { Bank, MidiMessage } from "../types/models";
+import type { Bank, MidiMessage, Pad } from "../types/models";
 import { normalizeBank } from "../utils/banks";
 import { prependMidiMessage } from "../utils/midiHistory";
+import type { PadParameter } from "../utils/padDefaults";
 import { defaultUserSettings, normalizeMasterGain, normalizeUserSettings, type UserSettings } from "../utils/settings";
 
 function isPadIndex(value: unknown): boolean {
@@ -18,10 +19,14 @@ export const SETTINGS_STORAGE_KEY = "webmpc-settings";
 let nextNoticeId = 1;
 
 /**
- * `action` is a discriminator, not a callback: a closure kept in the store would
- * outlive the component that could undo it and cannot be serialised.
+ * `action` is a discriminator plus the data the undo needs, not a callback: a
+ * closure kept in the store would outlive the component that could undo it and
+ * cannot be serialised. Resetting a pad needs the values it replaced, so the
+ * patch travels with the notice.
  */
-export type NoticeAction = "undoSequenceClear";
+export type NoticeAction =
+  | { kind: "undoSequenceClear" }
+  | { kind: "undoPadReset"; padId: string; patch: Pick<Pad, PadParameter> };
 export type Notice = LocalizedMessage & { id: number; action?: NoticeAction };
 
 type SyncViewState = {

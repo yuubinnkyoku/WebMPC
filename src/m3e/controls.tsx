@@ -16,6 +16,8 @@ export type SelectOption = {
 
 type TextFieldProps = {
   label: string;
+  /** True when the field holds something other than its default value. */
+  modified?: boolean;
   value: string;
   onChange: (value: string) => void;
   type?: "text" | "number" | "password" | "email";
@@ -36,7 +38,7 @@ type TextFieldProps = {
   onKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void;
 };
 
-export function TextField({ label, value, onChange, type = "text", min, max, step, maxLength, placeholder, autoComplete, disabled, inputRef, error, supportingText, errorText, onBlur, onKeyDown }: TextFieldProps) {
+export function TextField({ label, modified, value, onChange, type = "text", min, max, step, maxLength, placeholder, autoComplete, disabled, inputRef, error, supportingText, errorText, onBlur, onKeyDown }: TextFieldProps) {
   const id = useId();
   const helper = error && errorText ? errorText : supportingText;
 
@@ -44,6 +46,10 @@ export function TextField({ label, value, onChange, type = "text", min, max, ste
     <m3e-form-field variant="outlined" error={error}>
       <label slot="label" htmlFor={id}>
         {label}
+        {/* A dot, not a sentence: the label already names the field, and the
+            marker has to survive a 2-column grid of six of them. Shape carries
+            the meaning, so it reads the same in grayscale. */}
+        {modified ? <span className="field-modified" aria-hidden="true" /> : null}
       </label>
       <input
         ref={inputRef}

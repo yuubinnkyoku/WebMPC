@@ -952,15 +952,59 @@ focus — 1 280→1 279 (pane switches to the pattern and the same cell takes
 focus), 1 279→1 280 (focus stays), the pane switch at 1 280 (focus moves into
 the grid), and 721→720 (focus moves to the card's tempo field).
 
+## Evaluation round 23 (2026-12-13): the pad's state, and the wait before the app
+
+Three lenses, none used before: the cold load a first-time visitor actually
+experiences, whether the mix is observable at all, and how a user gets a pad or a
+project back to a known-good state.
+
+The three reports converged on one sentence: the app could describe a pad's
+parameters but not its *condition*. A pad at gain 0 was pixel-identical to one at
+gain 1.5 — 0 of 7 225 pixels differed, with the same accessible name — the only
+way to compare two pads was to open the drawer twice (8 actions), and once a pad
+had been tuned there was no path back: 29 interactions of blind retyping, because
+"the default" was defined only inside `defaultPad()`.
+
+| Decision | Evidence |
+|---|---|
+| The factory values have one definition | `PAD_DEFAULTS` in `src/utils/padDefaults.ts`; `defaultPad()` seeds from it, the editor compares against it, and the reset writes it. Recorded here because "reset" is meaningless while two places can disagree about the default. |
+| One tap puts a pad's sound back | The pad editor's disclosure now opens on a reset row and its summary counts the drift: 「パッドの設定（3 件変更）」 after three edits, the button disabled and 「すべて初期値のままです。」 when nothing moved. Measured: 7 parameters at 0.8 / −0.4 / 5 / 60 / 120 / "A" / one-shot-off → one press → 1 / 0 / 0 / 0 / — / — / on, 0 dots left; the undo restored 0.8 / −0.4 / 5 / 60 / 120 / "A" / off, and the stored row matched. The MIDI note is deliberately *not* reset: it maps a controller, not a sound. |
+| The undo reaches the drawer's own layer | The toast sat at `z-index: auto` under the modal drawer's 20, so every undo raised *from the drawer* — which is where the pad editor lives — hit-tested `m3e-drawer-container` and could not be pressed. At 30 the action button's centre hit-tests the snackbar itself, its box is 49 px tall, and clicking it restored the seven values. |
+| A muted pad is visible, and comparable | Each pad draws a 2 px bar at the bottom edge whose fill is `gain / 1.5`: 67 % at unity, 33 % at 0.5, 100 % at 1.5, and an empty **error-coloured** track at 0 — a shape, so it survives grayscale, and a colour, so "silent on purpose" reads differently from "played softly". The exact value stays in the drawer's field and in the pad's accessible name (「…、−6 dB」 / 「…、消音」, empty at unity). A corner tag carrying the number was built first and removed: an 85 px pad has three lines of text, and the tag landed on the keyboard badge. |
+| The pad's own text fits its box | Those three lines measured 97 px inside an 85 px pad: the MIDI note crossed the bottom edge with 12 px of overflow, which the old viewport-only checks never saw. 8 px of padding and a 2 px gap fit the stack in 82 px, and the level bar moved into the padding that leaves free (`bottom: 3px`), clear of the note's descender box by 2 px. |
+| Escape in a field cancels the edit | The fields commit on blur, so closing the drawer with Escape *saved* a typo: typing 0.2 into gain and pressing Escape stored 0.2 and closed the drawer. Now Escape with a changed draft reverts it, keeps focus, and keeps the drawer open (measured: drawer open, field back to 0.8, stored gain 0.8); Escape on a clean field still closes the drawer. The choke field does the same. |
+| Escape in the drawer reaches a dialog first | (round 21) — unchanged, but the reset row sits inside the same panel, so its confirm-less undo depends on it. |
+| A shut disclosure takes no space | Chrome gives a closed `<details>` content `content-visibility: hidden`, which stops painting but keeps layout: the hidden sentence below the pad grid held 46 px, and at 360 × 740 the document measured 747 px in a 740 px window with that sentence cut in half at the fold. `:not([open]) > :not(summary) { display: none }` removes it from layout (the paragraph keeps its `id`, so `aria-describedby` still reads it). 360 × 740 is now exactly 740 px. |
+| With audio off, the pad hint is a sentence, not a disclosure | Its summary and its content were the same sentence (`pads.hintNoAudio`), so the control opened onto what it already showed. It is a plain paragraph until audio starts, and the disclosure appears when it has shortcuts to reveal. |
+| The short-landscape matrix stops promising a fit it cannot make | Round 22 recorded "36 px of document scroll" for the two smallest landscape windows; re-measured, they carried 52 px (640 × 360) and 75 px (600 × 400), because the 246 px header constant no longer matched a header that wraps the tempo field into three lines (269 px). The narrow rule now uses its own measured constant with a two-row floor, and the audio-start sentence — a second copy of what the app bar says — is hidden in that geometry. Both sizes now measure exactly the viewport (640 × 360 → 360 px, 600 × 400 → 400 px) with three step rows. |
+| The boot shell says what it is doing | Six seconds of flat screen with no words, and `#boot` was `aria-hidden`: at t = 3 s the accessibility tree held five unnamed nodes and no focusable element. It is now `role="status"` with 「アプリを読み込み中です… Loading the app…」, and after 8 s it says the wait is long rather than pretending to know how long. |
+| The watchdog fails on evidence, not on a deadline | The 12 s deadline declared a *working* download dead: on 120 kbps the shell flipped to "did not load" at 14.02 s while the app committed at 18.37 s, and the retry button threw away the 245 kB chunk in flight and started it again (a second false failure at 27.39 s, the app at 32.4 s). The watchdog now fails only when the entry script errors, or when it has finished downloading and the app still has not committed. Re-measured at 120 kbps / 2× CPU: still `role=status`, `failed: false` at 14 s and 16 s, app at ~18 s; a blocked script still fails in 0.3 s with the retry focused. |
+
+Measured after the change (production build, Service Worker blocked):
+
+| Viewport | Document height | Pads | Step rows in the scroller |
+|---|---|---|---|
+| 360×740 | 740 px (= viewport, was 747) | 16 | pane by design |
+| 390×844 | 844 px (= viewport) | 16 | pane by design |
+| 600×400 | 400 px (= viewport, was 475) | 16 | 3 of 16, scrolls inside |
+| 640×360 | 360 px (= viewport, was 412) | 16 | 3 of 16, scrolls inside |
+| 740×360 | 360 px | 16 | 4 of 16, scrolls inside |
+| 844×390 | 390 px | 16 | 5 of 16, scrolls inside |
+| 932×430 | 430 px | 16 | 6 of 16, scrolls inside |
+| 1280×720 | 720 px | 16 | 16 of 17 row boxes, 10 px of internal scroll |
+| 1366×768 … 2560×1440 | = viewport | 16 | all rows, no scroll |
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
 remains is a data-model or product question rather than placement:
 
 - **Bank switch during playback** now accounts for itself — the status line adds `ほかN件` and the step-number row marks the steps it cannot draw — but the model itself is still one shared pattern: a hit recorded on bank B plays while bank D is selected, and the only way to see it is to switch banks. One pattern per bank would match what the grid suggests and is a data-model change.
-- **A 1 280 × 720 window shows 15 of 16 step rows.** The row floor is 24 px (WCAG 2.2 target size) and the matrix starts 257 px down, so the sixteenth row needs 22 px more than the window has. Recorded, not worked around.
-- **Single 984 KB script** (237 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes.
-- **Sample editor** now lives in the drawer; it still has no waveform, no trim markers and no pad reset.
+- **A 1 280 × 720 window scrolls the step matrix by 10 px.** Sixteen rows at the 24 px target floor need 414 px and the scroller has 463 px, but the seventeen row boxes include the number row and the last one still overhangs by 10 px. Recorded, not worked around; from 1 366 × 768 up nothing scrolls.
+- **Single 1 018 KB script** (246 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes, and `App.tsx` imports the drawer panels and `pocketbase` statically although no first-run user can reach them. The cold-load pass measured 94 % of the critical bytes in that one chunk and 1.3–2.4 s of blocked main thread on 4×–6× CPU.
+- **The sum is unbounded.** Four pads at default gain already hand the destination a float of 3.56, sixteen at 1.5 reach 10.8 (+20.7 dB over full scale); there is no limiter, no meter, and nothing on screen says so. The new pad bars describe each pad's *setting*, not its output, and the per-step strength bar is velocity, not level. A master meter or a soft clip is an audio-graph change.
+- **Sample editor** now lives in the drawer; it still has no waveform and no trim markers.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.
+- **Re-assigning or detaching a sample keeps the previous pad's seven parameters** — a "cleared" pad then applies −6 dB and +9 semitones to the next sample it receives, with no notice. The reset added this round is the manual way out.
 - **A step still cannot be longer than one step.** `lengthSteps` is written as 1 by both the toggle and the recorder and no control sets it, while the scheduler drops the gate entirely for the 64 default one-shot pads. Velocity is now shown and can be set in four levels. A tie handle and a sustained-pad default are a feature, not a placement decision.
 - **Creating a duplicate project name is silent.** `snackbar.projectExists` is defined and referenced nowhere.

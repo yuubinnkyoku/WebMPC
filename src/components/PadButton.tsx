@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import type { PointerEvent } from "react";
 import type { Pad, Sample } from "../types/models";
+import { getPadLevelPercent } from "../utils/padDefaults";
 import { formatPadAriaLabel, formatPadMidiLabel, formatPadSampleLabel } from "../utils/padLabel";
 
 type Props = {
@@ -22,6 +23,16 @@ type Props = {
 export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, gridRow, gridColumn, onSelect, onTrigger, onStop, onCancel }: Props) {
   const sampleName = formatPadSampleLabel(sample);
   const midiLabel = formatPadMidiLabel(pad);
+  // The pad is the only surface a player looks at while playing, and it said
+  // nothing about level: gain 1.5 and gain 0 rendered identically. The bar is
+  // the pad's share of the gain range, wide open at the field's 1.5 maximum; a
+  // muted pad keeps the empty track in the error role, so "turned down to
+  // nothing" is a shape and not just a colour. The exact value stays in the
+  // drawer's field and in the pad's accessible name: an 85 px pad with three
+  // lines of text has no room for a fourth, and a corner tag landed on the
+  // keyboard badge.
+  const level = getPadLevelPercent(pad.gain);
+  const muted = pad.gain <= 0;
   const gesture = useRef<{ id: number; x: number; y: number; cancelled: boolean } | null>(null);
 
   function press(event: PointerEvent<HTMLButtonElement>) {
@@ -99,6 +110,14 @@ export function PadButton({ pad, sample, selected, active, shortcut, tabIndex, g
       </span>
       <span className="pad-name">{sampleName}</span>
       <span className="pad-note">{midiLabel}</span>
+      {sample ? (
+        <span
+          className={`pad-level ${muted ? "muted" : ""}`}
+          data-pad-gain={pad.gain}
+          aria-hidden="true"
+          style={{ ["--pad-level" as string]: `${level}%` }}
+        />
+      ) : null}
     </button>
   );
 }

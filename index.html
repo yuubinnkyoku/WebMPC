@@ -20,10 +20,16 @@
   <body>
     <!-- Static boot shell: the module bundle takes seconds to parse on a slow
          phone, and an empty page until then reads as a broken app. App.tsx
-         removes this on its first commit. -->
-    <div id="boot" aria-hidden="true">
+         removes this on its first commit.
+
+         It used to be aria-hidden, so the six seconds a slow phone spends here
+         announced nothing at all: the accessibility tree at t=3 s held five
+         unnamed nodes and no focusable element. The shell now states what it is
+         doing, in both shipped languages, as a status region. -->
+    <div id="boot" role="status" aria-live="polite">
       <span class="boot-title">WebMPC</span>
-      <span class="boot-progress"></span>
+      <span class="boot-status">アプリを読み込み中です… <span lang="en">Loading the app…</span></span>
+      <span class="boot-progress" aria-hidden="true"></span>
       <noscript class="boot-noscript">このアプリには JavaScript が必要です。<br />This app requires JavaScript.</noscript>
     </div>
     <div id="root"></div>

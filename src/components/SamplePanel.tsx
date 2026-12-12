@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog, SelectField, SwitchField, TextField } from "../m3e/controls";
@@ -10,6 +11,7 @@ import type { Pad, Sample } from "../types/models";
 import { probeAudioBlob } from "../utils/audioDecode";
 import { formatBytes, formatDurationMs } from "../utils/format";
 import { parseOptionalNumberInput, parseRequiredNumberInput } from "../utils/numberInput";
+import { buildPadResetPatch, getModifiedPadParameters, snapshotPadParameters } from "../utils/padDefaults";
 import { formatSampleName } from "../utils/sampleLoadMessage";
 import { PanelHeader } from "./PanelHeader";
 
@@ -135,8 +137,33 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
     }
   }
 
+  /**
+   * Put the seven sound parameters back to their factory values. Reversing this
+   * costs one tap per field otherwise — and only for a user who remembers seven
+   * numbers — so the notice carries the previous values and offers the undo.
+   */
+  async function resetPadParameters() {
+    if (!pad) return;
+    const previous = snapshotPadParameters(pad);
+    const label = `${pad.bank}${pad.padIndex + 1}`;
+    try {
+      setTrimError(undefined);
+      await patchPad(pad.id, buildPadResetPatch());
+      await onRefresh();
+      showNotice({
+        key: "snackbar.padReset",
+        params: { pad: label },
+        action: { kind: "undoPadReset", padId: pad.id, patch: previous }
+      });
+    } catch (error) {
+      setError(toAppError(error, "error.pad.update"));
+    }
+  }
+
   if (!pad) return null;
 
+  const modified = new Set(getModifiedPadParameters(pad));
+  const modifiedCount = modified.size;
   const learning = learningPad?.bank === pad.bank && learningPad.padIndex === pad.padIndex;
   // Learning waits for a MIDI note. Without an enabled input it waits forever,
   // so the control that starts it says why it cannot start.
@@ -219,11 +246,25 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               surface, not an audition surface. Collapsed they leave the selector
               and the pad one tap apart instead of 900 px of sliders. */}
           <details className="pad-params">
-            <summary>{t("sample.paramsSummary")}</summary>
+            <summary>
+              {modifiedCount > 0
+                ? t("sample.paramsSummaryChanged", { count: modifiedCount })
+                : t("sample.paramsSummary")}
+            </summary>
+          {/* The pad's sound can be put back to the factory values in one tap.
+              Retyping seven numbers was the only way back, and nothing on screen
+              said which of them had moved; the summary now counts them. */}
+          <div className="param-reset-row">
+            <m3e-button variant="text" disabled={modifiedCount === 0} onClick={() => void resetPadParameters()}>
+              <m3e-icon slot="icon" name="refresh"></m3e-icon>
+              {t("sample.resetPad")}
+            </m3e-button>
+            {modifiedCount === 0 ? <span className="supporting-text">{t("sample.resetPadDefault")}</span> : null}
+          </div>
           <div className="field-grid">
-            <NumberField label={t("sample.field.gain")} value={pad.gain} min={0} max={1.5} step={0.05} onChange={(gain) => void updatePad({ gain })} />
-            <NumberField label={t("sample.field.pan")} value={pad.pan} min={-1} max={1} step={0.05} onChange={(pan) => void updatePad({ pan })} />
-            <NumberField label={t("sample.field.pitch")} value={pad.pitch} min={-24} max={24} step={1} onChange={(pitch) => void updatePad({ pitch })} />
+            <NumberField label={t("sample.field.gain")} value={pad.gain} min={0} max={1.5} step={0.05} modified={modified.has("gain")} onChange={(gain) => void updatePad({ gain })} />
+            <NumberField label={t("sample.field.pan")} value={pad.pan} min={-1} max={1} step={0.05} modified={modified.has("pan")} onChange={(pan) => void updatePad({ pan })} />
+            <NumberField label={t("sample.field.pitch")} value={pad.pitch} min={-24} max={24} step={1} modified={modified.has("pitch")} onChange={(pitch) => void updatePad({ pitch })} />
             <NumberField
               label={t("sample.field.start")}
               value={pad.startMs}
@@ -232,6 +273,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               step={10}
               error={trimError === "start"}
               errorText={t("sample.trimStartError")}
+              modified={modified.has("startMs")}
               onChange={(startMs) => void updatePad({ startMs })}
             />
             <NumberField
@@ -242,12 +284,14 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               step={10}
               error={trimError === "end"}
               errorText={t("sample.trimEndError")}
+              modified={modified.has("endMs")}
               onChange={(endMs) => void updatePad({ endMs: endMs > 0 ? endMs : undefined })}
             />
             <OptionalNumberField label={t("sample.field.note")} value={pad.midiNote} min={0} max={127} step={1} onChange={(midiNote) => void updatePad({ midiNote })} />
           </div>
           <TextField
             label={t("sample.field.choke")}
+            modified={modified.has("chokeGroup")}
             value={chokeDraft}
             placeholder={t("sample.field.chokeNone")}
             onChange={setChokeDraft}
@@ -256,6 +300,13 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
             }}
             onKeyDown={(event) => {
               if (event.key === "Enter") event.currentTarget.blur();
+              // Escape drops the typed group instead of closing the drawer over
+              // a blur-commit, which is how a typo became a saved choke group.
+              if (event.key === "Escape" && chokeDraft !== (pad.chokeGroup ?? "")) {
+                event.preventDefault();
+                event.stopPropagation();
+                setChokeDraft(pad.chokeGroup ?? "");
+              }
             }}
           />
           <SwitchField label={t("sample.field.oneShot")} checked={pad.oneShot} onChange={(oneShot) => void updatePad({ oneShot })} />
@@ -312,7 +363,8 @@ function NumberField({
   step,
   onChange,
   error,
-  errorText
+  errorText,
+  modified
 }: {
   label: string;
   value: number;
@@ -322,6 +374,7 @@ function NumberField({
   onChange: (value: number) => void;
   error?: boolean;
   errorText?: string;
+  modified?: boolean;
 }) {
   const [draft, setDraft] = useState(String(value));
   const pending = useRef<number | undefined>(undefined);
@@ -360,6 +413,7 @@ function NumberField({
   return (
     <TextField
       label={label}
+      modified={modified}
       type="number"
       value={draft}
       min={min}
@@ -371,6 +425,9 @@ function NumberField({
         setDraft(next);
         commit(next);
       }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && draft !== String(value)) revert(event);
+      }}
       onBlur={() => {
         window.clearTimeout(pending.current);
         queued.current = undefined;
@@ -380,6 +437,16 @@ function NumberField({
       }}
     />
   );
+
+  /** Escape cancels the edit instead of closing the drawer over it: the field
+      commits on blur, so closing the panel used to save whatever was typed. */
+  function revert(event: KeyboardEvent<HTMLInputElement>) {
+    event.preventDefault();
+    event.stopPropagation();
+    window.clearTimeout(pending.current);
+    queued.current = undefined;
+    setDraft(String(value));
+  }
 }
 
 function OptionalNumberField({
@@ -388,7 +455,8 @@ function OptionalNumberField({
   min,
   max,
   step,
-  onChange
+  onChange,
+  modified
 }: {
   label: string;
   value?: number;
@@ -396,6 +464,7 @@ function OptionalNumberField({
   max: number;
   step: number;
   onChange: (value?: number) => void;
+  modified?: boolean;
 }) {
   const [draft, setDraft] = useState(value === undefined ? "" : String(value));
   const pending = useRef<number | undefined>(undefined);
@@ -429,6 +498,7 @@ function OptionalNumberField({
   return (
     <TextField
       label={label}
+      modified={modified}
       type="number"
       value={draft}
       min={min}
@@ -437,6 +507,15 @@ function OptionalNumberField({
       onChange={(next) => {
         setDraft(next);
         commit(next);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && draft !== (value === undefined ? "" : String(value))) {
+          event.preventDefault();
+          event.stopPropagation();
+          window.clearTimeout(pending.current);
+          queued.current = undefined;
+          setDraft(value === undefined ? "" : String(value));
+        }
       }}
       onBlur={() => {
         window.clearTimeout(pending.current);

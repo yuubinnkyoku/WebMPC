@@ -269,7 +269,7 @@ export default function App() {
           <SettingsPanel onRefresh={refresh} />
         )}
       </SettingsDrawer>
-      {notice ? <AppSnackbar key={notice.id} /> : null}
+      {notice ? <AppSnackbar key={notice.id} onRefresh={refresh} /> : null}
     </div>
   );
 }

@@ -184,12 +184,22 @@ export function PadGrid({ pads, samples }: Props) {
             />
           ))}
         </div>
-        <details className="pad-hints">
-          <summary>{audioReady ? t("pads.shortcutsSummary") : t("pads.hintNoAudio")}</summary>
-          <p className="supporting-text" id="pad-grid-hint">
-            {audioReady ? t("pads.hintReady") : t("pads.hintNoAudio")}
+        {audioReady ? (
+          <details className="pad-hints">
+            <summary>{t("pads.shortcutsSummary")}</summary>
+            <p className="supporting-text" id="pad-grid-hint">
+              {t("pads.hintReady")}
+            </p>
+          </details>
+        ) : (
+          /* Before audio starts the only thing to say is "start audio", and a
+             disclosure that opens onto the sentence it already shows is a
+             control that does nothing. The sentence stays a plain paragraph,
+             keeping the id the grid describes itself with. */
+          <p className="supporting-text pad-audio-hint" id="pad-grid-hint">
+            {t("pads.hintNoAudio")}
           </p>
-        </details>
+        )}
       </div>
     </m3e-card>
   );

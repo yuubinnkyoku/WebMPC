@@ -7,6 +7,7 @@ import { isAudioFile } from "../utils/file";
 import { makeId } from "../utils/id";
 import { sha256Blob } from "../utils/hash";
 import { createMpd218Mappings, getMpd218NoteForPad, MPD218_DEVICE_NAME, MPD218_MAPPING_NAME, MPD218_NOTES } from "../utils/mpd218";
+import { PAD_DEFAULTS } from "../utils/padDefaults";
 import { normalizeProjectName } from "../utils/projectName";
 import { normalizeLengthSteps, normalizeSequenceVelocity, SEQUENCER_STEP_COUNT } from "../utils/sequencer";
 
@@ -95,11 +96,11 @@ function defaultPad(projectId: string, bank: Bank, padIndex: number, note?: numb
     bank,
     padIndex,
     midiNote: note,
-    gain: 1,
-    pan: 0,
-    pitch: 0,
-    startMs: 0,
-    oneShot: true,
+    gain: PAD_DEFAULTS.gain,
+    pan: PAD_DEFAULTS.pan,
+    pitch: PAD_DEFAULTS.pitch,
+    startMs: PAD_DEFAULTS.startMs,
+    oneShot: PAD_DEFAULTS.oneShot,
     updatedAt: now
   };
 }

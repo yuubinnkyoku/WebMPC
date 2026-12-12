@@ -118,8 +118,12 @@ export const en = {
   "pad.sample.empty": "Empty",
   "pad.midi.none": "No MIDI",
   "pad.midi.number": ({ note }) => `MIDI ${note}`,
-  "pad.aria": ({ pad, sample, midi, shortcut }) =>
-    `Pad ${text(pad)}, ${text(sample)}, ${text(midi)}${shortcut ? `, shortcut ${text(shortcut)}` : ""}`,
+  "pad.aria": ({ pad, sample, midi, shortcut, level }) =>
+    `Pad ${text(pad)}, ${text(sample)}, ${text(midi)}${shortcut ? `, shortcut ${text(shortcut)}` : ""}${
+      level ? `, ${text(level)}` : ""
+    }`,
+  "pad.gainDb": ({ value }) => `${text(value)} dB`,
+  "pad.gainMuted": "Muted",
 
   "sample.title": "Sample",
   "sample.learnNeedsMidi": "Enable MIDI and connect a device to learn a note.",
@@ -145,6 +149,9 @@ export const en = {
   "sample.trimStartError": "Start must be before the sample ends.",
   "sample.trimEndError": "End must be after Start.",
   "sample.paramsSummary": "Gain, pan, pitch, trim, and choke",
+  "sample.paramsSummaryChanged": ({ count }) => `Pad settings (${text(count)} changed)`,
+  "sample.resetPad": "Reset to the default sound",
+  "sample.resetPadDefault": "Every setting is still at its default.",
   "sample.paramHints": "Pitch -24 to 24 semitones, gain 0 to 1.5, pan -1 (left) to 1 (right).",
   "sample.gestureHints": "Pads in the same choke group cut each other off. A one-shot plays to its end after release.",
   "sample.field.note": "MIDI note",
@@ -325,6 +332,7 @@ export const en = {
   "snackbar.sampleDeleted": ({ name }) => `Deleted sample ${text(name)}.`,
   "snackbar.undo": "Undo",
   "snackbar.sequenceCleared": "Pattern cleared.",
+  "snackbar.padReset": ({ pad }) => `${text(pad)} is back to its default sound.`,
   "snackbar.mappingApplied": "MPD218 mapping applied.",
   "snackbar.projectImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.projectExported": ({ name }) => `Exported ${text(name)}.`,
@@ -498,10 +506,12 @@ export const ja: Record<MessageKey, Message> = {
   "pad.sample.empty": "なし",
   "pad.midi.none": "MIDI 未設定",
   "pad.midi.number": ({ note }) => `MIDI ${note}`,
-  "pad.aria": ({ pad, sample, midi, shortcut }) =>
+  "pad.aria": ({ pad, sample, midi, shortcut, level }) =>
     `パッド ${text(pad)}、${text(sample)}、${text(midi)}${
       shortcut ? `、ショートカット ${text(shortcut)}` : ""
-    }`,
+    }${level ? `、${text(level)}` : ""}`,
+  "pad.gainDb": ({ value }) => `${text(value)} dB`,
+  "pad.gainMuted": "消音",
 
   "sample.title": "サンプル",
   "sample.learnNeedsMidi": "MIDI を有効にしてデバイスを接続すると、ラーニングでノートを割り当てられます。",
@@ -527,6 +537,9 @@ export const ja: Record<MessageKey, Message> = {
   "sample.trimStartError": "開始位置はサンプルの長さより前にしてください。",
   "sample.trimEndError": "終了位置は開始位置より後にしてください。",
   "sample.paramsSummary": "ゲイン・パン・ピッチ・トリム・チョーク",
+  "sample.paramsSummaryChanged": ({ count }) => `パッドの設定（${text(count)} 件変更）`,
+  "sample.resetPad": "音作りを初期状態に戻す",
+  "sample.resetPadDefault": "すべて初期値のままです。",
   "sample.paramHints": "ピッチ −24〜24 半音・ゲイン 0〜1.5・パン −1（左）〜1（右）",
   "sample.gestureHints": "同じチョークグループのパッドは同時に鳴りません。ワンショットは指を離しても最後まで鳴ります。",
   "sample.field.note": "MIDI ノート",
@@ -693,6 +706,7 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.sampleDeleted": ({ name }) => `サンプル「${text(name)}」を削除しました`,
   "snackbar.undo": "元に戻す",
   "snackbar.sequenceCleared": "パターンをクリアしました",
+  "snackbar.padReset": ({ pad }) => `${text(pad)} の音作りを初期状態に戻しました`,
   "snackbar.mappingApplied": "MPD218 のマッピングを適用しました",
   "snackbar.projectImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.projectExported": ({ name }) => `「${text(name)}」を書き出しました`,
