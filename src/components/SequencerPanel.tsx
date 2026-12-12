@@ -8,7 +8,7 @@ import { ensureSequencePattern, getSequenceEvents } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
 import { sortPadsForSurface } from "../utils/padLayout";
-import { countBankHits, findSequenceEvent } from "../utils/sequencer";
+import { countBankHits, findSequenceEvent, getStepLevelPercent } from "../utils/sequencer";
 import { useMediaQuery } from "../utils/useMediaQuery";
 import { parseRequiredNumberInput } from "../utils/numberInput";
 import { getVisiblePads } from "../utils/visiblePads";
@@ -49,7 +49,14 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
   // nothing. Say so once per entry instead of letting the silence read as a
   // broken transport.
   const toggleStepWithHint = useCallback(
-    (pad: Pad, step: number, set: boolean) => {
+    (pad: Pad, step: number, set: boolean, cycleStrength = false) => {
+      // Shift-click raises the strength instead of clearing the step: placing a
+      // step by hand always wrote full velocity, so a pattern programmed on
+      // screen could not hold an accent while a recorded one could.
+      if (cycleStrength) {
+        void sequencer.cycleStepVelocity(pad, step);
+        return;
+      }
       if (!set && !pad.sampleId) showNotice({ key: "sequencer.stepWithoutSample", params: { pad: pad.padIndex + 1 } });
       void sequencer.toggleStep(pad, step);
     },
@@ -249,7 +256,12 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
     }
     event.preventDefault();
     setActiveCell({ row: nextRow, step: nextStep });
-    gridRef.current?.querySelector<HTMLButtonElement>(`[data-row="${nextRow}"][data-step="${nextStep}"]`)?.focus();
+    const target = gridRef.current?.querySelector<HTMLButtonElement>(`[data-row="${nextRow}"][data-step="${nextStep}"]`);
+    target?.focus();
+    // The grid scrolls inside its own strip on a narrow window, and focusing a
+    // cell does not scroll that strip: at 390 px steps 4, 8, 12 and 15 were
+    // focused with 9-17 px of their ring outside the visible edge.
+    target?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [snapshot.stepCount, rows.length]);
 
   return (
@@ -379,6 +391,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                     </span>
                     {steps.map((step) => {
                       const event = findSequenceEvent(snapshot.events, pad.id, step);
+                      const level = event ? getStepLevelPercent(event.velocity) : 0;
                       return (
                         <StepCell
                           key={step}
@@ -386,6 +399,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                           row={row}
                           step={step}
                           set={Boolean(event)}
+                          level={level}
                           current={snapshot.position === step}
                           beat={step % 4 === 0}
                           barStart={step === 0}
@@ -394,7 +408,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
                           disabled={!ready}
                           label={
                             event
-                              ? t("sequencer.cellAriaOn", { pad: pad.padIndex + 1, step: step + 1 })
+                              ? t("sequencer.cellAriaOn", { pad: pad.padIndex + 1, step: step + 1, level })
                               : t("sequencer.cellAria", { pad: pad.padIndex + 1, step: step + 1 })
                           }
                           onFocus={focusCell}
@@ -420,7 +434,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true, o
             setConfirmClear(false);
             await sequencer.clear();
             if (sequencer.getSnapshot().events.length === 0) {
-              showNotice({ key: "snackbar.sequenceCleared" });
+              showNotice({ key: "snackbar.sequenceCleared", action: "undoSequenceClear" });
               const grid = gridRef.current;
               const cell = grid?.querySelector<HTMLButtonElement>('[data-step][tabindex="0"]') ?? grid?.querySelector<HTMLButtonElement>("[data-step]");
               cell?.focus();
@@ -437,6 +451,8 @@ type StepCellProps = {
   row: number;
   step: number;
   set: boolean;
+  /** Fill percentage from the recorded velocity; 0 when the step is off. */
+  level: number;
   current: boolean;
   beat: boolean;
   /** Step 1 opens the bar; step 16 closes it. */
@@ -446,7 +462,7 @@ type StepCellProps = {
   disabled: boolean;
   label: string;
   onFocus: (row: number, step: number) => void;
-  onToggle: (pad: Pad, step: number, set: boolean) => void;
+  onToggle: (pad: Pad, step: number, set: boolean, cycleStrength?: boolean) => void;
 };
 
 /**
@@ -454,7 +470,7 @@ type StepCellProps = {
  * second: re-rendering the 256 inline cells rewrote 66 DOM nodes per tick, and
  * only the two columns whose highlight moved actually change.
  */
-const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, barStart, barEnd, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
+const StepCell = memo(function StepCell({ pad, row, step, set, level, current, beat, barStart, barEnd, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
   return (
     <button
       type="button"
@@ -465,10 +481,11 @@ const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, ba
       aria-label={label}
       data-row={row}
       data-step={step}
+      style={{ "--step-level": `${level}%` } as CSSProperties}
       tabIndex={focusable ? 0 : -1}
       disabled={disabled}
       onFocus={() => onFocus(row, step)}
-      onClick={() => onToggle(pad, step, set)}
+      onClick={(event) => onToggle(pad, step, set, event.shiftKey)}
     />
   );
 });

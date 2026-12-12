@@ -274,7 +274,16 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               pads
                 .filter((item) => item.sampleId === assignedSample.id)
                 .map((item) => `${item.bank}${item.padIndex + 1}`)
-                .join(" · ") || t("sample.deletePadsFallback")
+                .join(" · ") || t("sample.deletePadsFallback"),
+            // Deleting the sample deletes these rows too, so the count belongs
+            // in the question rather than in a surprise afterwards.
+            hits: pads
+              .filter((item) => item.sampleId === assignedSample.id)
+              .reduce(
+                (total, item) =>
+                  total + sequencer.getSnapshot().events.filter((event) => event.padId === item.id).length,
+                0
+              )
           })}
           confirmLabel={t("sample.deleteConfirm")}
           onCancel={() => setConfirmDeleteSample(false)}

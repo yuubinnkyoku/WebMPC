@@ -27,6 +27,7 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
   const t = useT();
   const audioReady = useAppStore((state) => state.audio.ready);
   const { snapshot, ready, canUseTransport, togglePlayback, toggleRecording } = useSequencerTransport(project?.id);
+  const showNotice = useAppStore((state) => state.showNotice);
   // Starting audio is the second documented step and the drawer is closed for
   // it, so the gesture lives where the transport does.
   const { start, stopAll } = useAudioControl();
@@ -118,6 +119,11 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
           same element now changes its label, icon, and variant in place, which
           keeps focus where the press happened and shows a word instead of an
           unlabelled icon when the engine is running. */}
+      {/* The icon-only form exists to protect a long project name, and there is
+          no project name on the empty screen. Widening the label there cost the
+          app title instead: at 390 px it read "We…", the same truncation this
+          bar was fixed for. The empty screen carries its own labelled action
+          where the bar can only show an icon. */}
       {compact ? (
         <m3e-icon-button
           aria-label={audioReady ? t("audio.stopAll") : t("audio.start")}
@@ -135,13 +141,23 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
           {audioReady ? t("audio.stopAll") : t("audio.start")}
         </m3e-button>
       )}
+      {/* A disabled transport explained nothing where it stood: the reason sat
+          in the pattern card 400-700 px away, and a press on the disabled Play
+          changed 0 of 26 600 pixels. The verbs stay pressable and say why. */}
       <m3e-icon-button
         aria-label={playing ? t("sequencer.stop") : t("sequencer.play")}
         title={playing ? t("sequencer.stop") : t("sequencer.play")}
         toggle
         selected={playing}
-        disabled={!ready || !audioReady}
-        onClick={togglePlayback}
+        aria-disabled={!audioReady}
+        disabled={!ready}
+        onClick={() => {
+          if (!audioReady) {
+            showNotice({ key: "snackbar.transportNeedsAudio" });
+            return;
+          }
+          togglePlayback();
+        }}
       >
         <m3e-icon name={playing ? "stop" : "play_arrow"}></m3e-icon>
       </m3e-icon-button>
@@ -151,8 +167,15 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
         toggle
         selected={recording}
         className={recording ? "recording" : undefined}
-        disabled={!canUseTransport}
-        onClick={toggleRecording}
+        aria-disabled={!canUseTransport}
+        disabled={!ready}
+        onClick={() => {
+          if (!canUseTransport) {
+            showNotice({ key: "snackbar.transportNeedsAudio" });
+            return;
+          }
+          toggleRecording();
+        }}
       >
         <m3e-icon name="fiber_manual_record" filled={recording}></m3e-icon>
       </m3e-icon-button>

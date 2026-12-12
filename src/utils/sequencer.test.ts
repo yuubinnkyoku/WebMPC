@@ -5,11 +5,13 @@ import {
   findSequenceEvent,
   getSequenceEventKey,
   getSequenceGateSeconds,
+  getStepLevelPercent,
   getStepDurationSeconds,
   groupSequenceEventsByStep,
   normalizeLengthSteps,
   normalizeSequenceVelocity,
   normalizeStepCount,
+  nextStepVelocity,
   planSequenceSteps,
   quantizeSequenceStep,
   removeSequenceEvent,
@@ -153,6 +155,31 @@ describe("sequence event helpers", () => {
     expect(normalizeStepCount(64)).toBe(32);
     expect(getSequenceGateSeconds({ lengthSteps: 2 }, 0.125)).toBeCloseTo(0.25);
     expect(getSequenceEventKey("pad_1", 3)).toBe("pad_1:3");
+  });
+
+  it("fills a step cell in proportion to the recorded velocity", () => {
+    // A programmed step is written at 1 and has to keep filling the cell, or
+    // every step the user drew with a click would read as a soft hit.
+    expect(getStepLevelPercent(1)).toBe(100);
+    // A ghost note stays a visible bar and never an empty cell.
+    expect(getStepLevelPercent(0)).toBe(38);
+    expect(getStepLevelPercent(0.5)).toBe(68);
+    // Out-of-range input follows the same normalisation the audio path uses.
+    expect(getStepLevelPercent(2)).toBe(100);
+    expect(getStepLevelPercent(Number.NaN)).toBe(100);
+  });
+
+  it("cycles a step through the four strengths and wraps", () => {
+    expect(nextStepVelocity(undefined)).toBe(0.25);
+    expect(nextStepVelocity(0.25)).toBe(0.5);
+    expect(nextStepVelocity(0.5)).toBe(0.75);
+    expect(nextStepVelocity(0.75)).toBe(1);
+    // A manually placed step at 1 wraps; a recorded 127 is the same place.
+    expect(nextStepVelocity(1)).toBe(0.25);
+    // A pad-recorded strength lands on the next level above it, never below.
+    expect(nextStepVelocity(0.3)).toBe(0.5);
+    expect(nextStepVelocity(0.9)).toBe(1);
+    expect(nextStepVelocity(0.05)).toBe(0.25);
   });
 
   it("counts only the hits in the bank on screen", () => {

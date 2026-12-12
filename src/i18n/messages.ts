@@ -152,8 +152,14 @@ export const en = {
   "sample.field.chokeNone": "None",
   "sample.field.oneShot": "One-shot",
   "sample.deleteTitle": "Delete sample?",
-  "sample.deleteMessage": ({ name, pads }) =>
-    `Delete "${text(name)}" and clear it from ${text(pads)}? This cannot be undone.`,
+  "sample.deleteMessage": ({ name, pads, hits }) => {
+    // Deleting a sample also deletes every step that played it. The dialog named
+    // the pads and stopped there, so the pattern lost hits the user was never
+    // told about.
+    const base = `Delete "${text(name)}" and clear it from ${text(pads)}?`;
+    const loss = hits === 0 ? "" : ` ${hits} step${hits === 1 ? "" : "s"} in this pattern go with it.`;
+    return `${base}${loss} This cannot be undone.`;
+  },
   "sample.deletePadsFallback": "the pads using it",
   "sample.deleteConfirm": "Delete sample",
   "error.sample.import": "Unable to import sample.",
@@ -218,9 +224,9 @@ export const en = {
   "sequencer.noSample": "No sample assigned",
   "sequencer.empty": "none",
   "sequencer.cellAria": ({ pad, step }) => `Pad ${pad}, step ${step}`,
-  "sequencer.cellAriaOn": ({ pad, step }) => `Pad ${pad}, step ${step}, set`,
+  "sequencer.cellAriaOn": ({ pad, step, level }) => `Pad ${pad}, step ${step}, set, strength ${level}%`,
   "sequencer.hintNoAudio":
-    "Click a cell to toggle a step. Click Start audio before playing or recording the sequence.",
+    "Click a cell to toggle a step, or shift-click it to raise its strength. Click Start audio before playing or recording the sequence.",
   "sequencer.clearTitle": "Clear pattern?",
   "sequencer.clearMessage": ({ hits }) => `Remove all ${hits} hits from this pattern? This cannot be undone.`,
   "error.sequence.load": "Unable to load the sequence.",
@@ -299,6 +305,7 @@ export const en = {
   "snackbar.projectDeleted": ({ name }) => `Deleted ${text(name)}.`,
   "snackbar.projectCreated": ({ name }) => `Created ${text(name)}.`,
   "snackbar.sampleDeleted": ({ name }) => `Deleted sample ${text(name)}.`,
+  "snackbar.undo": "Undo",
   "snackbar.sequenceCleared": "Pattern cleared.",
   "snackbar.mappingApplied": "MPD218 mapping applied.",
   "snackbar.projectImported": ({ name }) => `Imported ${text(name)}.`,
@@ -306,6 +313,7 @@ export const en = {
   "snackbar.projectExists": "A project with that name already exists.",
   "snackbar.sampleImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.audioNeeded": "Start audio first to hear pads.",
+  "snackbar.transportNeedsAudio": "Start audio to play or record the pattern.",
   "snackbar.audioStarted": "Audio started. Press play to run the pattern.",
   "snackbar.midiCleared": "Note assignment cleared.",
   "snackbar.padEmpty": "This pad has no sample. Import one from the Sample card and assign it.",
@@ -508,8 +516,12 @@ export const ja: Record<MessageKey, Message> = {
   "sample.field.chokeNone": "なし",
   "sample.field.oneShot": "ワンショット",
   "sample.deleteTitle": "サンプルを削除しますか？",
-  "sample.deleteMessage": ({ name, pads }) =>
-    `「${text(name)}」を削除し、${text(pads)} の割り当ても解除しますか？この操作は取り消せません。`,
+  "sample.deleteMessage": ({ name, pads, hits }) => {
+    // サンプルを消すと、その音を鳴らしていたステップも一緒に消えます。
+    const base = `「${text(name)}」を削除し、${text(pads)} の割り当ても解除しますか？`;
+    const loss = hits === 0 ? "" : `このパターンの${hits}か所のステップも一緒に消えます。`;
+    return `${base}${loss}この操作は取り消せません。`;
+  },
   "sample.deletePadsFallback": "使用中のパッド",
   "sample.deleteConfirm": "サンプルを削除",
   "error.sample.import": "サンプルを読み込めませんでした。",
@@ -572,9 +584,9 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.noSample": "サンプル未割り当て",
   "sequencer.empty": "なし",
   "sequencer.cellAria": ({ pad, step }) => `パッド ${pad}、ステップ ${step}`,
-  "sequencer.cellAriaOn": ({ pad, step }) => `パッド ${pad}、ステップ ${step}、設定済み`,
+  "sequencer.cellAriaOn": ({ pad, step, level }) => `パッド ${pad}、ステップ ${step}、設定済み、強さ ${level}%`,
   "sequencer.hintNoAudio":
-    "セルをクリックするとステップを切り替えます。再生・録音の前にオーディオを開始してください。",
+    "セルをクリックするとステップを切り替え、Shift+クリックで強さが変わります。再生・録音の前にオーディオを開始してください。",
   "sequencer.clearTitle": "パターンをクリアしますか？",
   "sequencer.clearMessage": ({ hits }) => `このパターンの${hits}件のヒットを削除しますか？この操作は取り消せません。`,
   "error.sequence.load": "シーケンスを読み込めませんでした。",
@@ -652,6 +664,7 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.projectDeleted": ({ name }) => `「${text(name)}」を削除しました`,
   "snackbar.projectCreated": ({ name }) => `「${text(name)}」を作成しました`,
   "snackbar.sampleDeleted": ({ name }) => `サンプル「${text(name)}」を削除しました`,
+  "snackbar.undo": "元に戻す",
   "snackbar.sequenceCleared": "パターンをクリアしました",
   "snackbar.mappingApplied": "MPD218 のマッピングを適用しました",
   "snackbar.projectImported": ({ name }) => `「${text(name)}」を読み込みました`,
@@ -659,6 +672,7 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.projectExists": "同じ名前のプロジェクトがすでにあります",
   "snackbar.sampleImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.audioNeeded": "パッドを鳴らすにはオーディオを開始してください",
+  "snackbar.transportNeedsAudio": "パターンを再生・録音するにはオーディオを開始してください",
   "snackbar.audioStarted": "オーディオを開始しました。▶ で再生できます",
   "snackbar.midiCleared": "ノート割り当てを解除しました",
   "snackbar.padEmpty": "このパッドにはサンプルがありません。「サンプル」から読み込んで割り当ててください。",

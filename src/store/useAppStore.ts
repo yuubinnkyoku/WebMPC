@@ -17,6 +17,13 @@ export const SETTINGS_STORAGE_KEY = "webmpc-settings";
 /** Distinguishes repeats of the same message so the live region re-announces. */
 let nextNoticeId = 1;
 
+/**
+ * `action` is a discriminator, not a callback: a closure kept in the store would
+ * outlive the component that could undo it and cannot be serialised.
+ */
+export type NoticeAction = "undoSequenceClear";
+export type Notice = LocalizedMessage & { id: number; action?: NoticeAction };
+
 type SyncViewState = {
   configured: boolean;
   signedIn: boolean;
@@ -45,7 +52,7 @@ type AppState = {
   error?: AppError;
   /** Bumped per failure so a repeated identical error is announced again. */
   errorId: number;
-  notice?: LocalizedMessage & { id: number };
+  notice?: Notice;
   setCurrentProjectId: (id?: string) => void;
   setSelectedBank: (bank: Bank) => void;
   setSelectedPadIndex: (index: number) => void;
@@ -59,7 +66,7 @@ type AppState = {
   setLanguage: (language: LanguagePreference) => void;
   flashPad: (bank: Bank, padIndex: number) => void;
   setError: (error?: AppError) => void;
-  showNotice: (notice: LocalizedMessage) => void;
+  showNotice: (notice: LocalizedMessage & { action?: NoticeAction }) => void;
   dismissNotice: () => void;
 };
 

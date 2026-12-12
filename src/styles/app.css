@@ -559,11 +559,44 @@ m3e-button-segment {
   margin-inline-end: 8px;
 }
 
+/* The field used to set the bar's height: 83 px of label and input inside a bar
+   with no vertical padding put the field's own top edge on y=0, so the window
+   edge cut the outline and the floating label sat above the border it belongs
+   to. At 56 px it centres inside the 65 px bar with the whole box visible, and
+   the 18 px it gives back is most of a step row. */
+.app-bar-tempo m3e-form-field {
+  height: var(--md-sys-measurement-space700);
+}
+
+/* The message the field reserves 27 px for only exists while the tempo is out of
+   range, and in a 118 px column it wrapped to three lines and made the bar 121 px
+   tall — a sticky bar eating a sixth of the window over one typo. It reads as one
+   line under the field instead, over the content rather than pushing it down. */
+.app-bar-tempo m3e-form-field span[slot="error"] {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 1;
+  padding: var(--md-sys-measurement-space50) var(--md-sys-measurement-space100);
+  border-radius: var(--md-sys-shape-corner-extra-small);
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-error);
+  font-family: var(--md-sys-typescale-body-small-font);
+  font-size: var(--md-sys-typescale-body-small-size);
+  white-space: nowrap;
+}
+
 .app-bar-transport {
   display: flex;
   align-items: center;
   gap: 4px;
   min-width: 0;
+}
+
+/* The verbs keep their dimmed look while the engine is silent, but they are no
+   longer `disabled`, so the press has somewhere to report why nothing happened. */
+.app-bar-transport m3e-icon-button[aria-disabled="true"] {
+  opacity: 0.38;
 }
 
 .app-bar-transport .recording {
@@ -711,6 +744,20 @@ m3e-button-segment {
   letter-spacing: var(--md-sys-typescale-body-medium-tracking);
 }
 
+/* The engine state on the empty screen. The verbs live in the app bar on every
+   screen; only the state belongs in the invitation. */
+.audio-status-line {
+  display: flex;
+  align-items: center;
+  gap: var(--md-sys-measurement-space100);
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: var(--md-sys-typescale-body-medium-font);
+  font-size: var(--md-sys-typescale-body-medium-size);
+  font-weight: var(--md-sys-typescale-body-medium-weight);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-body-medium-tracking);
+}
+
 .page-title {
   margin: 0;
   overflow-wrap: anywhere;
@@ -760,6 +807,14 @@ m3e-snackbar {
      step rows it covered; with no pointer events, the cell gets the tap. The
      toast still dismisses itself after 6 s. */
   pointer-events: none;
+}
+
+/* With an action the toast is a control, and a control that ignores taps is a
+   dead end: the Undo on a cleared pattern could not be pressed at all. The class
+   only appears where the action button exists, so an ordinary confirmation keeps
+   the pass-through behaviour measured above. */
+m3e-snackbar.snackbar-actionable {
+  pointer-events: auto;
 }
 
 
@@ -1101,6 +1156,8 @@ m3e-snackbar {
    document itself never overflows. */
 .sequence-scroll {
   scrollbar-width: thin;
+  /* A focused cell's ring sat flush against the clip edge on a phone. */
+  scroll-padding-inline: var(--md-sys-measurement-space75);
   scrollbar-color: var(--md-sys-color-primary) transparent;
 }
 
@@ -1249,26 +1306,56 @@ m3e-button.recording m3e-icon {
   border-inline-end-color: var(--md-sys-color-on-surface);
 }
 
-.sequence-cell:hover {
-  background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, var(--md-sys-color-surface-container));
+/* Hover follows a pointer that can hover. On a touch screen the tint stayed
+   behind after the finger lifted: the pad kept a 8 % overlay as a sticky
+   "hover" with no pointer left on it. */
+@media (hover: hover) {
+  .sequence-cell:hover {
+    background: color-mix(in srgb, var(--md-sys-color-on-surface) 8%, var(--md-sys-color-surface-container));
+  }
 }
 
+/* Pressed feedback for a step, and it has to come after the hover rule: the two
+   selectors weigh the same, so the later one wins while both match, and a press
+   used to be pixel-identical to a hover (1144 changed px / delta 17 for both; a
+   synthesized touch changed 0 px, so the step only looked responsive on lift). */
+.sequence-cell:active {
+  background: color-mix(in srgb, var(--md-sys-color-on-surface) 16%, var(--md-sys-color-surface-container));
+}
+
+.sequence-cell.filled:active {
+  --step-bar: color-mix(in srgb, var(--md-sys-color-on-surface) 20%, var(--md-sys-color-primary));
+}
+
+/* A set step fills the cell in proportion to the velocity it plays at. The grid
+   drew a programmed step and a recorded ghost note as the same solid block, so
+   the one property the sequencer actually keeps per hit — the strength the pad
+   reported — was audible and invisible. A programmed step is written at 1 and
+   still fills completely; the 35 % floor in getStepLevelPercent keeps the
+   softest recording a visible bar against the empty cell. */
 .sequence-cell.filled {
-  border-color: var(--md-sys-color-primary);
-  background: var(--md-sys-color-primary);
+  --step-bar: var(--md-sys-color-primary);
+
+  border-color: var(--step-bar);
+  background-color: var(--md-sys-color-surface-container);
+  background-image: linear-gradient(to top, var(--step-bar) var(--step-level, 100%), transparent var(--step-level, 100%));
 }
 
 .sequence-cell.filled:hover {
-  background: color-mix(in srgb, var(--md-sys-color-on-primary) 8%, var(--md-sys-color-primary));
+  --step-bar: color-mix(in srgb, var(--md-sys-color-on-primary) 8%, var(--md-sys-color-primary));
 }
 
+/* The dot rides on the bar instead of the centre of the cell: at a low level the
+   centre is empty surface, and a white dot on white was the one part of a set
+   step that stopped reading. */
 .sequence-cell.filled::after {
   content: "";
   position: absolute;
-  inset: 0;
+  inset-inline: 0;
+  bottom: var(--md-sys-measurement-space25);
   width: 6px;
   height: 6px;
-  margin: auto;
+  margin-inline: auto;
   border-radius: var(--md-sys-shape-corner-full);
   background: var(--md-sys-color-on-primary);
 }
@@ -1348,16 +1435,30 @@ m3e-button.recording m3e-icon {
     grid-row: 1 / span 2;
   }
 
-  .sequence-cell {
-    min-height: 32px;
+  /* The row height follows the window instead of a constant. The matrix starts
+     224 px down the document — app bar, body padding, card padding, card header,
+     status and hint — and a 32 px row put a 597 px grid under a 768 px window
+     with 528 px to give it, so the last three pad rows sat outside the fold on
+     the most common laptop. Sixteen rows, their 45 px of gaps, and the number
+     row now share the 257 px that is left once the grid's own top offset and the
+     card's closing padding are taken out; 24 px is the WCAG 2.2 target-size
+     floor and only a mouse-driven layout ever reaches it. */
+  .sequence-row {
+    /* 2 px instead of 4 keeps the floor at a legal target size on a 720 px
+       window: the 30 px it returns is the difference between fifteen rows and
+       sixteen. A 4 px gutter also made the sixteenth row 19 px taller than the
+       scroller that holds it, which the viewport-only check below never saw. */
+    gap: 2px;
   }
 
-  /* Sized to the window, not to a share of it: 597 px of grid (a 17 px header
-     and sixteen 32 px rows with 4 px gaps) plus the card's 146 px of chrome has
-     to fit under the app bar, and the matrix scrolls inside the card only on a
-     window too short for that. */
+  .sequence-cell {
+    min-height: clamp(var(--md-sys-measurement-space300), calc((100dvh - 350px) / 16), var(--md-sys-measurement-space400));
+  }
+
+  /* The scroller is the height that is left under the app bar, so the grid
+     scrolls inside the card only on a window too short for sixteen rows. */
   .sequence-scroll {
-    max-height: max(240px, calc(100dvh - 262px));
+    max-height: max(240px, calc(100dvh - 257px));
   }
 }
 

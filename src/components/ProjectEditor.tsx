@@ -7,10 +7,10 @@ import { getSyncState } from "../services/sync";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
-import { AudioSetupButton } from "./AudioSetupButton";
+import { useMediaQuery } from "../utils/useMediaQuery";
 import { PadGrid } from "./PadGrid";
-import { SamplePanel } from "./SamplePanel";
 import { SequencerPanel } from "./SequencerPanel";
+import { useAudioControl } from "./useAudioControl";
 
 type Props = {
   project?: Project;
@@ -30,6 +30,10 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
   const audioReady = useAppStore((state) => state.audio.ready);
+  const audioMessage = useAppStore((state) => state.audio.message);
+  // The same breakpoint the app bar uses for its icon-only audio button.
+  const compact = useMediaQuery("(max-width: 720px)");
+  const { start } = useAudioControl();
   const stagePane = useAppStore((state) => state.stagePane);
   const setStagePane = useAppStore((state) => state.setStagePane);
   const samplesRef = useRef(samples);
@@ -104,19 +108,35 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
                 <m3e-icon slot="icon" name="upload"></m3e-icon>
                 {t("project.importFirst")}
               </m3e-button>
+              {onOpenSettings ? (
+                <m3e-button variant="text" onClick={onOpenSettings}>
+                  <m3e-icon slot="icon" name="tune"></m3e-icon>
+                  {t("app.settingsTitle")}
+                </m3e-button>
+              ) : null}
+            </div>
+            {/* The engine state, not a second copy of its buttons. This screen
+                held its own Start audio next to the app bar's identical button:
+                two filled primaries with the same label, one of which vanished
+                the moment a project existed. The gesture lives in the bar on
+                every screen, and the state stays here, where a first-time
+                visitor looks for it. Below 720 px the bar can only afford the
+                icon, so the label comes back here — one labelled control either
+                way, never two. */}
+            <div className="audio-status-line">
+              <m3e-icon name={audioReady ? "volume_up" : "volume_off"}></m3e-icon>
+              <span role="status" aria-live="polite">
+                {t(audioMessage.key, audioMessage.params)}
+              </span>
+              {compact && !audioReady ? (
+                <m3e-button variant="text" onClick={() => void start()}>
+                  <m3e-icon slot="icon" name="volume_up"></m3e-icon>
+                  {t("audio.start")}
+                </m3e-button>
+              ) : null}
             </div>
           </div>
         </m3e-card>
-        {/* Starting audio does not need a project, and the documented first step
-            is the audio gesture. Without this card the first screen offered no
-            way to find out whether the browser can make sound. */}
-        <AudioSetupButton primary={false} />
-        {onOpenSettings ? (
-          <m3e-button variant="outlined" onClick={onOpenSettings}>
-            <m3e-icon slot="icon" name="tune"></m3e-icon>
-            {t("app.settingsTitle")}
-          </m3e-button>
-        ) : null}
       </main>
     );
   }
@@ -159,7 +179,6 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
           showTransport={false}
           onBpmChange={onBpmChange}
         />
-        <SamplePanel projectId={project.id} pads={pads} samples={samples} onRefresh={onRefresh} />
       </section>
     </main>
   );

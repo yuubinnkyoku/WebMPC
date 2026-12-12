@@ -57,10 +57,14 @@ export function SettingsDrawer({ open, onClose, title, children }: Props) {
   useEffect(() => {
     if (!open) return undefined;
     const handler = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        onCloseRef.current();
-      }
+      if (event.key !== "Escape") return;
+      // A dialog opened from the drawer owns Escape: the project-delete
+      // confirmation used to have its Escape swallowed here, so the first press
+      // closed the drawer and left the dialog behind with no backdrop left to
+      // dismiss it, and the second press finally reached the dialog.
+      if (document.querySelector("m3e-dialog[open]")) return;
+      event.preventDefault();
+      onCloseRef.current();
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);

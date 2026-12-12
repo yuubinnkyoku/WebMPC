@@ -163,3 +163,33 @@ export function isSequencePadPlayable(pad: Pad | undefined): pad is Pad {
 export function getSequenceEventVelocity(event: SequenceEvent): number {
   return normalizeSequenceVelocity(event.velocity);
 }
+
+/**
+ * The four strengths a step can be placed at by hand. A pad reports 127 values;
+ * the grid offers four, because anything finer is unreadable in a 40 px cell
+ * and unreachable without a dial.
+ */
+export const STEP_VELOCITY_LEVELS = [0.25, 0.5, 0.75, 1] as const;
+
+/**
+ * The next strength after `current`, wrapping back to the softest. An unset step
+ * starts at the softest rather than full so a shift-click always changes what is
+ * on screen, and a value recorded from a pad lands on the first level above it.
+ */
+export function nextStepVelocity(current?: number): number {
+  if (current === undefined) return STEP_VELOCITY_LEVELS[0];
+  const value = normalizeSequenceVelocity(current);
+  return STEP_VELOCITY_LEVELS.find((level) => level > value + 0.001) ?? STEP_VELOCITY_LEVELS[0];
+}
+
+/**
+ * How much of a step cell the recorded velocity fills, as a percentage.
+ * A programmed step is written at 1 and fills the cell; a hit recorded from a
+ * pad keeps the velocity the pad reported, and the grid used to draw both as the
+ * same solid block, so a ghost note sounded quiet and looked identical. The
+ * floor keeps a soft hit at 35 % — still a visible bar against the empty cell —
+ * so the level never reads as an empty step.
+ */
+export function getStepLevelPercent(velocity: number): number {
+  return Math.round(35 + normalizeSequenceVelocity(velocity) * 65);
+}

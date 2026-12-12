@@ -765,6 +765,39 @@ top-left corner, so the grid read downward, while the MPD218 puts note 36 (pad
 | The pad surface is drawn bottom-up like the hardware | Pads 13-16 now occupy the top row and pad 1 sits at the lower-left, matching the MPD218. `padIndex` keeps its meaning (0 first), so stored pads, MIDI notes 36-51 and the `1 2 3 4 / Q W E R / A S D F / Z X C V` shortcuts are unchanged: pad 1 still shows `1` and `MIDI 36` and now sits at the bottom. Only the grid placement flips (`getPadRowPosition` / `getPadColumnPosition` in `src/utils/padLayout.ts`). The step matrix reuses the same helper, so its rows read 13, 9, 5, 1 from top to bottom and a row label still matches the pad above it. Arrow keys follow the drawn surface: ArrowUp moves toward higher pad numbers. Measured at 320, 390, 768, 1280 and 1920: rendered order `[13 14 15 16] [9 10 11 12] [5 6 7 8] [1 2 3 4]`, sequence rows `13, 9, 5, 1`, ArrowUp from pad 1 → pad 5 and back, 0 px horizontal overflow, 0 console errors. |
 | Column and row placement are 1-based | `gridColumnStart: 0` and `gridRowStart: 0` are invalid CSS and were dropped, which first rendered pad 9 at the left of its row and left pads 13-16 auto-placed on a fifth row. The surfaces now place `row + 1` / `column + 1`. |
 
+## Evaluation round 21 (2026-12-13)
+
+Three lenses, none used before: the musical expressiveness of the pattern, the
+reversibility of every action, and the interactive state matrix.
+
+The three reports converged on one shape: the stage still let a single surface
+decide whether the page scrolled, and the sequencer could record dynamics that
+nothing on screen could show or set.
+
+| Decision | Evidence |
+|---|---|
+| The sample editor moves into the drawer | It was the last panel on the stage that configures rather than performs — what a pad plays, how loud, where it starts — and its 444 px under the pads was the only remaining reason the page scrolled. With it in the drawer the document is exactly the viewport at 1280×720, 1366×768, 1440×900, 1600×1000, 1920×1080 and 2560×1440: zero page scroll on every desktop size tested, where 1366×768 used to need 1 065 px. The stage is now pads and pattern only, which is what `App.tsx` has claimed since the stage layout. |
+| The app bar tempo field is capped at 56 px | An 83 px field inside a bar with no vertical padding put the field's top edge on y=0: the window cut its outline and the floating label sat above the border it belongs to. Measured 84 px bar → 65 px, and the field is fully visible. The error message is dropped out of flow (`position: absolute`, one line, 232 px) instead of growing the sticky bar from 65 to 121 px over a 118 px column of wrapped red text. |
+| The step row height follows the window | The grid starts 224 px down the document and used to be a fixed 32 px row: sixteen rows needed 597 px and a 768 px window had 528 px to give, so the last three pad rows were off screen on the most common laptop. `clamp(24px, (100dvh - 350px) / 16, 32px)` with a 2 px row gap measures 26 px rows at 1366×768 and 28 px at 1440×800. The first version of this check counted rows inside the viewport but not inside the scroller, so it reported sixteen at 1366×768 while the sixteenth sat 19 px below the clip; the measurement now intersects every clipping ancestor. Sixteen of sixteen rows are fully visible from 1366×768 up. At 1280×720 fifteen fit and the grid scrolls 22 px: sixteen rows at the 24 px WCAG 2.2 target floor need 485 px and that window leaves 463 px, so the floor wins over the last row. |
+| A set step fills in proportion to its velocity | `velocity` was stored per hit and paid out 15.6 dB of range through the worklet, and every cell rendered as the same solid block whatever it held. `getStepLevelPercent` maps 0.05-1 to a 38-100 % fill and the cell carries it as `--step-level`; measured 51/68/84/100 % for 0.25/0.5/0.75/1 in light and dark. The 6 px dot moved from the cell centre to the bar so it does not float on empty surface at a low level. |
+| Shift-click sets a step's strength | Placing a step by hand always wrote velocity 1, so a pattern programmed on screen could not hold a single accent while a recorded one could. Shift-click and Shift+Enter walk 25 → 50 → 75 → 100 % and wrap; an empty cell starts at 25 %. Verified: plain click 100 %, then 51 → 68 → 84 → 100 → 51 %, Shift+Enter on a focused cell 100 → 51 %, plain click still clears. The hint line names the gesture in both locales. |
+| Clearing a pattern can be undone | The confirmation named the count honestly and then nothing followed it: 28 hits cost 28 taps plus perfect recall to restore. `sequencer.clear()` now keeps what it removed and the snackbar offers 「元に戻す」 for 9 s; measured 192 hits → 0 → 192 restored with 48 cells refilled. This is the app's only undo and it is one level deep, which is what a snackbar can honestly promise. |
+| The snackbar takes pointer events only when it has an action | It was click-through by design, with a measured reason: a 107 px box for a 49 px card swallowed taps on the rows beneath. That rule also made the new Undo unpressable — the click landed on the step cell behind it. The class only appears where the action button exists, and the actionable box measures 49 px tall, so nothing overhangs. |
+| A dialog opened from the drawer owns Escape | The drawer's document-level Escape handler ran first, so the first press closed the drawer and left the project-delete dialog behind with no backdrop and its confirm button still live; the second press reached the dialog. The handler now returns early while `m3e-dialog[open]` exists. |
+| Deleting a sample says how many steps it destroys | `storage.ts` deletes every `sequenceEvent` on every pad that used the sample. The dialog named the pads and stopped there, so the pattern lost hits the user was never told about. The count now appears in the same sentence. |
+
+Measured after the change (production build, one project with a 16-step pattern):
+
+| Viewport | Document height | All 16 rows visible | Step row height |
+|---|---|---|---|
+| 1280×720 | 720 px (= viewport) | 15 of 16 (grid scrolls 22 px) | 24 px |
+| 1366×768 | 768 px (= viewport) | yes | 26 px |
+| 1440×800 | 800 px (= viewport) | yes | 28 px |
+| 1280×900 | 900 px (= viewport) | yes | 32 px |
+| 1920×1080 | 1 080 px (= viewport) | yes | 32 px |
+| 390×844 | 844 px (= viewport) | pad pane by design | 32 px |
+| 768×1024 | 1 024 px (= viewport) | pad pane by design | 32 px |
+
 ## Stage layout (redesign round 1)
 
 The measured problem: at 1280×900 the document was 3,149 px tall (3.5 screens)
@@ -885,8 +918,8 @@ remains is a data-model or product question rather than placement:
 
 - **Bank switch during playback** keeps playing the previous bank while the grid and 「N ヒット」 show the new one; stopping on switch versus per-bank patterns is a product decision.
 - **Single 984 KB script** (237 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes.
-- **Sample editor** has no waveform, no trim markers and no pad reset.
+- **Sample editor** now lives in the drawer; it still has no waveform, no trim markers and no pad reset.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.
 - **Short landscape viewports** (844×390) still need 933 px for the pattern pane and 1,227 px for the pads pane: the app bar, the pane switch and the card chrome take 251 px of a 390 px window, so the matrix shows one row. A landscape layout that drops the pane switch and shrinks the chrome is the next step there.
-- **A step is on or off.** `velocity` and `lengthSteps` exist in `sequenceEvents` and are always written as 1, and recording discards velocity. An accent or gate editor is a feature, not a placement decision.
+- **A step still cannot be longer than one step.** `lengthSteps` is written as 1 by both the toggle and the recorder and no control sets it, while the scheduler drops the gate entirely for the 64 default one-shot pads. Velocity is now shown and can be set in four levels. A tie handle and a sustained-pad default are a feature, not a placement decision.
 - **Creating a duplicate project name is silent.** `snackbar.projectExists` is defined and referenced nowhere.

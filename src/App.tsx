@@ -3,6 +3,7 @@ import { AppBarTransport } from "./components/AppBarTransport";
 import { AppSnackbar } from "./components/AppSnackbar";
 import { AudioSetupButton } from "./components/AudioSetupButton";
 import { ProjectEditor } from "./components/ProjectEditor";
+import { SamplePanel } from "./components/SamplePanel";
 import { ProjectList } from "./components/ProjectList";
 import { MidiPanel } from "./components/MidiPanel";
 import { SettingsDrawer } from "./components/SettingsDrawer";
@@ -254,6 +255,12 @@ export default function App() {
             {/* The audio card is the only home of Restart and of the engine
                 state text; the app bar carries the start gesture and Stop all. */}
             <AudioSetupButton primary={false} />
+            {/* The sample editor is configuration: what a pad plays, how loud,
+                how far left, where the sample starts. It was the last panel on
+                the stage that configures rather than performs, and the 444 px it
+                added under the pads was the only reason the page still scrolled
+                once the pattern fit beside them. */}
+            <SamplePanel projectId={currentProject.id} pads={pads} samples={samples} onRefresh={refresh} />
             <MidiPanel projectId={currentProject.id} pads={pads} onRefresh={refresh} />
             <SyncPanel projectId={currentProject.id} onRefresh={refresh} />
             <SettingsPanel projectId={currentProject.id} onRefresh={refresh} />

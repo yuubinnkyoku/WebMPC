@@ -7,6 +7,7 @@ import {
   getStepDurationSeconds,
   groupSequenceEventsByStep,
   isSequencePadPlayable,
+  nextStepVelocity,
   normalizeLengthSteps,
   normalizeSequenceVelocity,
   normalizeStepCount,
@@ -55,6 +56,8 @@ export class SequencerService {
   private listeners = new Set<(snapshot: SequencerSnapshot) => void>();
   private padsById = new Map<string, Pad>();
   private eventsByStep = new Map<number, SequenceEvent[]>();
+  /** What the last clear removed, for the snackbar's one-step undo. */
+  private clearedEvents: SequenceEvent[] | null = null;
   private startTime = 0;
   private nextStep = 0;
   private timer?: number;
@@ -212,14 +215,66 @@ export class SequencerService {
     }
   }
 
+  /**
+   * Shift-click places a step at the next strength, or moves one that is already
+   * set up a level. Placing a step by hand always wrote velocity 1, so a pattern
+   * programmed on screen could not carry a single accent; the recorder kept what
+   * the pad reported, and nothing could set it afterwards.
+   */
+  async cycleStepVelocity(pad: Pad, step: number): Promise<void> {
+    const { projectId, patternId } = this.snapshot;
+    if (!projectId || !patternId) return;
+    const existing = findSequenceEvent(this.snapshot.events, pad.id, step);
+    try {
+      const saved = await saveSequenceEvent({
+        projectId,
+        patternId,
+        padId: pad.id,
+        step,
+        velocity: nextStepVelocity(existing?.velocity),
+        lengthSteps: existing?.lengthSteps ?? 1
+      });
+      this.applyEvents(upsertSequenceEvent(this.snapshot.events, saved));
+    } catch (error) {
+      this.reportError(error, "Unable to change the step strength.");
+    }
+  }
+
   async clear(): Promise<void> {
     const { projectId } = this.snapshot;
     if (!projectId) return;
+    // Clearing is the one action that destroys a whole session's work, and it
+    // was two taps with no way back. The rows are held here so the confirmation
+    // can offer the only recovery the app has.
+    const removed = [...this.snapshot.events];
     try {
       await clearSequenceEvents(projectId);
+      this.clearedEvents = removed;
       this.applyEvents([]);
     } catch (error) {
       this.reportError(error, "Unable to clear the sequence.");
+    }
+  }
+
+  /** Puts back the pattern the last clear removed. One level, like the snackbar. */
+  async undoClear(): Promise<void> {
+    const events = this.clearedEvents;
+    this.clearedEvents = null;
+    if (!events?.length) return;
+    try {
+      for (const event of events) {
+        await saveSequenceEvent({
+          projectId: event.projectId,
+          patternId: event.patternId,
+          padId: event.padId,
+          step: event.step,
+          velocity: event.velocity,
+          lengthSteps: event.lengthSteps
+        });
+      }
+      await this.reloadEvents();
+    } catch (error) {
+      this.reportError(error, "Unable to restore the cleared sequence.");
     }
   }
 
