@@ -2,13 +2,15 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
-import { ConfirmDialog } from "../m3e/controls";
+import { ConfirmDialog, TextField } from "../m3e/controls";
 import { sequencer } from "../services/sequencer";
 import { ensureSequencePattern, getSequenceEvents } from "../services/storage";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
-import { PAD_LAYOUT_ROW_COLUMNS } from "../utils/padLayout";
-import { findSequenceEvent } from "../utils/sequencer";
+import { sortPadsForSurface } from "../utils/padLayout";
+import { countBankHits, findSequenceEvent } from "../utils/sequencer";
+import { useMediaQuery } from "../utils/useMediaQuery";
+import { parseRequiredNumberInput } from "../utils/numberInput";
 import { getVisiblePads } from "../utils/visiblePads";
 import { PanelHeader } from "./PanelHeader";
 import { useSequencerTransport } from "./useSequencerTransport";
@@ -19,9 +21,11 @@ type Props = {
   samples: Sample[];
   /** The header sits a screen away; the stage layout moves the verbs to the app bar. */
   showTransport?: boolean;
+  /** Tempo is edited here, beside the grid it governs. */
+  onBpmChange?: (bpm: number) => void;
 };
 
-export function SequencerPanel({ project, pads, samples, showTransport = true }: Props) {
+export function SequencerPanel({ project, pads, samples, showTransport = true, onBpmChange }: Props) {
   const t = useT();
   const selectedBank = useAppStore((state) => state.selectedBank);
   const audioReady = useAppStore((state) => state.audio.ready);
@@ -31,7 +35,22 @@ export function SequencerPanel({ project, pads, samples, showTransport = true }:
   const gridRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeCell, setActiveCell] = useState({ row: 0, step: 0 });
+  // The app bar carries the tempo field wherever it fits; the card carries it
+  // otherwise, so the control is never more than one surface away.
+  const compact = useMediaQuery("(max-width: 720px)");
+  const [draftBpm, setDraftBpm] = useState(String(project.bpm));
+  const [bpmError, setBpmError] = useState(false);
   const focusCell = useCallback((row: number, step: number) => setActiveCell({ row, step }), []);
+  // A step on a pad with no sample is saved, counts as a hit, and plays
+  // nothing. Say so once per entry instead of letting the silence read as a
+  // broken transport.
+  const toggleStepWithHint = useCallback(
+    (pad: Pad, step: number, set: boolean) => {
+      if (!set && !pad.sampleId) showNotice({ key: "sequencer.stepWithoutSample", params: { pad: pad.padIndex + 1 } });
+      void sequencer.toggleStep(pad, step);
+    },
+    [showNotice]
+  );
   const padsRef = useRef(pads);
   const projectRef = useRef(project);
 
@@ -39,26 +58,14 @@ export function SequencerPanel({ project, pads, samples, showTransport = true }:
   projectRef.current = project;
 
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
-  // The matrix rows follow the pad surface: the row holding pads 13-16 is drawn
-  // on top and pad 1 sits on the bottom row.
-  const rows = useMemo(() => {
-    const rowCount = Math.max(1, Math.ceil(visiblePads.length / PAD_LAYOUT_ROW_COLUMNS));
-    return Array.from({ length: rowCount }, (_, rowPosition) => {
-      const firstPadIndex = (rowCount - 1 - rowPosition) * PAD_LAYOUT_ROW_COLUMNS;
-      return visiblePads.filter(
-        (pad) =>
-          pad.padIndex >= firstPadIndex && pad.padIndex < firstPadIndex + PAD_LAYOUT_ROW_COLUMNS
-      );
-    });
-  }, [visiblePads]);
+  // One row per pad, ordered the way the surface draws them: the row holding
+  // pads 13-16 comes first and pad 1 is last.
+  const rows = useMemo(() => sortPadsForSurface(visiblePads), [visiblePads]);
   const steps = useMemo(() => Array.from({ length: snapshot.stepCount }, (_, index) => index), [snapshot.stepCount]);
   const sampleById = useMemo(() => new Map(samples.map((sample) => [sample.id, sample])), [samples]);
   // The grid shows one bank, so the count next to it has to be that bank's: a
   // project-wide total reads "25 hits" over a bank holding 24.
-  const bankHits = useMemo(() => {
-    const ids = new Set(visiblePads.map((pad) => pad.id));
-    return snapshot.events.filter((event) => ids.has(event.padId)).length;
-  }, [snapshot.events, visiblePads]);
+  const bankHits = useMemo(() => countBankHits(snapshot.events, visiblePads), [snapshot.events, visiblePads]);
 
   // Geometry is measured on resize only and cached, because the transport reads
   // it eight times a second: a getBoundingClientRect per step would force a
@@ -163,7 +170,23 @@ export function SequencerPanel({ project, pads, samples, showTransport = true }:
 
   useEffect(() => {
     sequencer.setBpm(project.bpm);
+    // Another tab or an import can change the tempo under this field.
+    setDraftBpm(String(project.bpm));
+    setBpmError(false);
   }, [project.bpm]);
+
+  function commitBpm() {
+    const bpm = parseRequiredNumberInput(draftBpm);
+    if (bpm === undefined || bpm < 20 || bpm > 300) {
+      // An empty or out-of-range draft cannot be saved. Restore the stored
+      // value so the field never looks erased, and say why nothing changed.
+      setBpmError(true);
+      setDraftBpm(String(project.bpm));
+      return;
+    }
+    setBpmError(false);
+    if (bpm !== project.bpm) onBpmChange?.(bpm);
+  }
 
   useEffect(() => {
     const handler = (error: unknown) => setError(toAppError(error, "error.sequence.start"));
@@ -243,26 +266,48 @@ export function SequencerPanel({ project, pads, samples, showTransport = true }:
           ) : null}
         </PanelHeader>
         <div slot="content" className="panel-stack">
+          {/* The app bar has no room for the tempo field on a phone, so the
+              card carries it here, on its own row: inside the header the tall
+              field pushed the card title out of line with the others. */}
+          {compact && onBpmChange ? (
+            <div className="sequence-tempo">
+              <TextField
+                label={t("project.bpm")}
+                type="number"
+                min={20}
+                max={300}
+                value={draftBpm}
+                error={bpmError}
+                errorText={t("project.bpmError")}
+                onChange={(value) => {
+                  setDraftBpm(value);
+                }}
+                onBlur={commitBpm}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") event.currentTarget.blur();
+                }}
+              />
+            </div>
+          ) : null}
+          {/* One status line, directly above the grid it describes. The same
+              sentence used to be printed again in the app bar. */}
+          <p className="supporting-text" role="status">
+            {ready
+              ? [
+                  snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped"),
+                  snapshot.recording ? (armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")) : "",
+                  t("sequencer.toolbarCounts", { steps: snapshot.stepCount, bank: selectedBank, hits: bankHits })
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
+              : t("sequencer.loading")}
+          </p>
           {/* The reason Play is disabled has to sit with the disabled buttons;
               the audio card is a full screen away when the sequencer is in view. */}
           {audioReady ? null : <p className="supporting-text">{t("sequencer.hintNoAudio")}</p>}
-          {/* Until the pattern arrives the grid is empty, so the hit count would
-              read "0 hits" and look like a lost take. Say it is loading. */}
-          <p className="supporting-text">
-            {ready ? (
-              <>
-                {t("sequencer.summary", { bpm: snapshot.bpm, steps: snapshot.stepCount, bank: selectedBank, hits: bankHits })}
-                {` · ${snapshot.playing ? t("sequencer.playing") : t("sequencer.stopped")}`}
-                {snapshot.recording ? ` · ${armedIdle ? t("sequencer.armedIdle") : t("sequencer.armed")}` : ""}
-              </>
-            ) : (
-              t("sequencer.loading")
-            )}
-          </p>
           <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
             {announcement}
           </span>
-          {audioReady ? <p className="supporting-text sequence-hint">{t("sequencer.hintReady")}</p> : null}
           <div className="sequence-scroll" ref={scrollRef}>
             <div
               ref={gridRef}
@@ -290,9 +335,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true }:
                   </span>
                 ))}
               </div>
-              {rows.map((rowPads, row) => {
-                const pad = rowPads[0];
-                if (!pad) return null;
+              {rows.map((pad, row) => {
                 const sampleName = sampleById.get(pad.sampleId ?? "")?.name;
                 return (
                   <div key={pad.id} className="sequence-row" role="row" aria-rowindex={row + 2}>
@@ -320,6 +363,7 @@ export function SequencerPanel({ project, pads, samples, showTransport = true }:
                               : t("sequencer.cellAria", { pad: pad.padIndex + 1, step: step + 1 })
                           }
                           onFocus={focusCell}
+                          onToggle={toggleStepWithHint}
                         />
                       );
                     })}
@@ -364,6 +408,7 @@ type StepCellProps = {
   disabled: boolean;
   label: string;
   onFocus: (row: number, step: number) => void;
+  onToggle: (pad: Pad, step: number, set: boolean) => void;
 };
 
 /**
@@ -371,7 +416,7 @@ type StepCellProps = {
  * second: re-rendering the 256 inline cells rewrote 66 DOM nodes per tick, and
  * only the two columns whose highlight moved actually change.
  */
-const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, focusable, disabled, label, onFocus }: StepCellProps) {
+const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, focusable, disabled, label, onFocus, onToggle }: StepCellProps) {
   return (
     <button
       type="button"
@@ -385,7 +430,7 @@ const StepCell = memo(function StepCell({ pad, row, step, set, current, beat, fo
       tabIndex={focusable ? 0 : -1}
       disabled={disabled}
       onFocus={() => onFocus(row, step)}
-      onClick={() => void sequencer.toggleStep(pad, step)}
+      onClick={() => onToggle(pad, step, set)}
     />
   );
 });

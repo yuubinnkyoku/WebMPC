@@ -127,6 +127,18 @@ export function findSequenceEvent(events: SequenceEvent[], padId: string, step: 
   return events.find((candidate) => getSequenceEventKey(candidate.padId, candidate.step) === key);
 }
 
+/**
+ * How many hits the visible bank holds.
+ *
+ * The pattern covers the whole project, but the grid draws one bank. Counting
+ * every event put "25 hits" in the app bar over a matrix holding 24, and the
+ * two numbers sat 400 px apart on the same screen.
+ */
+export function countBankHits(events: SequenceEvent[], visiblePads: { id: string }[]): number {
+  const ids = new Set(visiblePads.map((pad) => pad.id));
+  return events.filter((event) => ids.has(event.padId)).length;
+}
+
 export function groupSequenceEventsByStep(events: SequenceEvent[], stepCount = SEQUENCER_STEP_COUNT): Map<number, SequenceEvent[]> {
   const steps = normalizeStepCount(stepCount);
   const grouped = new Map<number, SequenceEvent[]>();

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SequenceEvent } from "../types/models";
 import {
+  countBankHits,
   findSequenceEvent,
   getSequenceEventKey,
   getSequenceGateSeconds,
@@ -152,5 +153,18 @@ describe("sequence event helpers", () => {
     expect(normalizeStepCount(64)).toBe(32);
     expect(getSequenceGateSeconds({ lengthSteps: 2 }, 0.125)).toBeCloseTo(0.25);
     expect(getSequenceEventKey("pad_1", 3)).toBe("pad_1:3");
+  });
+
+  it("counts only the hits in the bank on screen", () => {
+    // The app bar and the matrix both print this number; counting every event
+    // in the project made them disagree over the same grid.
+    const events = [
+      makeEvent({ id: "a", padId: "pad_a1", step: 0 }),
+      makeEvent({ id: "b", padId: "pad_a2", step: 4 }),
+      makeEvent({ id: "c", padId: "pad_b1", step: 8 })
+    ];
+    expect(countBankHits(events, [{ id: "pad_a1" }, { id: "pad_a2" }])).toBe(2);
+    expect(countBankHits(events, [{ id: "pad_b1" }])).toBe(1);
+    expect(countBankHits(events, [])).toBe(0);
   });
 });

@@ -804,6 +804,40 @@ reaches `audio.ready`, record arms (`録音待機`), play shows a current column
 stop clears it, a pad press and a step toggle both register (`1 ヒット`), and
 both disclosures expand. Light and dark both render with no overflow.
 
+## Evaluation round 21 (2026-12-13): what a surface owns
+
+Three independent evaluators measured the stage layout: a first-run user, an
+information-architecture audit, and an expert working a twenty-minute session.
+Their shared verdict was that the split was right but two surfaces had lost
+their contents.
+
+| Finding | Evidence | Decision |
+|---|---|---|
+| The step matrix had four rows for sixteen pads | `rows` grouped pads into drawn lines and rendered `rowPads[0]`; 12 of 16 pads had no row, so their steps could not be programmed by pointer or keyboard. `sortPadsForSurface` now returns one entry per pad, top row first: 13,14,15,16 … 1,2,3,4. | **Blocker, fixed.** 256 cells at every size, row labels match the pad above them. |
+| Every step row sat below a 900 px fold | At 1280×900 the first row was at y=912; at 390×844 at y=886. The pad surface was 520 px tall regardless of the window. | **Major, fixed.** The pads column is `clamp(396px, 42dvh, 520px)` — the surface is square, so its width is its height — and the matrix scrolls inside its own box (`max-height: clamp(180px, 46dvh, 560px)`). 2 rows visible at 1280×900, 4 at 1920×1080, was 0 at both. |
+| "Stop all" disappeared exactly when there was something to stop | The audio card only renders before `audio.ready`, so the button measured 1 → 0 the moment the engine started, and it was absent from the drawer too. | **Major, fixed.** The app bar shows Stop all beside the transport once audio is ready; the drawer keeps the state text and Restart. Measured 1 → 2. |
+| Tempo could only be edited 1,509 px down the page | Opening the disclosure, scrolling 400 px and typing: four actions. `BPM` was displayed in three places and editable in one. | **Major, fixed.** The app bar carries the tempo field wherever it fits; the pattern card carries it below 720 px. One writer (`App.saveBpm`), persisted across reload (measured 120 → 140 → 140). |
+| The same status sentence was printed twice | App bar chip and pattern card, 400 px apart. | **Fixed.** One line, above the grid: `16分音符1小節 · バンク A · 0 ヒット`. The chip is gone, which also gave the app bar back the width the project name needed at 390 px. |
+| Renaming lived in the tempo disclosure | Project CRUD was split across two surfaces: list in the drawer, rename at document y=1,509. | **Fixed.** The name field sits above the project list. `テンポと詳細` no longer exists. |
+| The drawer stayed open after a project switch | `autoClose=false`; every switch cost a second press. | **Fixed.** `onProjectOpened` closes it; measured `true`. |
+| A toast is a confirmation, not a control | Its box is 107 px tall for a 49 px surface and ran 91 px past the fold; only 16 px was visible while the box still swallowed taps on the rows it covered. | **Fixed.** Anchored to the bottom edge, `pointer-events: none`, and the library's own surface instead of a pseudo-element card. 0 covered cells, fully visible. |
+| A step on a pad with no sample counted as a hit and played silence | 4 hits, 0 `trigger` messages, no warning. | **Fixed.** The panel says the step will be silent and points at the sample loader. |
+| Pads touched each other at 1280 | The column allowed a 75.5 px track while `min-height: 84px` forced an 84 px square, so the 8 px gaps collapsed. | **Fixed.** The column minimum is 396 px = 4×84 + 3×8 + 34 px of card padding. Pads measure 84.5 × 84.5 with 8 px gaps. |
+
+Rejected after re-measure: the app bar as a six-job surface (the subtitle moved
+to the empty state, the chip is gone, and the tempo field earns its place);
+MIDI across three surfaces (Learn stays beside the pad it assigns — moving it
+away from the pad costs a surface switch for the operation it names); the
+drawer holding the project list (used once per session, and it now closes on
+selection); hand travel to 設定とデータ (1,093 px at 1280, but it is a
+once-per-session target and the 6-item drawer is the cost of the stage).
+
+Verified on the production build: 12 viewport/theme combinations at 16 pads,
+16 sequencer rows, 256 cells, 0 px horizontal overflow, 0 banners, 0 console
+errors. Document height 3,149 → 1,200 px at 1280×900 and 4,188 → 1,868 px at
+390×844. Full flow (create → program → start audio → play → stop → rename →
+switch → reload) passes with the tempo and the renamed title surviving.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What

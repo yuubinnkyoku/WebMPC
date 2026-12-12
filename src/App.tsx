@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppBarTransport } from "./components/AppBarTransport";
 import { AppSnackbar } from "./components/AppSnackbar";
+import { AudioSetupButton } from "./components/AudioSetupButton";
 import { ProjectEditor } from "./components/ProjectEditor";
 import { ProjectList } from "./components/ProjectList";
 import { MidiPanel } from "./components/MidiPanel";
@@ -10,7 +11,7 @@ import { SyncPanel } from "./components/SyncPanel";
 import { toAppError } from "./i18n/translate";
 import { useT } from "./i18n/useT";
 import { subscribeDataChanged } from "./services/crossTab";
-import { ensureDefaultMapping, getPads, getProject, getSamples, listProjects, onDatabaseBlocked, onDatabaseReady } from "./services/storage";
+import { ensureDefaultMapping, getPads, getProject, getSamples, listProjects, onDatabaseBlocked, onDatabaseReady, updateProjectDetails } from "./services/storage";
 import { useAppStore } from "./store/useAppStore";
 import type { Pad, Project, Sample } from "./types/models";
 import { removeBootShell } from "./utils/bootShell";
@@ -108,6 +109,23 @@ export default function App() {
     setLoading(false);
   }, [setCurrentProjectId]);
 
+  // One tempo writer: the app bar field and the pattern card field both call
+  // this, so they cannot disagree about what is stored.
+  const saveBpm = useCallback(
+    async (bpm: number) => {
+      const project = useAppStore.getState().currentProjectId;
+      if (!project) return;
+      const next = Math.max(20, Math.min(300, bpm));
+      try {
+        await updateProjectDetails(project, { bpm: next });
+        await refresh();
+      } catch (error) {
+        setError(toAppError(error, "error.project.update"));
+      }
+    },
+    [refresh, setError]
+  );
+
   // The error callout is pinned under the app bar, so a failure is visible
   // without moving the user away from the control that triggered it.
 
@@ -188,10 +206,10 @@ export default function App() {
       ) : null}
       <m3e-app-bar className="app-bar" role="banner">
         <span slot="title">{currentProject ? currentProject.name : "WebMPC"}</span>
-        <span slot="subtitle">{t("app.subtitle")}</span>
         {loading ? <m3e-loading-indicator aria-label={t("app.loadingProjects")} /> : null}
         <AppBarTransport
           project={currentProject}
+          onBpmChange={saveBpm}
           settingsOpen={settingsOpen}
           onOpenSettings={() => setSettingsOpen((open) => !open)}
         />
@@ -218,14 +236,24 @@ export default function App() {
           onRefresh={refresh}
           onCreateProject={() => setCreateRequest((count) => count + 1)}
           onOpenSettings={() => setSettingsOpen(true)}
+          onBpmChange={saveBpm}
         />
       </div>
       <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} title={t("app.settingsTitle")}>
         <aside aria-label={t("app.projectsLabel")}>
-          <ProjectList projects={projects} loading={loading} onRefresh={refresh} createRequest={createRequest} />
+          <ProjectList
+            projects={projects}
+            loading={loading}
+            onRefresh={refresh}
+            createRequest={createRequest}
+            onProjectOpened={() => setSettingsOpen(false)}
+          />
         </aside>
         {currentProject ? (
           <>
+            {/* The audio card is the only home of Restart and of the engine
+                state text; the app bar carries the start gesture and Stop all. */}
+            <AudioSetupButton primary={false} />
             <MidiPanel projectId={currentProject.id} pads={pads} onRefresh={refresh} />
             <SyncPanel projectId={currentProject.id} onRefresh={refresh} />
             <SettingsPanel projectId={currentProject.id} onRefresh={refresh} />

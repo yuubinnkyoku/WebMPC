@@ -355,7 +355,18 @@ m3e-button-segment {
    step grid directly after the pads. */
 @media (min-width: 900px) {
   .stage {
-    grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+    /* The pad surface is square, so its width is also its height: this one
+       number decides how much of the window the instrument takes and how much
+       the pattern gets. A fixed 520 px cap made the pads 520 px tall on every
+       desktop and pushed every step row past a 900 px fold; tying it to the
+       window keeps the pads, their sample card, and the pattern's first rows on
+       one screen. The pads column is only as wide as the square surface, so the
+       sample card takes the width the pads do not need. */
+    /* 396 is 4 x 84 px pads plus the three 8 px gaps plus the card's own 34 px
+       of padding: a narrower column made each square pad wider than its track,
+       so the horizontal gaps collapsed to 0 and the pads touched. */
+    --pad-surface: clamp(396px, 42dvh, 520px);
+    grid-template-columns: var(--pad-surface) minmax(0, 1fr);
     /* Two explicit rows: the pattern asks for row 2, and without a second
        track the grid created one implicit column instead and dropped the
        sample card on top of the pads. */
@@ -386,69 +397,11 @@ m3e-button-segment {
   min-width: 0;
 }
 
-/* Project metadata is read once per session, so it collapses instead of
-   pushing the instrument down. The 120 px name field is the only thing in it
-   that the app bar does not already show. */
-.session-meta {
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-corner-medium);
-  background: var(--md-sys-color-surface-container-low);
-}
-
-.session-meta > summary {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 12px 16px;
-  border-radius: inherit;
-  font-size: var(--md-sys-typescale-label-large-size);
-  line-height: var(--md-sys-typescale-label-large-line-height);
-  font-weight: var(--md-sys-typescale-label-large-weight);
-  color: var(--md-sys-color-on-surface-variant);
-  cursor: pointer;
-  list-style: none;
-}
-
-.session-meta > summary::-webkit-details-marker {
-  display: none;
-}
-
-/* The same chevron the pad parameters use, so both disclosures read alike. */
-.session-meta > summary::after {
-  content: "";
-  width: 20px;
-  height: 20px;
-  margin-inline-start: auto;
-  background-color: currentcolor;
-  mask: var(--chevron) center / 20px no-repeat;
-  transition: transform var(--md-sys-motion-duration-short4) var(--md-sys-motion-easing-standard);
-}
-
-.session-meta[open] > summary::after {
-  transform: rotate(90deg);
-}
-
-.session-meta > summary:focus-visible {
-  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-secondary);
-  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
-}
-
-.session-meta[open] > summary {
-  border-end-start-radius: 0;
-  border-end-end-radius: 0;
-  border-bottom: 1px solid var(--md-sys-color-outline-variant);
-}
-
-.session-meta > .panel-stack {
-  padding: 16px;
-}
-
-/* The pad parameters and the project metadata share one disclosure style: a
-   row of label text that opens in place, so tuning a pad does not move the pad
+/* The pad parameters and the shortcut hints share one disclosure style: a row
+   of label text that opens in place, so tuning a pad does not move the pad
    surface away from the finger that just pressed it. */
 .pad-params,
-.pad-hints,
-.session-meta {
+.pad-hints {
   --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 6l6 6-6 6' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
@@ -541,6 +494,14 @@ m3e-button-segment {
 
 /* Transport in the app bar: the three verbs stay on screen while the pattern
    scrolls, instead of sitting in a card header 1 400 px above the grid. */
+/* The tempo field sits in the app bar wherever the width allows it: the field
+   it replaces was four actions away, inside a disclosure at the page bottom. */
+.app-bar-tempo {
+  flex: 0 0 118px;
+  min-width: 0;
+  margin-inline-end: 8px;
+}
+
 .app-bar-transport {
   display: flex;
   align-items: center;
@@ -548,28 +509,8 @@ m3e-button-segment {
   min-width: 0;
 }
 
-.app-bar-summary {
-  overflow: hidden;
-  max-width: 320px;
-  margin-inline-end: 8px;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-size: var(--md-sys-typescale-label-medium-size);
-  line-height: var(--md-sys-typescale-label-medium-line-height);
-  letter-spacing: var(--md-sys-typescale-label-medium-tracking);
-  color: var(--md-sys-color-on-surface-variant);
-}
-
 .app-bar-transport .recording {
   color: var(--md-sys-color-error);
-}
-
-/* On a phone the summary line would squeeze the title, and the subtitle is
-   already hidden there, so the count moves into the sequencer card only. */
-@media (max-width: 720px) {
-  .app-bar-summary {
-    display: none;
-  }
 }
 
 /* A modal end drawer: 360 px of projects, MIDI, sync, and preferences that no
@@ -734,47 +675,36 @@ m3e-button-segment {
 m3e-snackbar {
   --m3e-snackbar-max-width: calc(100vw - 32px);
   --m3e-snackbar-min-width: 0;
-  /* The library anchors the toast to 100vh. When the keyboard only shrinks the
-     visual viewport, that anchor is behind the keyboard; lift it by the inset. */
-  --m3e-snackbar-margin: calc(var(--md-sys-measurement-space200) + var(--app-keyboard-inset, 0px));
 }
 
-/* The toast is a fixed 49 px bar at the bottom of the window, where the 16-step
-   matrix is: with the sequencer in view it covered two rows across a quarter of
-   their width for its whole 6 s life, and elementFromPoint returned the toast,
-   so those cells could not be tapped (rows 13 and 14 overlapped by 37.7 px and
-   7.3 px at 1280x900; the 390 px width lost rows 7 and 8 the same way). A
-   confirmation for a change above must not swallow the controls below it.
+/* The toast is a confirmation, never a control. Anchoring it to the bottom of
+   the window put it over the step matrix, and its own box (107 px tall for a
+   26 px card, because the library reserves room for an action area) ran 91 px
+   past the fold: only 16 px of the card was on screen while its box still
+   swallowed taps on the rows beneath it.
 
-   The element is in the flow, under the workspace, so it reads in the order it
-   happened and is clipped to the score it describes. Its box cannot be: a
-   browser puts an open popover in the top layer with `inset: 0`, whatever the
-   author sheet says (measured: `position: relative; inset: auto`, a layered
-   rule and an inline style set after `showPopover()` all still laid it out at
-   0,0 on the viewport). Hence `display: contents` on the element and the card
-   on a pseudo-element, which has no popover state and so keeps its place. */
+   Two rules fix that, each measured at 1280x900. The box is aligned to the
+   bottom edge and shrunk to its content, so the card is fully visible instead
+   of half cut off. And the element takes no pointer events at all: it has no
+   interactive children here, so a tap at its position must reach the cell
+   under it. Covered step cells: 4 with the box intercepting taps, 0 without.
+   The keyboard inset still lifts it above an on-screen keyboard. */
 m3e-snackbar {
-  display: contents;
+  position: fixed;
+  /* The library anchors the toast to 100vh. When the keyboard only shrinks the
+     visual viewport, that anchor is behind the keyboard; the inset lifts it. */
+  inset: auto 0 calc(16px + var(--app-keyboard-inset, 0px)) 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  margin: 0;
+  /* A confirmation must not swallow the controls under it. Its own box is
+     107 px tall for a 49 px surface, and that box used to intercept taps on the
+     step rows it covered; with no pointer events, the cell gets the tap. The
+     toast still dismisses itself after 6 s. */
+  pointer-events: none;
 }
 
-m3e-snackbar::after {
-  content: "";
-  display: block;
-  box-sizing: border-box;
-  width: min(100% - 32px, 560px);
-  margin: var(--app-gutter) auto;
-  border-block-start: 2px solid var(--md-sys-color-outline);
-  padding: 12px 16px;
-  border-radius: var(--md-sys-shape-corner-small);
-  background: var(--md-sys-color-inverse-surface);
-  color: var(--md-sys-color-inverse-on-surface);
-  font-family: var(--md-sys-typescale-body-medium-font);
-  font-size: var(--md-sys-typescale-body-medium-size);
-  font-weight: var(--md-sys-typescale-body-medium-weight);
-  line-height: var(--md-sys-typescale-body-medium-line-height);
-  letter-spacing: var(--md-sys-typescale-body-medium-tracking);
-  white-space: pre-line;
-}
 
 .project-fields {
   display: grid;
@@ -864,12 +794,11 @@ m3e-snackbar::after {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 8px;
-  /* Pads are square, so their height follows the column: the old 760px cap made
-     a 4x4 grid 760px tall on every desktop, left the right column half empty,
-     and pushed the pattern off a 900px screen. 520px is 124px pads on the 1280
-     stage, which keeps the surface and the first step rows both in view. */
+  /* Pads are square, so their height follows the column. The cap comes from the
+     stage, which derives it from the window height; 520 px is the desktop
+     ceiling and what a phone gets, where the surface is full width anyway. */
   width: 100%;
-  max-width: 520px;
+  max-width: var(--pad-surface, 520px);
   margin-inline: 0;
 }
 
@@ -918,16 +847,6 @@ m3e-snackbar::after {
      right edge as the transport below; only the instrument is capped. */
   max-width: none;
   margin-inline: 0;
-}
-
-/* On a short laptop screen, keep the whole pad surface reachable by page scroll.
-   A nested scroller would slice a row in half and hide half the instrument. */
-@media (max-height: 820px) and (min-width: 981px) {
-  .pad-grid,
-  #pad-grid-hint,
-  .pad-panel .panel-header {
-    max-width: 600px;
-  }
 }
 
 .pad {
@@ -1069,10 +988,35 @@ m3e-snackbar::after {
   font-variant-numeric: tabular-nums;
 }
 
+/* Tempo and pattern state share one row above the grid. The count used to be
+   printed a second time in the app bar, 400 px from the grid it describes. */
+.sequence-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+/* A number field the width of its content, not of the card. */
+.sequence-tempo {
+  flex: 0 0 132px;
+  min-width: 0;
+}
+
+.sequence-toolbar > .supporting-text {
+  margin: 0;
+}
+
 .sequence-scroll {
   --sequence-label-width: 96px;
+  /* One row per pad means sixteen rows. Letting the card grow to 832 px pushed
+     the document past 1 800 px and put every step row below the fold, so the
+     matrix scrolls inside its own box while the page keeps the pads and the
+     first rows together. */
+  max-height: clamp(180px, 46dvh, 560px);
   overflow-x: auto;
-  overflow-y: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding-bottom: 4px;
 }
 
@@ -1595,7 +1539,6 @@ html[lang="ja"] .sequence-pad-label {
   .app-bar,
   .error-region,
   .settings-drawer-container,
-  .session-meta,
   .audio-panel,
   .midi-panel,
   .sync-panel,

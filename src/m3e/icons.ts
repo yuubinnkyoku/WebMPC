@@ -13,4 +13,5 @@ import "@m3e/icons/outlined/refresh";
 import "@m3e/icons/outlined/stop";
 import "@m3e/icons/outlined/tune";
 import "@m3e/icons/outlined/upload";
+import "@m3e/icons/outlined/volume_off";
 import "@m3e/icons/outlined/volume_up";

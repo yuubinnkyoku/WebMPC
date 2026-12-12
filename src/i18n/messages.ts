@@ -92,7 +92,6 @@ export const en = {
   "project.summary": ({ bpm, version }) => `${bpm} BPM · version ${version}`,
   "project.name": "Project name",
   "project.stageLabel": "Pad surface and pattern",
-  "project.detailsSummary": ({ bpm, version }) => `Tempo and details · ${bpm} BPM · version ${version}`,
   "project.savedLocally": "Changes are saved in this browser as you make them.",
   "project.bpm": "BPM",
   "project.bpmRange": "20–300",
@@ -199,9 +198,13 @@ export const en = {
   "sequencer.playing": "playing",
   "sequencer.stopped": "stopped",
   "sequencer.clear": "Clear",
-  "sequencer.summary": ({ bpm, steps, bank, hits }) =>
-    `${bpm} BPM · ${number(steps)} ${number(steps) === 1 ? "step" : "steps"} · ${number(steps) === 16 ? "4/4, 1 bar" : "4/4"} · bank ${bank} · ${number(hits)} ${number(hits) === 1 ? "hit" : "hits"}`,
+  // The pattern is one bar of sixteenths; nothing else in the UI said so, and a
+  // first-time reader looked for a way to make eight bars.
+  "sequencer.toolbarCounts": ({ steps, bank, hits }) =>
+    `${number(steps) === 16 ? "1 bar of 16ths" : `${number(steps)} steps`} · bank ${bank} · ${number(hits)} ${number(hits) === 1 ? "hit" : "hits"}`,
   "sequencer.loading": "Loading pattern…",
+  "sequencer.stepWithoutSample":
+    "Pad {pad} has no sample, so this step will be silent. Load a sample and assign it to the pad.",
   "sequencer.armed": "notes snap to the nearest step",
   "sequencer.armedIdle": "start playback to record",
   "sequencer.recordArmed": "Armed",
@@ -213,8 +216,6 @@ export const en = {
   "sequencer.empty": "none",
   "sequencer.cellAria": ({ pad, step }) => `Pad ${pad}, step ${step}`,
   "sequencer.cellAriaOn": ({ pad, step }) => `Pad ${pad}, step ${step}, set`,
-  "sequencer.hintReady":
-    "Click a cell to toggle a step. Arm Record while playing to capture pad, keyboard, and MIDI hits on this bank.",
   "sequencer.hintNoAudio":
     "Click a cell to toggle a step. Click Start audio before playing or recording the sequence.",
   "sequencer.clearTitle": "Clear sequence?",
@@ -440,7 +441,6 @@ export const ja: Record<MessageKey, Message> = {
   "project.summary": ({ bpm, version }) => `${bpm} BPM · バージョン ${version}`,
   "project.name": "プロジェクト名",
   "project.stageLabel": "パッド面とパターン",
-  "project.detailsSummary": ({ bpm, version }) => `テンポと詳細 · ${bpm} BPM · バージョン ${version}`,
   "project.savedLocally": "変更はこのブラウザに自動で保存されます。",
   "project.bpm": "BPM",
   "project.bpmRange": "20〜300",
@@ -549,9 +549,11 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.playing": "再生中",
   "sequencer.stopped": "停止中",
   "sequencer.clear": "クリア",
-  "sequencer.summary": ({ bpm, steps, bank, hits }) =>
-    `${bpm} BPM · ${steps} ステップ · ${steps === 16 ? "4/4・1 小節" : "4/4"} · バンク ${bank} · ${hits} ヒット`,
+  "sequencer.toolbarCounts": ({ steps, bank, hits }) =>
+    `${steps === 16 ? "16分音符1小節" : `${steps} ステップ`} · バンク ${bank} · ${hits} ヒット`,
   "sequencer.loading": "パターンを読み込み中…",
+  "sequencer.stepWithoutSample":
+    "パッド {pad} にサンプルが無いため、このステップは無音です。サンプルを読み込んで割り当ててください。",
   "sequencer.armed": "ノートは最寄りのステップにクオンタイズ",
   "sequencer.armedIdle": "再生すると録音します",
   "sequencer.recordArmed": "録音待機",
@@ -563,8 +565,6 @@ export const ja: Record<MessageKey, Message> = {
   "sequencer.empty": "なし",
   "sequencer.cellAria": ({ pad, step }) => `パッド ${pad}、ステップ ${step}`,
   "sequencer.cellAriaOn": ({ pad, step }) => `パッド ${pad}、ステップ ${step}、設定済み`,
-  "sequencer.hintReady":
-    "セルをクリックするとステップを切り替えます。再生中に録音を有効にすると、このバンクのパッド・キーボード・MIDI のヒットを録音します。",
   "sequencer.hintNoAudio":
     "セルをクリックするとステップを切り替えます。再生・録音の前にオーディオを開始してください。",
   "sequencer.clearTitle": "シーケンスをクリアしますか？",

@@ -1,14 +1,10 @@
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
-import { TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { updateProjectDetails } from "../services/storage";
 import { getSyncState } from "../services/sync";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
-import { parseRequiredNumberInput } from "../utils/numberInput";
-import { normalizeProjectName } from "../utils/projectName";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
 import { AudioSetupButton } from "./AudioSetupButton";
 import { PadGrid } from "./PadGrid";
@@ -24,16 +20,15 @@ type Props = {
   onCreateProject?: () => void;
   /** Opens the drawer that holds the project list, MIDI, sync, and settings. */
   onOpenSettings?: () => void;
+  /** One writer for the tempo, shared with the app bar field. */
+  onBpmChange?: (bpm: number) => void;
 };
 
-export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject, onOpenSettings }: Props) {
+export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject, onOpenSettings, onBpmChange }: Props) {
   const t = useT();
   const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
   const audioReady = useAppStore((state) => state.audio.ready);
-  const [draftName, setDraftName] = useState("");
-  const [draftBpm, setDraftBpm] = useState("120");
-  const [bpmError, setBpmError] = useState(false);
   const samplesRef = useRef(samples);
   const raisedAudioError = useRef(false);
   const onRefreshRef = useRef(onRefresh);
@@ -43,12 +38,6 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   useEffect(() => {
     setSync(getSyncState());
   }, [setSync]);
-
-  useEffect(() => {
-    setDraftName(project?.name ?? "");
-    setDraftBpm(String(project?.bpm ?? 120));
-    setBpmError(false);
-  }, [project?.id, project?.name, project?.bpm]);
 
   useEffect(() => {
     const projectId = project?.id;
@@ -92,51 +81,16 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
 
   useEffect(() => () => audioEngine.deactivateProject(), []);
 
-  async function saveProjectMetadata(updates: Partial<Pick<Project, "name" | "bpm">>) {
-    if (!project) return;
-    const name = updates.name === undefined ? project.name : normalizeProjectName(updates.name);
-    const bpm = updates.bpm === undefined ? project.bpm : Math.max(20, Math.min(300, updates.bpm));
-    if (updates.name !== undefined) setDraftName(name);
-    if (name === project.name && bpm === project.bpm) return;
-    // Send only what the user edited: a whole-row write from this tab's snapshot
-    // reverted the other field when another tab had changed it.
-    const patch: Partial<Pick<Project, "name" | "bpm">> = {};
-    if (updates.name !== undefined) patch.name = name;
-    if (updates.bpm !== undefined) patch.bpm = bpm;
-    try {
-      await updateProjectDetails(project.id, patch);
-      await onRefresh();
-    } catch (error) {
-      setError(toAppError(error, "error.project.update"));
-    }
-  }
-
-  function saveOnEnter(event: KeyboardEvent<HTMLInputElement>) {
-    if (event.key === "Enter") {
-      event.currentTarget.blur();
-    }
-  }
-
-  function saveBpmDraft() {
-    if (!project) return;
-    const bpm = parseRequiredNumberInput(draftBpm);
-    if (bpm === undefined || bpm < 20 || bpm > 300) {
-      // An empty or non-numeric draft cannot be saved. Restore the stored value
-      // so the field never looks erased, and say why nothing changed.
-      setBpmError(true);
-      setDraftBpm(String(project.bpm));
-      return;
-    }
-    setBpmError(false);
-    void saveProjectMetadata({ bpm });
-  }
-
   if (!project) {
     return (
       <main className="editor" id="main" tabIndex={-1}>
         <m3e-card variant="outlined" className="panel">
           <div slot="content" className="panel-stack">
             <h1 className="page-title">{t("project.none")}</h1>
+            {/* The orientation line used to sit in the app bar, where it wrapped
+                onto a second line and cost every session a row of height. It
+                belongs where a first-time visitor reads it once. */}
+            <p className="supporting-text">{t("app.subtitle")}</p>
             <p className="supporting-text">{t("project.noneHint")}</p>
             <div className="button-row">
               <m3e-button variant="filled" disabled={!onCreateProject} onClick={onCreateProject}>
@@ -168,7 +122,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
     <main className="editor" id="main" tabIndex={-1}>
       {/* The stage: what is played, what it plays, and the pattern. Everything
           that configures rather than performs lives in the drawer, so the pad
-          surface and the step grid fit on one screen. */}
+          surface and the step grid both fit on one screen. */}
       {/* Document order is pads, then pattern, then the sample that the pads
           play. At 900 px and up the pads and the sample card share the first
           row and the pattern takes the second; below that the three stack in
@@ -177,37 +131,15 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
         <div className="stage-pads">
           <PadGrid pads={pads} samples={samples} />
         </div>
-        <SequencerPanel project={project} pads={pads} samples={samples} showTransport={false} />
+        <SequencerPanel
+          project={project}
+          pads={pads}
+          samples={samples}
+          showTransport={false}
+          onBpmChange={onBpmChange}
+        />
         <SamplePanel projectId={project.id} pads={pads} samples={samples} onRefresh={onRefresh} />
       </section>
-      <details className="session-meta">
-        <summary>
-          <m3e-icon name="info"></m3e-icon>
-          {t("project.detailsSummary", { bpm: project.bpm, version: project.version })}
-        </summary>
-        <div className="panel-stack">
-          <div className="project-fields">
-            <TextField label={t("project.name")} maxLength={120} value={draftName} onChange={setDraftName} onBlur={() => void saveProjectMetadata({ name: draftName })} onKeyDown={saveOnEnter} />
-            <TextField
-              label={t("project.bpm")}
-              type="number"
-              min={20}
-              max={300}
-              value={draftBpm}
-              error={bpmError}
-              supportingText={t("project.bpmRange")}
-              errorText={t("project.bpmError")}
-              onChange={(value) => {
-                setDraftBpm(value);
-              }}
-              onBlur={saveBpmDraft}
-              onKeyDown={saveOnEnter}
-            />
-          </div>
-          {audioReady ? null : <AudioSetupButton primary={false} />}
-          <p className="supporting-text">{t("project.savedLocally")}</p>
-        </div>
-      </details>
     </main>
   );
 }

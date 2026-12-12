@@ -3,7 +3,7 @@ import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { ConfirmDialog, TextField } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { createProject, deleteProject } from "../services/storage";
+import { createProject, deleteProject, updateProjectDetails } from "../services/storage";
 import { requestPersistentStorage } from "../services/storagePersistence";
 import { useAppStore } from "../store/useAppStore";
 import type { Project } from "../types/models";
@@ -17,9 +17,11 @@ type Props = {
   onRefresh: (projectId?: string) => Promise<void>;
   /** Increments when another surface asks for the same create action. */
   createRequest?: number;
+  /** Selecting a project closes the drawer that holds this list. */
+  onProjectOpened?: () => void;
 };
 
-export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }: Props) {
+export function ProjectList({ projects, loading, onRefresh, createRequest = 0, onProjectOpened }: Props) {
   const t = useT();
   const currentProjectId = useAppStore((state) => state.currentProjectId);
   const setError = useAppStore((state) => state.setError);
@@ -31,6 +33,11 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }:
   const creatingRef = useRef(false);
   const lastCreated = useRef<{ name: string; at: number } | undefined>(undefined);
   const nameInput = useRef<HTMLInputElement>(null);
+  // Renaming is part of managing the project, so it sits with the list. It was
+  // inside a disclosure at the bottom of the stage, two surfaces away from the
+  // rows it names.
+  const currentProject = projects.find((project) => project.id === currentProjectId);
+  const [renameDraft, setRenameDraft] = useState("");
   const lastDefaultName = useRef(defaultName);
   const handledCreateRequest = useRef(0);
 
@@ -77,6 +84,10 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }:
   }, [name, onRefresh, setError, showNotice]);
 
   useEffect(() => {
+    setRenameDraft(currentProject?.name ?? "");
+  }, [currentProject?.id, currentProject?.name]);
+
+  useEffect(() => {
     if (createRequest === 0 || createRequest === handledCreateRequest.current) return;
     handledCreateRequest.current = createRequest;
     void create();
@@ -85,8 +96,24 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }:
   async function select(project: Project) {
     try {
       await onRefresh(project.id);
+      // The drawer covers the stage it just switched to; leaving it open meant
+      // every switch cost a second press to get back to the pads.
+      onProjectOpened?.();
     } catch (error) {
       setError(toAppError(error, "error.project.open"));
+    }
+  }
+
+  async function saveRename() {
+    if (!currentProject) return;
+    const name = normalizeProjectName(renameDraft);
+    setRenameDraft(name);
+    if (name === currentProject.name) return;
+    try {
+      await updateProjectDetails(currentProject.id, { name });
+      await onRefresh();
+    } catch (error) {
+      setError(toAppError(error, "error.project.update"));
     }
   }
 
@@ -111,6 +138,18 @@ export function ProjectList({ projects, loading, onRefresh, createRequest = 0 }:
           trailing={t("projects.count", { count: projects.length })}
         />
         <div slot="content" className="panel-stack">
+          {currentProject ? (
+            <TextField
+              label={t("project.name")}
+              maxLength={120}
+              value={renameDraft}
+              onChange={setRenameDraft}
+              onBlur={() => void saveRename()}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.currentTarget.blur();
+              }}
+            />
+          ) : null}
           <div className="new-project">
             <TextField
               label={t("projects.newName")}

@@ -21,3 +21,20 @@ export function getPadRowPosition(padIndex: number, padCount: number, columns = 
 export function getPadColumnPosition(padIndex: number, columns = PAD_LAYOUT_ROW_COLUMNS): number {
   return padIndex % columns;
 }
+
+/**
+ * The pads in the order the surface draws them: top row first, left to right.
+ *
+ * The step matrix needs one row per pad, in this order, so a row label always
+ * sits under the pad it names. It also has to be one row per pad and not one
+ * row per drawn line: grouping the pads into lines and keeping the first of each
+ * left twelve of sixteen pads with no row to click.
+ */
+export function sortPadsForSurface<T extends { padIndex: number }>(pads: T[]): T[] {
+  const count = pads.length;
+  return [...pads].sort(
+    (a, b) =>
+      getPadRowPosition(a.padIndex, count) - getPadRowPosition(b.padIndex, count) ||
+      getPadColumnPosition(a.padIndex) - getPadColumnPosition(b.padIndex)
+  );
+}
