@@ -14,6 +14,7 @@ import { parseOptionalNumberInput, parseRequiredNumberInput } from "../utils/num
 import { buildPadResetPatch, getModifiedPadParameters, snapshotPadParameters } from "../utils/padDefaults";
 import { formatSampleName } from "../utils/sampleLoadMessage";
 import { PanelHeader } from "./PanelHeader";
+import { copyPadSound, pastePadSound } from "./padSoundTransfer";
 
 type Props = {
   projectId: string;
@@ -29,6 +30,7 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
   const setSelectedPadIndex = useAppStore((state) => state.setSelectedPadIndex);
   const setLearningPad = useAppStore((state) => state.setLearningPad);
   const learningPad = useAppStore((state) => state.learningPad);
+  const padClipboard = useAppStore((state) => state.padClipboard);
   const midiEnabled = useAppStore((state) => state.midiEnabled);
   const midiInputs = useAppStore((state) => state.midiInputs);
   const setError = useAppStore((state) => state.setError);
@@ -275,6 +277,25 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               the only way out. Say so here, next to that button. */}
           {samples.length === 0 ? <p className="supporting-text">{t("pads.noSamples")}</p> : null}
           {canLearn ? null : <p className="supporting-text">{t("sample.learnNeedsMidi")}</p>}
+          {/* A pad's sound is eight values spread over this panel. Copying it
+              by hand cost 40 gestures and required reading six numbers from a
+              panel that covers the grid; the transfer is two presses here and
+              Ctrl+C / Ctrl+V on the stage. */}
+          <div className="button-row">
+            <m3e-button variant="outlined" onClick={() => copyPadSound(pad)}>
+              <m3e-icon slot="icon" name="content_copy"></m3e-icon>
+              {t("sample.copySound")}
+            </m3e-button>
+            <m3e-button
+              variant="outlined"
+              disabled={!padClipboard}
+              onClick={() => void pastePadSound(pad, samples, () => onRefresh(projectId))}
+            >
+              <m3e-icon slot="icon" name="content_paste"></m3e-icon>
+              {t("sample.pasteSound")}
+            </m3e-button>
+          </div>
+          {padClipboard ? <p className="supporting-text">{t("sample.clipboardSource", { pad: padClipboard.label })}</p> : null}
           <div className="button-row">
             <m3e-button id="sample-import" variant="outlined" onClick={() => fileInput.current?.click()}>
               <m3e-icon slot="icon" name="upload"></m3e-icon>

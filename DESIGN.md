@@ -1026,6 +1026,32 @@ present and 6 number fields. A dormant cell resolves `--step-bar` to
 `--md-sys-color-outline` (`rgb(121, 116, 126)` in the light theme).
 
 
+## Evaluation round 25 (2026-12-13): the verbs, the only copy, and coming back
+
+Three lenses, none used before: what a musician can *do* to existing material,
+where the only copy of that material lives, and what the app remembers when the
+tab comes back. The first two converged on the same shape — a surface that can
+read a value but cannot transfer it, and a backup path that can write a file the
+app itself refuses.
+
+| Decision | Why, and what it measured |
+|---|---|
+| A pad's whole sound is one copy away | Eight values (sample, gain, pan, pitch, start, end, choke, one-shot) lived in a drawer that covers the grid; moving a sound cost 40 gestures in the same bank and 43 across banks, reading six numbers from a panel that hides its own source. `packPadSound`/`resolvePadSound` in `src/utils/padSound.ts`, a session clipboard in the store, `Ctrl+C`/`Ctrl+V` on the pad surface, and copy/paste buttons in the sample panel. Measured end to end: pad A5 (empty) after paste has A1's sample and all seven values, the snackbar names both pads, and 元に戻す restores `sampleId: null`. |
+| A paste writes `undefined`, it does not omit it | The first version merged `{...existing, ...patch}`, so pasting an *empty* pad onto a full one kept the old sample and the undo of a paste onto an empty pad left the pasted sample behind. The patch now always carries `sampleId`, explicitly undefined when the source has none. Measured after the fix: A1 full → 空パッドを貼り付け → A1 `sampleId: null`; A5 paste → undo → A5 `sampleId: null`. |
+| Export cannot write a bundle the importer rejects | A pad pointing at a sample row that no longer exists was written verbatim, so the bundle exported cleanly (3.55 MB, snackbar 書き出しました) and then failed to import with 「存在しないサンプルへの参照があります」 — a backup that only fails on the day it is the only copy. Export now empties those pad references and counts them: 「…1 件のパッドは参照先のサンプルが見つからないため、空として書き出しました」. Measured: the same bundle now imports, and the exported pad has no `sampleId`. |
+| A damaged profile explains its failed export | A missing sample blob threw `new Error(names)`; the banner replaced it with 「プロジェクトを書き出せませんでした。」 and the names went to the console. It now throws `LocalizedError("error.samples.export", {count, names, remaining})`, the same message the engine already used when it could not load the file. Measured: 「書き出しに必要なサンプルデータが 1 件ありません：tone-a.wav。」 |
+| A saved project that is gone opens nothing | `chooseProjectId` fell back to `projectIds[0]`, so a stale or foreign `currentProjectId` opened *another* project and stored that choice — the musician landed in a different take with no word, and it survived relaunches. Only a saved id can open a project now; an explicit request that no longer resolves (the delete flow) still moves on. Measured: bogus id → empty stage, 「前回開いていたプロジェクトが見つからないため…」, `currentProjectId` cleared, 0 pads; a second reload stays empty. |
+| An empty stage knows whether there is anything to open | With auto-open gone, "Create or import a project" was shown to someone who already had one. The empty state now reads 「このブラウザに N 件のプロジェクトが保存されています。一覧から開いてください。」 and offers 「プロジェクトを開く」 in the tonal variant. Measured: the button opens the drawer, choosing the project restores 16 pads and persists its id. |
+| A tempo you can hear is a tempo that is saved | Only blur wrote `project.bpm`; typing 96 over a playing pattern ran the sequencer at 96 and reopened at 120. `applyLiveBpm` now debounces a 450 ms write of the same parsed value. Measured: 96 in IndexedDB 900 ms after the keystroke with the field still focused, and 96 in the field after a reload. |
+| The drawer's four panels are not on the critical path | `App.tsx` imported the sample editor, MIDI, sync and preferences (and through them the PocketBase SDK and the import pipeline) statically, and mounted them under a closed drawer. They are `lazy()` and mount on the first open, prefetched on idle; the sync state moved from the stage to the only panel that shows it. Measured: main chunk 246 201 → 240 568 B gzip, four chunks totalling 11.0 KB gzip; with 1 800 ms of latency the drawer shows 「設定を読み込み中」 and then all five panels, with 0 console errors. |
+
+Measured after the change (production build, Service Worker blocked, 16 sizes x
+light/dark = 32 configurations): 16 pads, 256 cells, 0 px horizontal overflow,
+0 clipped labels, 0 console errors. 30 of 32 hold document height = viewport;
+320 x 568 is 779 px because a pad keeps its 104 px minimum below 560 px width to
+show its sample name and MIDI note — unchanged from round 24 and below the
+390 x 844 size the project supports.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
@@ -1033,7 +1059,11 @@ remains is a data-model or product question rather than placement:
 
 - **Bank switch during playback** now accounts for itself — the status line adds `ほかN件` and the step-number row marks the steps it cannot draw — but the model itself is still one shared pattern: a hit recorded on bank B plays while bank D is selected, and the only way to see it is to switch banks. One pattern per bank would match what the grid suggests and is a data-model change.
 - **A 1 280 × 720 window scrolls the step matrix by 10 px.** Sixteen rows at the 24 px target floor need 414 px and the scroller has 463 px, but the seventeen row boxes include the number row and the last one still overhangs by 10 px. Recorded, not worked around; from 1 366 × 768 up nothing scrolls.
-- **Single 1 018 KB script** (246 KB gzip) with no code splitting; the Material layer is ~57 % of the bytes, and `App.tsx` imports the drawer panels and `pocketbase` statically although no first-run user can reach them. The cold-load pass measured 94 % of the critical bytes in that one chunk and 1.3–2.4 s of blocked main thread on 4×–6× CPU.
+- **The entry chunk is still 1 000 KB** (241 KB gzip). Round 25 took the drawer's four panels, the import pipeline and the PocketBase SDK off the critical path (246 201 → 240 568 B gzip, plus 11 KB of lazy chunks), but the Material element layer remains ~57 % of the bytes and every element it registers — `m3e-list`, `m3e-slider`, `m3e-card`, `m3e-switch`, `m3e-dialog` — is imported by `src/m3e/elements.ts` at startup even though only the drawer uses it. Splitting per element is the next measurable step; it needs an audit of every `<m3e-*>` use so no surface renders an undefined element.
+- **The editing verbs are still single-cell.** Copy is now solved for a whole pad, but a step cannot be moved (delete + re-enter resets velocity 25 % → 100 %), a run of steps cannot be painted or cleared (8 clicks for 8 hits, and the run is state-blind: clicking 8 cells over 7 hits leaves one lit), a bar cannot be repeated into another bank (33 gestures), and `Ctrl+Z` is unbound even where an undo exists in a snackbar.
+- **A pad's sound is copied; its MIDI note is not.** Deliberate — the note maps a controller — but the copy has no visible affordance on the stage beyond the snackbar, and the drawer is the only place that shows 「コピー元: パッド A1」.
+- **Nothing records that a backup was ever taken.** Export is fast (3.55 MB in 0.27–0.31 s) and correct, but there is no last-export date, no per-project mark, and two projects are two downloads from a button 2 184 px inside the drawer scroller (0 px² visible at scrollTop 0). `navigator.storage.persist()` is requested and refused in every measured session with nothing on screen saying so; `estimate()` is never called.
+- **The delete dialog is honest about scope but silent about copies.** It names the project and says it cannot be undone; it does not say the project has no other copy, and it offers no export.
 - **The sum is unbounded.** Four pads at default gain already hand the destination a float of 3.56, sixteen at 1.5 reach 10.8 (+20.7 dB over full scale); there is no limiter, no meter, and nothing on screen says so. The new pad bars describe each pad's *setting*, not its output, and the per-step strength bar is velocity, not level. A master meter or a soft clip is an audio-graph change.
 - **Sample editor** now lives in the drawer; it still has no waveform and no trim markers.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.

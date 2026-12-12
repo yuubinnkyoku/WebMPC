@@ -3,7 +3,6 @@ import { toAppError } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { SegmentedControl } from "../m3e/controls";
 import { audioEngine } from "../services/audio";
-import { getSyncState } from "../services/sync";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
@@ -20,15 +19,16 @@ type Props = {
   onRefresh: (projectId?: string) => Promise<void>;
   /** Creates a project with the rail's current name; the rail owns the write. */
   onCreateProject?: () => void;
+  /** How many projects this browser already holds, so an empty stage can say so. */
+  projectCount?: number;
   /** Opens the drawer that holds the project list, MIDI, sync, and settings. */
   onOpenSettings?: () => void;
   /** One writer for the tempo, shared with the app bar field. */
   onBpmChange?: (bpm: number) => void;
 };
 
-export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject, onOpenSettings, onBpmChange }: Props) {
+export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProject, onOpenSettings, onBpmChange, projectCount = 0 }: Props) {
   const t = useT();
-  const setSync = useAppStore((state) => state.setSync);
   const setError = useAppStore((state) => state.setError);
   const audioReady = useAppStore((state) => state.audio.ready);
   const audioMessage = useAppStore((state) => state.audio.message);
@@ -44,10 +44,6 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   const onRefreshRef = useRef(onRefresh);
   samplesRef.current = samples;
   onRefreshRef.current = onRefresh;
-
-  useEffect(() => {
-    setSync(getSyncState());
-  }, [setSync]);
 
   useEffect(() => {
     const projectId = project?.id;
@@ -101,7 +97,12 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
                 onto a second line and cost every session a row of height. It
                 belongs where a first-time visitor reads it once. */}
             <p className="supporting-text">{t("app.subtitle")}</p>
-            <p className="supporting-text">{t("project.noneHint")}</p>
+            {/* Projects can exist without one being open: a cleared profile, or
+                the project this tab had is gone. Saying "create one" to someone
+                who already has six was a lie the list behind the gear corrected. */}
+            <p className="supporting-text">
+              {projectCount > 0 ? t("project.noneHintExisting", { count: projectCount }) : t("project.noneHint")}
+            </p>
             <div className="button-row">
               <m3e-button variant="filled" disabled={!onCreateProject} onClick={onCreateProject}>
                 <m3e-icon slot="icon" name="add"></m3e-icon>
@@ -112,9 +113,9 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
                 {t("project.importFirst")}
               </m3e-button>
               {onOpenSettings ? (
-                <m3e-button variant="text" onClick={onOpenSettings}>
+                <m3e-button variant={projectCount > 0 ? "tonal" : "text"} onClick={onOpenSettings}>
                   <m3e-icon slot="icon" name="tune"></m3e-icon>
-                  {t("app.settingsTitle")}
+                  {projectCount > 0 ? t("project.openList") : t("app.settingsTitle")}
                 </m3e-button>
               ) : null}
             </div>
@@ -173,7 +174,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
           the grid right after the pads in either pane. */}
       <section className="stage" aria-label={t("project.stageLabel")} data-pane={stagePane}>
         <div className="stage-pads">
-          <PadGrid pads={pads} samples={samples} />
+          <PadGrid pads={pads} samples={samples} onRefresh={() => onRefresh(project.id)} />
         </div>
         <SequencerPanel
           project={project}

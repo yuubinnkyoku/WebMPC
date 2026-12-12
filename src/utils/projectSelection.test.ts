@@ -17,6 +17,17 @@ describe("project selection", () => {
   it("clears selection when no projects remain", () => {
     expect(chooseProjectId([], "deleted", "also-deleted")).toBeUndefined();
   });
+
+  it("does not substitute another project when the saved id no longer resolves", () => {
+    // The stage used to open the first listed project and store that choice,
+    // so a deleted or foreign id silently moved the user into another take.
+    expect(chooseProjectId(["a", "b"], undefined, "gone")).toBeUndefined();
+  });
+
+  it("opens nothing when no project was ever saved", () => {
+    // The list is in the drawer; picking one for the user hid the choice.
+    expect(chooseProjectId(["a", "b"], undefined, undefined)).toBeUndefined();
+  });
 });
 
 describe("project refresh coordination", () => {

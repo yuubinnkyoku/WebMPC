@@ -894,6 +894,29 @@ describe("local storage and project bundles", () => {
     await db.sampleBlobs.delete(sample.id);
 
     await expect(exportProject(project.id)).rejects.toThrow("Unable to export missing sample file data for 1 sample: missing.wav");
+    // The banner used to replace this with "could not export": the names the
+    // engine already knew were thrown away with a plain Error.
+    await expect(exportProject(project.id)).rejects.toMatchObject({ name: "LocalizedError", key: "error.samples.export" });
+  });
+
+  it("exports a pad whose sample row is gone as empty and counts it", async () => {
+    const project = await createProject("Detached sample export test");
+    const pads = await getPads(project.id);
+    const pad = pads.find((item) => item.bank === "A" && item.padIndex === 0);
+    expect(pad).toBeDefined();
+    await db.pads.put({ ...pad!, sampleId: "sample_missing_xyz" });
+
+    const summary = { detachedPads: 0 };
+    const exported = await exportProject(project.id, summary);
+
+    expect(exported.pads.find((item) => item.id === pad!.id)?.sampleId).toBeUndefined();
+    expect(summary.detachedPads).toBe(1);
+    // The point of the strip: the bundle this app wrote is one it can read.
+    const imported = await importProjectFile(
+      new File([JSON.stringify(exported)], "detached.webmpc.json", { type: "application/json" })
+    );
+    const importedPads = await getPads(imported.id);
+    expect(importedPads.find((item) => item.bank === "A" && item.padIndex === 0)?.sampleId).toBeUndefined();
   });
 
   it("formats project export filenames", () => {

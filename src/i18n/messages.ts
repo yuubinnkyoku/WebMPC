@@ -19,6 +19,7 @@ export const en = {
   "app.skipToContent": "Skip to content",
   "app.subtitle": "Local-first sampler for Chrome, MPD218, and touch pads",
   "app.loadingProjects": "Loading projects",
+  "app.loadingSettings": "Loading settings",
   "app.errorTitle": "Something went wrong",
   "app.dismissError": "Dismiss error",
   "app.crashTitle": "This screen stopped",
@@ -86,6 +87,9 @@ export const en = {
 
   "project.none": "No project selected",
   "project.noneHint": "Create or import a project to start assigning samples.",
+  "project.noneHintExisting": ({ count }) =>
+    `${number(count)} ${number(count) === 1 ? "project is" : "projects are"} stored in this browser. Open one from the list to start.`,
+  "project.openList": "Open a project",
   "project.createFirst": "Create a project",
   "project.importFirst": "Import from a file",
   "project.importSuffix": " import",
@@ -139,6 +143,9 @@ export const en = {
   "sample.clearSample": "Clear sample",
   "sample.assigned": "Sample for this pad",
   "sample.previousPad": "Previous pad",
+  "sample.copySound": "Copy this sound",
+  "sample.pasteSound": "Paste the copied sound",
+  "sample.clipboardSource": ({ pad }) => `Copied from pad ${text(pad)}`,
   "sample.nextPad": "Next pad",
   "sample.emptyOption": "None",
   "sample.unknownType": "unknown type",
@@ -350,6 +357,8 @@ export const en = {
   "snackbar.mappingApplied": "MPD218 mapping applied.",
   "snackbar.projectImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.projectExported": ({ name }) => `Exported ${text(name)}.`,
+  "snackbar.projectExportedDetached": ({ name, count }) =>
+    `Exported ${text(name)}. ${number(count)} pad${number(count) === 1 ? "" : "s"} pointed at a sample that no longer exists, so they were written empty.`,
   "snackbar.projectExists": "A project with that name already exists.",
   "snackbar.sampleImported": ({ name }) => `Imported ${text(name)}.`,
   "snackbar.audioNeeded": "Start audio first to hear pads.",
@@ -357,8 +366,13 @@ export const en = {
   "snackbar.audioStarted": "Audio started. Press play to run the pattern.",
   "snackbar.midiCleared": "Note assignment cleared.",
   "snackbar.padEmpty": "This pad has no sample. Import one from the Sample card and assign it.",
+  "snackbar.padSoundCopied":
+    "Copied the sound of pad {pad}. Choose the pad to paste onto, then paste.",
+  "snackbar.padSoundPasted": "Pasted the sound of pad {source} onto pad {target}.",
   "snackbar.dataChangedElsewhere":
     "This project was changed or deleted in another tab, so this tab reloaded the latest data.",
+  "snackbar.projectMissing":
+    "The project you had open is no longer here, so nothing was opened. Choose one from the project list, or create a new one.",
 
   "format.unknownDuration": "Unknown duration",
   "format.unknownTime": "Unknown time",
@@ -422,6 +436,7 @@ export const ja: Record<MessageKey, Message> = {
   "app.skipToContent": "本文へスキップ",
   "app.subtitle": "Chrome・MPD218・タッチ操作のパッドに対応したローカルファーストサンプラー",
   "app.loadingProjects": "プロジェクトを読み込み中",
+  "app.loadingSettings": "設定を読み込み中",
   "app.errorTitle": "エラーが発生しました",
   "app.dismissError": "エラーを閉じる",
   "app.crashTitle": "画面の表示が中断されました",
@@ -488,6 +503,9 @@ export const ja: Record<MessageKey, Message> = {
 
   "project.none": "プロジェクトが選択されていません",
   "project.noneHint": "プロジェクトを作成または読み込んで、サンプルの割り当てを始めましょう。",
+  "project.noneHintExisting": ({ count }) =>
+    `このブラウザに ${number(count)} 件のプロジェクトが保存されています。一覧から開いてください。`,
+  "project.openList": "プロジェクトを開く",
   "project.createFirst": "プロジェクトを作成",
   "project.importFirst": "プロジェクトファイルを読み込む",
   "project.importSuffix": "（読み込み）",
@@ -541,6 +559,9 @@ export const ja: Record<MessageKey, Message> = {
   "sample.clearSample": "サンプルを解除",
   "sample.assigned": "このパッドのサンプル",
   "sample.previousPad": "前のパッド",
+  "sample.copySound": "この音をコピー",
+  "sample.pasteSound": "コピーした音を貼り付ける",
+  "sample.clipboardSource": ({ pad }) => `コピー元: パッド ${text(pad)}`,
   "sample.nextPad": "次のパッド",
   "sample.emptyOption": "未割り当て",
   "sample.unknownType": "種類不明",
@@ -738,6 +759,8 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.mappingApplied": "MPD218 のマッピングを適用しました",
   "snackbar.projectImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.projectExported": ({ name }) => `「${text(name)}」を書き出しました`,
+  "snackbar.projectExportedDetached": ({ name, count }) =>
+    `「${text(name)}」を書き出しました。${number(count)} 件のパッドは参照先のサンプルが見つからないため、空として書き出しました`,
   "snackbar.projectExists": "同じ名前のプロジェクトがすでにあります",
   "snackbar.sampleImported": ({ name }) => `「${text(name)}」を読み込みました`,
   "snackbar.audioNeeded": "パッドを鳴らすにはオーディオを開始してください",
@@ -745,8 +768,12 @@ export const ja: Record<MessageKey, Message> = {
   "snackbar.audioStarted": "オーディオを開始しました。▶ で再生できます",
   "snackbar.midiCleared": "ノート割り当てを解除しました",
   "snackbar.padEmpty": "このパッドにはサンプルがありません。「サンプル」から読み込んで割り当ててください。",
+  "snackbar.padSoundCopied": "パッド {pad} の音をコピーしました。貼り付け先のパッドを選んでから貼り付けてください",
+  "snackbar.padSoundPasted": "パッド {source} の音をパッド {target} に貼り付けました",
   "snackbar.dataChangedElsewhere":
     "ほかのタブでこのプロジェクトが変更または削除されたため、最新の状態に更新しました",
+  "snackbar.projectMissing":
+    "前回開いていたプロジェクトが見つからないため、何も開きませんでした。プロジェクト一覧から選ぶか、新しく作成してください",
 
   "format.unknownDuration": "長さ不明",
   "format.unknownTime": "日時不明",

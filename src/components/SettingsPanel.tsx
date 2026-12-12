@@ -44,8 +44,12 @@ export function SettingsPanel({ projectId, onRefresh }: Props) {
     // busy label before that work starts, so the freeze is at least explained.
     await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     try {
-      const filename = await downloadProject(projectId);
-      showNotice({ key: "snackbar.projectExported", params: { name: filename } });
+      const { filename, detachedPads } = await downloadProject(projectId);
+      showNotice(
+        detachedPads > 0
+          ? { key: "snackbar.projectExportedDetached", params: { name: filename, count: detachedPads } }
+          : { key: "snackbar.projectExported", params: { name: filename } }
+      );
     } catch (error) {
       setError(toAppError(error, "error.project.export"));
     } finally {

@@ -1,5 +1,7 @@
 import "@m3e/icons/outlined/add";
 import "@m3e/icons/outlined/check";
+import "@m3e/icons/outlined/content_copy";
+import "@m3e/icons/outlined/content_paste";
 import "@m3e/icons/outlined/close";
 import "@m3e/icons/outlined/cloud_sync";
 import "@m3e/icons/outlined/delete";

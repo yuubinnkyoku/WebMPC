@@ -38,6 +38,13 @@ export function SyncPanel({ projectId, onRefresh }: Props) {
   }, [projectId]);
 
   useEffect(() => {
+    // This panel is the only surface that shows the sync state, so it reads it
+    // on mount. The stage used to do it for the drawer, which put the whole
+    // PocketBase SDK on the critical path of a page nobody had opened.
+    setSync(getSyncState());
+  }, [setSync]);
+
+  useEffect(() => {
     void refreshLastSyncedAt(projectId);
   }, [projectId, refreshLastSyncedAt, sync.message]);
 

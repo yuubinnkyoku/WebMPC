@@ -1,14 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AppBarTransport } from "./components/AppBarTransport";
 import { AppSnackbar } from "./components/AppSnackbar";
 import { AudioSetupButton } from "./components/AudioSetupButton";
 import { ProjectEditor } from "./components/ProjectEditor";
-import { SamplePanel } from "./components/SamplePanel";
 import { ProjectList } from "./components/ProjectList";
-import { MidiPanel } from "./components/MidiPanel";
 import { SettingsDrawer } from "./components/SettingsDrawer";
-import { SettingsPanel } from "./components/SettingsPanel";
-import { SyncPanel } from "./components/SyncPanel";
 import { toAppError } from "./i18n/translate";
 import { useT } from "./i18n/useT";
 import { subscribeDataChanged } from "./services/crossTab";
@@ -18,6 +14,16 @@ import type { Pad, Project, Sample } from "./types/models";
 import { removeBootShell } from "./utils/bootShell";
 import { ProjectRefreshCoordinator } from "./utils/projectSelection";
 import { installVisualViewportHandling } from "./utils/visualViewport";
+
+// The three panels below the project list are configuration surfaces: the pad
+// editor, MIDI, sync, and preferences. Together with the PocketBase SDK and the
+// import pipeline they were 40 % of the script on a cold load, for a drawer
+// nobody had opened yet. They are fetched when the drawer first opens, and
+// pre-fetched once the stage is idle.
+const SamplePanel = lazy(() => import("./components/SamplePanel").then((module) => ({ default: module.SamplePanel })));
+const MidiPanel = lazy(() => import("./components/MidiPanel").then((module) => ({ default: module.MidiPanel })));
+const SyncPanel = lazy(() => import("./components/SyncPanel").then((module) => ({ default: module.SyncPanel })));
+const SettingsPanel = lazy(() => import("./components/SettingsPanel").then((module) => ({ default: module.SettingsPanel })));
 
 export default function App() {
   const t = useT();
@@ -38,6 +44,30 @@ export default function App() {
   // The drawer holds the projects, audio, MIDI, sync, and preferences that used
   // to stack below the pad surface and push it 3 500 px down the page.
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // The project list stays mounted because the empty state asks it to create
+  // the first project through a counter it consumes. The four panels below it
+  // are pure configuration: they are mounted on the first open, so a cold load
+  // does not pay for them.
+  const [drawerPanelsMounted, setDrawerPanelsMounted] = useState(false);
+  useEffect(() => {
+    if (settingsOpen) setDrawerPanelsMounted(true);
+  }, [settingsOpen]);
+  // Fetch them once the stage is idle, so the first open does not wait for the
+  // network on a slow link, and so the fetch never delays the pads.
+  useEffect(() => {
+    const load = () => {
+      void import("./components/SamplePanel");
+      void import("./components/MidiPanel");
+      void import("./components/SyncPanel");
+      void import("./components/SettingsPanel");
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      const handle = window.requestIdleCallback(load, { timeout: 4000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const timer = window.setTimeout(load, 1500);
+    return () => window.clearTimeout(timer);
+  }, []);
   const refreshCoordinator = useRef(new ProjectRefreshCoordinator());
 
   const currentProject = useMemo(() => projects.find((project) => project.id === currentProjectId), [currentProjectId, projects]);
@@ -81,7 +111,22 @@ export default function App() {
     const request = refreshCoordinator.current.begin(preferredProjectId);
     const nextProjects = await listProjects();
     const storeProjectId = useAppStore.getState().currentProjectId;
-    const selectedId = refreshCoordinator.current.choose(nextProjects.map((project) => project.id), storeProjectId);
+    const listedIds = nextProjects.map((project) => project.id);
+    const selectedId = refreshCoordinator.current.choose(listedIds, storeProjectId);
+    // A saved project that no longer resolves leaves the stage empty and says
+    // so. Substituting the first project in the list was a silent data change:
+    // it opened another take and stored that choice for the next launch.
+    if (!selectedId && storeProjectId !== undefined && !listedIds.includes(storeProjectId)) {
+      if (!refreshCoordinator.current.isCurrent(request)) return;
+      refreshCoordinator.current.commit();
+      setProjects(nextProjects);
+      setCurrentProjectId(undefined);
+      setPads([]);
+      setSamples([]);
+      setLoading(false);
+      showNotice({ key: "snackbar.projectMissing" });
+      return;
+    }
     if (selectedId) {
       const [project, nextPads, nextSamples] = await Promise.all([getProject(selectedId), getPads(selectedId), getSamples(selectedId)]);
       if (!refreshCoordinator.current.isCurrent(request)) return;
@@ -108,7 +153,7 @@ export default function App() {
       setSamples([]);
     }
     setLoading(false);
-  }, [setCurrentProjectId]);
+  }, [setCurrentProjectId, showNotice]);
 
   // One tempo writer: the app bar field and the pattern card field both call
   // this, so they cannot disagree about what is stored.
@@ -235,6 +280,7 @@ export default function App() {
           pads={pads}
           samples={samples}
           onRefresh={refresh}
+          projectCount={projects.length}
           onCreateProject={() => setCreateRequest((count) => count + 1)}
           onOpenSettings={() => setSettingsOpen(true)}
           onBpmChange={saveBpm}
@@ -250,24 +296,28 @@ export default function App() {
             onProjectOpened={() => setSettingsOpen(false)}
           />
         </aside>
-        {currentProject ? (
-          <>
-            {/* The audio card is the only home of Restart and of the engine
-                state text; the app bar carries the start gesture and Stop all. */}
-            <AudioSetupButton primary={false} />
-            {/* The sample editor is configuration: what a pad plays, how loud,
-                how far left, where the sample starts. It was the last panel on
-                the stage that configures rather than performs, and the 444 px it
-                added under the pads was the only reason the page still scrolled
-                once the pattern fit beside them. */}
-            <SamplePanel projectId={currentProject.id} pads={pads} samples={samples} onRefresh={refresh} />
-            <MidiPanel projectId={currentProject.id} pads={pads} onRefresh={refresh} />
-            <SyncPanel projectId={currentProject.id} onRefresh={refresh} />
-            <SettingsPanel projectId={currentProject.id} onRefresh={refresh} />
-          </>
-        ) : (
-          <SettingsPanel onRefresh={refresh} />
-        )}
+        {drawerPanelsMounted ? (
+          <Suspense fallback={<m3e-loading-indicator aria-label={t("app.loadingSettings")} />}>
+            {currentProject ? (
+              <>
+                {/* The audio card is the only home of Restart and of the engine
+                    state text; the app bar carries the start gesture and Stop all. */}
+                <AudioSetupButton primary={false} />
+                {/* The sample editor is configuration: what a pad plays, how loud,
+                    how far left, where the sample starts. It was the last panel on
+                    the stage that configures rather than performs, and the 444 px it
+                    added under the pads was the only reason the page still scrolled
+                    once the pattern fit beside them. */}
+                <SamplePanel projectId={currentProject.id} pads={pads} samples={samples} onRefresh={refresh} />
+                <MidiPanel projectId={currentProject.id} pads={pads} onRefresh={refresh} />
+                <SyncPanel projectId={currentProject.id} onRefresh={refresh} />
+                <SettingsPanel projectId={currentProject.id} onRefresh={refresh} />
+              </>
+            ) : (
+              <SettingsPanel onRefresh={refresh} />
+            )}
+          </Suspense>
+        ) : null}
       </SettingsDrawer>
       {notice ? <AppSnackbar key={notice.id} onRefresh={refresh} /> : null}
     </div>

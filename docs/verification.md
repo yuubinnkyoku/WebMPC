@@ -187,6 +187,15 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
     that nothing was saved and that existing projects are intact, in the active language.
 16. Select `English` while that banner is open and confirm the message translates instead
     of disappearing.
+17. Type a tempo, wait a moment, and reload **without leaving the field**: confirm the
+    project reopens at the tempo that was typing, and that the live tempo and the field
+    never disagree while the digits are in range.
+18. Point the saved `currentProjectId` at an id that does not exist (or delete the open
+    project from another tab) and reload: confirm the stage stays empty, the snackbar says
+    the project was not found, and no other project opens by itself — then reload again and
+    confirm it still does not.
+19. With projects in the library and none open, confirm the empty state names how many are
+    stored and that `プロジェクトを開く` opens the list.
 
 ## Import / Export Checks
 
@@ -196,6 +205,22 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
 4. Confirm the original project remains.
 5. Confirm assigned sample data exists in the imported project.
 6. Confirm sequence steps exist on the imported project and point at the imported pads, not the original pad IDs.
+7. Damage a profile so one pad points at a sample row that no longer exists, then export:
+   confirm the export still completes, the snackbar says the affected pads were written empty,
+   and that the bundle imports back cleanly.
+8. Delete one sample's blob row and export: confirm the banner names the sample it could not
+   include instead of saying only that the export failed.
+
+## Pad Transfer Checks
+
+1. In the sample panel, press `この音をコピー`, step to another pad with `次のパッド`, and press
+   `コピーした音を貼り付ける`: confirm the sample, gain, pan, pitch, trim, choke group and
+   one-shot all arrive, and that `元に戻す` restores the target exactly (including a target
+   that had no sample).
+2. On the stage, select a pad, press `Ctrl+C`, select another pad and press `Ctrl+V`: confirm
+   the same transfer. Copying a pad with no sample and pasting it onto a pad with one must
+   clear the sample, not leave it behind.
+3. Confirm the copy carries no MIDI note: the target keeps its own note.
 
 ## PocketBase Checks
 

@@ -6,6 +6,7 @@ import type { Bank, MidiMessage, Pad } from "../types/models";
 import { normalizeBank } from "../utils/banks";
 import { prependMidiMessage } from "../utils/midiHistory";
 import type { PadParameter } from "../utils/padDefaults";
+import type { PadSound } from "../utils/padSound";
 import { defaultUserSettings, normalizeMasterGain, normalizeUserSettings, type UserSettings } from "../utils/settings";
 
 function isPadIndex(value: unknown): boolean {
@@ -26,8 +27,12 @@ let nextNoticeId = 1;
  */
 export type NoticeAction =
   | { kind: "undoSequenceClear" }
-  | { kind: "undoPadReset"; padId: string; patch: Pick<Pad, PadParameter> };
+  | { kind: "undoPadReset"; padId: string; patch: Pick<Pad, PadParameter> }
+  // A pasted sound replaces the sample too, so its undo carries the sample id.
+  | { kind: "undoPadPaste"; padId: string; patch: PadPatchUndo };
 export type Notice = LocalizedMessage & { id: number; action?: NoticeAction };
+
+type PadPatchUndo = Partial<Pick<Pad, PadParameter | "sampleId">>;
 
 type SyncViewState = {
   configured: boolean;
@@ -54,6 +59,8 @@ type AppState = {
   sync: SyncViewState;
   settings: SettingsState;
   triggeredPads: Record<string, number>;
+  /** The last pad sound copied on the stage; a session value, never persisted. */
+  padClipboard?: { sound: PadSound; label: string };
   error?: AppError;
   /** Bumped per failure so a repeated identical error is announced again. */
   errorId: number;
@@ -70,6 +77,7 @@ type AppState = {
   setMasterGain: (masterGain: number) => void;
   setLanguage: (language: LanguagePreference) => void;
   flashPad: (bank: Bank, padIndex: number) => void;
+  setPadClipboard: (clipboard?: { sound: PadSound; label: string }) => void;
   setError: (error?: AppError) => void;
   showNotice: (notice: LocalizedMessage & { action?: NoticeAction }) => void;
   dismissNotice: () => void;
@@ -106,6 +114,7 @@ export const useAppStore = create<AppState>()(
     set((state) => ({ settings: { ...state.settings, masterGain: normalizeMasterGain(masterGain) } })),
   setLanguage: (language) =>
     set((state) => ({ settings: { ...state.settings, language } })),
+  setPadClipboard: (clipboard) => set({ padClipboard: clipboard }),
   flashPad: (bank, padIndex) => {
     const key = `${bank}:${padIndex}`;
     const triggeredAt = Date.now();

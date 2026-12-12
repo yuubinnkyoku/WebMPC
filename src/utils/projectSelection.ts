@@ -1,7 +1,16 @@
 export function chooseProjectId(projectIds: string[], preferredProjectId?: string, currentProjectId?: string): string | undefined {
-  if (preferredProjectId && projectIds.includes(preferredProjectId)) return preferredProjectId;
-  if (currentProjectId && projectIds.includes(currentProjectId)) return currentProjectId;
-  return projectIds[0];
+  const exists = (id: string | undefined): boolean => id !== undefined && projectIds.includes(id);
+  if (preferredProjectId !== undefined) {
+    if (exists(preferredProjectId)) return preferredProjectId;
+    // An explicit request that no longer resolves is the delete flow: the open
+    // project was just removed, so moving on to what is left is expected.
+    return exists(currentProjectId) ? currentProjectId : projectIds[0];
+  }
+  // No explicit request: only a saved id can open a project. Falling back to
+  // the first in the list picked a different take on its own and stored that
+  // choice, so a deleted or foreign id (or a cleared profile) silently moved
+  // the musician somewhere they never asked to be.
+  return exists(currentProjectId) ? currentProjectId : undefined;
 }
 
 export class ProjectRefreshCoordinator {

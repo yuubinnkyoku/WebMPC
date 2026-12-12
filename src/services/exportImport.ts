@@ -5,10 +5,13 @@ import { makeId } from "../utils/id";
 import { stripProjectRemoteId, stripSampleRemoteFileId } from "../utils/localSyncMetadata";
 import { importedProjectName, nextAvailableName } from "../utils/projectName";
 import { findMissingSampleBlobNames } from "../utils/remoteSamples";
-import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
+import { sampleFailureParams } from "../utils/sampleLoadMessage";
 import { db, getMidiMappings, getSequenceEvents, getSequencePattern, replaceProjectBundle } from "./storage";
 
-export async function exportProject(projectId: string): Promise<ExportedProject> {
+/** Counts what the bundle had to leave out; the caller reports it. */
+export type ExportSummary = { detachedPads: number };
+
+export async function exportProject(projectId: string, summary?: ExportSummary): Promise<ExportedProject> {
   const project = await db.projects.get(projectId);
   if (!project) throw new LocalizedError("error.project.notFound");
   const pads = await db.pads.where("projectId").equals(projectId).toArray();
@@ -21,8 +24,20 @@ export async function exportProject(projectId: string): Promise<ExportedProject>
   const blobBySample = new Map(blobs.map((entry) => [entry.sampleId, entry.blob]));
   const missingBlobNames = findMissingSampleBlobNames(samples, samples.map((sample) => ({ blob: blobBySample.get(sample.id) })));
   if (missingBlobNames.length > 0) {
-    throw new Error(formatSampleLoadFailureMessage("export", missingBlobNames) ?? t("error.samples.missing"));
+    // The engine already names the samples it cannot load; the export used to
+    // throw a plain Error, which the banner replaced with "could not export".
+    // The moment a profile is damaged is the moment the backup must explain
+    // itself, so this carries the same counts and names.
+    throw new LocalizedError("error.samples.export", sampleFailureParams(missingBlobNames));
   }
+  // A pad can point at a sample row that is gone (an interrupted write, a
+  // damaged profile). The bundle used to carry that dangling id and was then
+  // rejected by this app's own importer: a backup that only fails on restore.
+  // The pad is empty on screen, so it is exported empty.
+  const sampleIds = new Set(samples.map((sample) => sample.id));
+  const detachedPads = pads.filter((pad) => pad.sampleId !== undefined && !sampleIds.has(pad.sampleId)).length;
+  const exportablePads = detachedPads === 0 ? pads : pads.map((pad) => (pad.sampleId !== undefined && !sampleIds.has(pad.sampleId) ? { ...pad, sampleId: undefined } : pad));
+  if (summary) summary.detachedPads = detachedPads;
   const samplesWithData = await Promise.all(
     samples.map(async (sample) => ({
       ...stripSampleRemoteFileId(sample),
@@ -33,7 +48,7 @@ export async function exportProject(projectId: string): Promise<ExportedProject>
     format: "webmpc-project",
     exportedAt: Date.now(),
     project: stripProjectRemoteId(project),
-    pads,
+    pads: exportablePads,
     samples: samplesWithData,
     midiMappings: await getMidiMappings(),
     patterns: pattern ? [pattern] : [],
@@ -41,11 +56,12 @@ export async function exportProject(projectId: string): Promise<ExportedProject>
   };
 }
 
-export async function downloadProject(projectId: string): Promise<string> {
-  const exported = await exportProject(projectId);
+export async function downloadProject(projectId: string): Promise<{ filename: string; detachedPads: number }> {
+  const summary: ExportSummary = { detachedPads: 0 };
+  const exported = await exportProject(projectId, summary);
   const filename = formatProjectExportFilename(exported.project.name);
   downloadJson(filename, exported);
-  return filename;
+  return { filename, detachedPads: summary.detachedPads };
 }
 
 export function formatProjectExportFilename(projectName: string): string {

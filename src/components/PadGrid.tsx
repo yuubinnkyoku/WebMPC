@@ -9,6 +9,7 @@ import type { Bank, Pad, Sample } from "../types/models";
 import { ActiveInputs } from "../utils/activeInputs";
 import { BANKS } from "../utils/banks";
 import { getKeyboardPadIndex, getKeyboardPadLabel } from "../utils/keyboardPads";
+import { copyPadSound, pastePadSound } from "./padSoundTransfer";
 import { getPadColumnPosition, getPadRowPosition } from "../utils/padLayout";
 import { getNextPadIndex } from "../utils/padNavigation";
 import { isModalSurfaceOpen, shouldIgnorePadKeyboardEventTarget } from "../utils/keyboardTarget";
@@ -19,7 +20,8 @@ import { PanelHeader } from "./PanelHeader";
 type Props = {
   pads: Pad[];
   samples: Sample[];
-  /** Opens the sample import file chooser from the empty pad card. */
+  /** Re-reads the project after a pasted sound is written. */
+  onRefresh?: () => void | Promise<void>;
 };
 
 /** A modal surface owns the keyboard; pad shortcuts must not play behind it. */
@@ -27,7 +29,7 @@ function hasOpenDialog(): boolean {
   return isModalSurfaceOpen();
 }
 
-export function PadGrid({ pads, samples }: Props) {
+export function PadGrid({ pads, samples, onRefresh }: Props) {
   const t = useT();
   const activeKeyboardPads = useRef(new ActiveInputs<Pad>());
   const gridRef = useRef<HTMLDivElement>(null);
@@ -40,6 +42,10 @@ export function PadGrid({ pads, samples }: Props) {
   const flashPad = useAppStore((state) => state.flashPad);
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
+  // The key listener is bound once per visible pad set; keep the refresh
+  // callback current without rebinding it on every render.
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
 
   const visiblePads = useMemo(() => getVisiblePads(pads, selectedBank), [pads, selectedBank]);
   // The surface is drawn bottom-up like the instrument, so the rendered order
@@ -114,6 +120,20 @@ export function PadGrid({ pads, samples }: Props) {
 
     function onKeyDown(event: KeyboardEvent) {
       if (event.repeat || shouldIgnorePadKeyboardEventTarget(event.target) || hasOpenDialog()) return;
+      // Copying a pad's sound is two keys on the surface the sound lives on.
+      // Typing the eight values back from the drawer took 40 gestures and the
+      // panel covered the grid it was copied from.
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey) {
+        const key = event.key.toLowerCase();
+        if (key === "c" || key === "v") {
+          const selected = visiblePads.find((item) => item.padIndex === selectedPadIndex);
+          if (!selected) return;
+          event.preventDefault();
+          if (key === "c") copyPadSound(selected);
+          else void pastePadSound(selected, samples, () => onRefreshRef.current?.());
+          return;
+        }
+      }
       const padIndex = getKeyboardPadIndex(event.code);
       if (padIndex === undefined) return;
       const pad = visiblePads.find((item) => item.padIndex === padIndex);
@@ -145,7 +165,7 @@ export function PadGrid({ pads, samples }: Props) {
       window.removeEventListener("blur", releaseActivePads);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, [setSelectedPadIndex, stop, trigger, visiblePads]);
+  }, [samples, selectedPadIndex, setSelectedPadIndex, stop, trigger, visiblePads]);
 
   return (
     <m3e-card variant="outlined" className="panel pad-panel">

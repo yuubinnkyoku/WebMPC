@@ -32,6 +32,10 @@ export function AppSnackbar({ onRefresh }: Props) {
       // The sequencer carries its own snapshot to its subscribers; a pad row
       // lives in App's state, so the undo has to ask for a re-read.
       if (action.kind === "undoPadReset") void patchPad(action.padId, action.patch).then(() => onRefresh());
+      // A paste carries the sample id as well as the seven parameters, because
+      // it replaced both; putting back only the parameters would leave the
+      // wrong sample under the right numbers.
+      if (action.kind === "undoPadPaste") void patchPad(action.padId, action.patch).then(() => onRefresh());
     }
     // The element closing must only clear the notice it was showing. A new
     // notice can replace this one while the old close event is still queued;

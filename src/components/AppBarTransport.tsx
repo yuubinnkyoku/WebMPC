@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useT } from "../i18n/useT";
 import { TextField } from "../m3e/controls";
 import { parseRequiredNumberInput } from "../utils/numberInput";
@@ -59,12 +59,24 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
 
   const [draftBpm, setDraftBpm] = useState(String(project?.bpm ?? 120));
   const [bpmError, setBpmError] = useState(false);
+  // Typing a tempo and closing the laptop used to reopen at the old one: only
+  // blur wrote the project, while the pattern was already playing at the new
+  // tempo. The debounce keeps a half-typed number out of IndexedDB but makes
+  // the tempo survive anything that ends the session.
+  const bpmSaveTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => {
+    if (bpmSaveTimer.current !== undefined) window.clearTimeout(bpmSaveTimer.current);
+  }, []);
   useEffect(() => {
     setDraftBpm(String(project?.bpm ?? 120));
     setBpmError(false);
   }, [project?.id, project?.bpm]);
 
   function commitBpm() {
+    if (bpmSaveTimer.current !== undefined) {
+      window.clearTimeout(bpmSaveTimer.current);
+      bpmSaveTimer.current = undefined;
+    }
     const stored = project?.bpm ?? 120;
     const bpm = parseRequiredNumberInput(draftBpm);
     if (bpm === undefined || bpm < 20 || bpm > 300) {
@@ -102,6 +114,12 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
     }
     setBpmError(false);
     sequencer.setBpm(next);
+    if (next === (project?.bpm ?? 120)) return;
+    if (bpmSaveTimer.current !== undefined) window.clearTimeout(bpmSaveTimer.current);
+    bpmSaveTimer.current = window.setTimeout(() => {
+      bpmSaveTimer.current = undefined;
+      onBpmChange?.(next);
+    }, 450);
   }
 
   const playing = ready && snapshot.playing;
