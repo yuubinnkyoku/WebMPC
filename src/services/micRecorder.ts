@@ -52,18 +52,48 @@ export async function micPermissionState(): Promise<MicPermission> {
   // `PermissionName` in the DOM typings predates the microphone, and Safari has
   // no entry for it at all, so the query is read structurally and every miss
   // means "unknown" rather than "denied".
+  const status = await queryPermission();
+  return toMicPermission(status?.state);
+}
+
+type PermissionStatusLike = {
+  readonly state?: string;
+  addEventListener?: (type: "change", listener: () => void) => void;
+  removeEventListener?: (type: "change", listener: () => void) => void;
+};
+
+async function queryPermission(): Promise<PermissionStatusLike | undefined> {
   const permissions = (navigator as Navigator & {
-    permissions?: { query?: (descriptor: { name: string }) => Promise<{ state?: string }> };
+    permissions?: { query?: (descriptor: { name: string }) => Promise<PermissionStatusLike> };
   }).permissions;
-  if (typeof permissions?.query !== "function") return "unknown";
+  if (typeof permissions?.query !== "function") return undefined;
   try {
-    const status = await permissions.query({ name: "microphone" });
-    return status.state === "granted" || status.state === "denied" || status.state === "prompt"
-      ? status.state
-      : "unknown";
+    return await permissions.query({ name: "microphone" });
   } catch {
-    return "unknown";
+    return undefined;
   }
+}
+
+function toMicPermission(state: string | undefined): MicPermission {
+  return state === "granted" || state === "denied" || state === "prompt" ? state : "unknown";
+}
+
+/**
+ * Follows this origin's microphone permission until the returned function runs.
+ *
+ * The answer changes while the panel is simply sitting there: a user can allow
+ * the microphone from the address bar's icon. Without following it the picker
+ * keeps offering only "System default" — the browser hides every device name
+ * until the origin holds permission — and the hint keeps asking for a permission
+ * that already exists.
+ */
+export async function watchMicPermission(onChange: (state: MicPermission) => void): Promise<() => void> {
+  const status = await queryPermission();
+  const read = () => onChange(toMicPermission(status?.state));
+  read();
+  const listener = () => read();
+  status?.addEventListener?.("change", listener);
+  return () => status?.removeEventListener?.("change", listener);
 }
 
 /**
@@ -113,6 +143,12 @@ export async function startMicCapture(deviceId?: string): Promise<MicCapture> {
   });
 
   recorder.start(250);
+
+  // A capture that is released instead of stopped — the panel went away, or the
+  // user never pressed stop — produces no consumer for this promise. Marking the
+  // rejection as observed keeps a released take from surfacing as an unhandled
+  // rejection while `stop()` still hands the same rejection to its caller.
+  void finished.catch(() => undefined);
 
   return {
     stop: () => {

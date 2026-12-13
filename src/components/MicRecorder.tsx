@@ -3,7 +3,15 @@ import type { MessageKey } from "../i18n/messages";
 import { LocalizedError, t, type LocalizedMessage } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { SelectField } from "../m3e/controls";
-import { decodeMicRecording, isMicCaptureSupported, micPermissionState, requestMicPermission, startMicCapture, type MicCapture } from "../services/micRecorder";
+import {
+  decodeMicRecording,
+  isMicCaptureSupported,
+  micPermissionState,
+  requestMicPermission,
+  startMicCapture,
+  watchMicPermission,
+  type MicCapture
+} from "../services/micRecorder";
 import { assignSampleToPad, intakeSampleFile } from "../services/sampleIntake";
 import { useAppStore, type NoticeAction } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
@@ -109,6 +117,9 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: "idle" });
   const [elapsedMs, setElapsedMs] = useState(0);
   const [stoppedAtLimit, setStoppedAtLimit] = useState(false);
+  // A request the browser is still working on looks the same whether it is
+  // about to resolve or is waiting behind a prompt nobody can see.
+  const [slowRequest, setSlowRequest] = useState(false);
   // The drawer covers the app banner, so a failure from the panel is said in
   // the panel: the message appears under the button that could not work.
   const [failure, setFailure] = useState<MessageKey | undefined>(undefined);
@@ -147,16 +158,34 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
 
   useEffect(() => {
     let cancelled = false;
-    void micPermissionState().then((state) => {
-      if (!cancelled) setPermission(state);
+    let stop: () => void = () => undefined;
+    void watchMicPermission((state) => {
+      if (cancelled) return;
+      setPermission(state);
+      // Permission is what makes the names readable, so a grant from anywhere —
+      // the picker, the record button, the address bar — re-reads the inputs.
+      if (state !== "granted") return;
+      void readInputs().then((items) => {
+        if (!cancelled) setDevices(items);
+      });
+    }).then((unsubscribe) => {
+      if (cancelled) unsubscribe();
+      else stop = unsubscribe;
     });
     return () => {
       cancelled = true;
+      stop();
     };
   }, []);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    // The flag is set here, not only in `useRef`, because StrictMode runs this
+    // effect's cleanup once at mount and then sets it up again. Leaving it at
+    // `false` after that first cleanup made every answer from the browser land
+    // on a panel that believed it was gone: the phase stayed at "preparing" and
+    // the picker never learned the microphone names.
+    mountedRef.current = true;
+    return () => {
       mountedRef.current = false;
       const capture = captureRef.current;
       captureRef.current = null;
@@ -175,9 +204,8 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
           });
         })
         .catch((error) => useAppStore.getState().setError({ key: micErrorKey(error) }));
-    },
-    []
-  );
+    };
+  }, []);
 
   useEffect(() => {
     if (phase.kind !== "recording") return;
@@ -192,6 +220,19 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
     }, 100);
     return () => window.clearInterval(id);
   }, [phase]);
+
+  // Neither opening the picker nor pressing the button says how long the browser
+  // may take. When the answer is a permission prompt the user has not noticed,
+  // the panel keeps the request alive but stops pretending it is simply slow.
+  const pendingRequest = phase.kind === "asking" || phase.kind === "starting";
+  useEffect(() => {
+    if (!pendingRequest) {
+      setSlowRequest(false);
+      return;
+    }
+    const id = window.setTimeout(() => setSlowRequest(true), 8000);
+    return () => window.clearTimeout(id);
+  }, [pendingRequest]);
 
   /**
    * Asks for microphone permission from the picker.
@@ -224,12 +265,26 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
       const key = micOpenErrorKey(error);
       // A refusal is remembered: the browser will not ask again, so the panel
       // says where to unblock it instead of failing on every touch.
-      if (key === "error.mic.permission") setPermission("denied");
+      if (key === "error.mic.permission") void noteRefusal();
       setFailure(key);
     } finally {
       askingRef.current = false;
       if (mountedRef.current) setPhase({ kind: "idle" });
     }
+  }
+
+  /**
+   * Records what the browser says after a refused request, instead of assuming.
+   *
+   * Dismissing the permission prompt and blocking the origin both arrive as
+   * `NotAllowedError`, and they need different sentences: one means "ask again",
+   * the other means "unblock it from the address bar". Only the browser knows
+   * which one happened, so the panel asks it rather than guessing, because a
+   * wrong guess leaves the picker permanently unable to ask.
+   */
+  async function noteRefusal() {
+    const state = await micPermissionState();
+    if (mountedRef.current) setPermission(state === "denied" ? "denied" : "prompt");
   }
 
   async function openCapture(deviceId?: string): Promise<MicCapture> {
@@ -280,7 +335,7 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
       const key = micOpenErrorKey(error);
       setPhase({ kind: "idle" });
       setFailure(key);
-      if (key === "error.mic.permission") setPermission("denied");
+      if (key === "error.mic.permission") void noteRefusal();
       void readInputs().then((items) => {
         if (mountedRef.current) setDevices(items);
       });
@@ -394,6 +449,7 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
         </m3e-button>
       </div>
       <p className="supporting-text mic-status">{statusText}</p>
+      {pendingRequest && slowRequest ? <p className="supporting-text">{tText("mic.waiting")}</p> : null}
       {failure ? (
         <p className="supporting-text mic-error" role="alert">
           {tText(failure)}

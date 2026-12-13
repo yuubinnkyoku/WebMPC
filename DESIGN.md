@@ -1275,6 +1275,63 @@ panel (294 × 69 px, hit-tested on top, no duplicate blocked line); 390 and
 Not provable here: whether Chrome's permission bubble closes the native menu that
 was open. The next open shows the names either way; a real profile is the check.
 
+## A panel that could not hear its own answers
+
+Reported from a screenshot of the open drawer: `入力マイク` offered `既定のマイク`
+alone, and pressing `マイクから録音` left `マイクを準備しています…` on screen with the
+button greyed out for as long as the panel stayed open.
+
+Three symptoms, one cause. The unmount effect is the only place that owned the
+"am I still attached?" flag, so it could only ever set it to `false`. React 19's
+StrictMode runs that cleanup once immediately after mount and sets the effect up
+again, which left the flag at `false` for the life of the panel: the microphone
+opened, the panel decided it had been unmounted, released the stream, and returned
+before touching the phase. Everything the browser answered was dropped in the same
+way — the phase stayed at `準備しています`, the picker never learned the names that
+permission had just made readable, and the hint kept asking for a permission the
+origin already held. A second defect sat underneath: `release()` walked away from
+the recorder's promise, so any released take surfaced as an unhandled rejection
+and, through the app's error boundary path, as `録音を保存できませんでした。`
+
+Decisions:
+
+- **Attachment is re-established, not assumed.** The flag is set inside the effect
+  body, so every setup — including StrictMode's second one — starts attached.
+  Production never runs that extra cleanup, which is exactly why the same code
+  appeared to work in a built bundle and deadlocked in the dev server the app is
+  usually run from.
+- **A released take is not an app error.** `startMicCapture` marks its completion
+  promise as observed and still hands the same rejection to `stop()`. Closing the
+  drawer, or losing the race with the permission prompt, no longer prints a save
+  failure for a take that was never stopped.
+- **A refusal is read, not guessed.** `noteRefusal` asks the Permissions API
+  afterwards, because dismissing the prompt and blocking the origin both arrive as
+  `NotAllowedError` and need opposite sentences. Guessing "blocked" on a dismissal
+  also disabled the picker's own question for the rest of the session.
+- **Permission is followed.** `watchMicPermission` subscribes to the
+  `PermissionStatus` `change` event. A grant given from the address bar's icon
+  re-reads the inputs and retires the hint without the user touching the picker;
+  before this, the list stayed at `既定のマイク` until the picker was opened again.
+- **A request nobody can see is said out loud.** After 8 s of `準備しています` or
+  `許可をたずねています` the panel adds `いつもより時間がかかっています。ブラウザの
+  許可の確認が出ていないか、アドレスバーのマイクのアイコンを確認してください。` The
+  request is not cancelled — a prompt answered late still records — but a disabled
+  button with no explanation is no longer the only thing on screen.
+
+Measured: 24 browser checks on the dev server and 24 on the production build, all
+passing. At 390 × 844 and 532 × 900, pressing record reached `録音中 2 / 30 秒`,
+stopping returned to `1回の上限は 30 秒です。`, and the take landed on pad A1 as
+`マイク 1.wav`; with `getUserMedia` replaced by a promise that never settles, the
+advice line appeared only after 8 s, the drawer still closed, and the console
+stayed empty; with `enumerateDevices` returning unnamed inputs, the picker held
+`既定のマイク`, and one `change` event after a grant turned it into
+`既定のマイク`, `Fake Audio Input 1`, `Fake Audio Input 2` and removed the hint.
+Five unit tests cover the capture lifecycle and the permission subscription; the
+release-path test fails if the observed-promise line is removed.
+
+Not provable here: a real browser's permission bubble, a real grant from the
+address bar's icon, and whether a dismissed prompt re-prompts on the next open.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What

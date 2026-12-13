@@ -160,6 +160,8 @@ export const en = {
   "mic.limit": ({ seconds }) => `Up to ${number(seconds)} s per take.`,
   "mic.limitReached": ({ seconds }) => `Stopped at the ${number(seconds)} s limit.`,
   "mic.asking": "Asking for microphone permission…",
+  "mic.waiting":
+    "This is taking longer than usual. Look for a permission prompt from the browser, or check the microphone icon in the address bar.",
   "mic.permissionHint": "Choosing an input microphone asks the browser for permission.",
   "mic.blocked": "The microphone is blocked for this site. Allow it from the microphone icon in the address bar.",
   "mic.ready": "The microphone is ready.",
@@ -657,6 +659,8 @@ export const ja: Record<MessageKey, Message> = {
   "mic.limit": ({ seconds }) => `1回の上限は ${number(seconds)} 秒です。`,
   "mic.limitReached": ({ seconds }) => `${number(seconds)} 秒の上限で停止しました。`,
   "mic.asking": "マイクの使用許可をたずねています…",
+  "mic.waiting":
+    "いつもより時間がかかっています。ブラウザの許可の確認が出ていないか、アドレスバーのマイクのアイコンを確認してください。",
   "mic.permissionHint": "入力マイクを選ぶと、ブラウザが使用の許可をたずねます。",
   "mic.blocked": "このサイトのマイクがブロックされています。アドレスバーのマイクのアイコンから許可してください。",
   "mic.ready": "マイクを使えます。",
