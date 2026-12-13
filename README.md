@@ -43,6 +43,8 @@ The default interface is Japanese. These steps name the English labels so the li
 17. Arm `Record` while the transport is playing to capture pad, keyboard, and MIDI hits; hits snap to the nearest 16th-note step. While Record is armed the app bar carries a red rule and the stage a ring, so the mode is visible from the pads. A pad with no sample records nothing and says so once.
 18. Click `Clear` to remove every step from the project pattern.
 
+To sample with a microphone instead of a file, open `設定とデータ` and use `入力マイク` → `マイクから録音` in the sample panel. The take is stored as a WAV on the selected pad, the chosen input is remembered, and the same notice and undo apply as for an imported file. Recording needs HTTPS or localhost, and the browser asks for microphone permission the first time. A take stops at 30 seconds.
+
 ## UI And Design System
 
 The interface uses Material 3 components from `@m3e/web` with the token palette in `src/styles/material-tokens.css`. The page follows the system light or dark scheme, uses the Material type scale and shape scale, and keeps a 390 x 844 layout free of document-level horizontal overflow. The pad surface and the step matrix stay native buttons because the component suite has no data-grid primitive; both use the same tokens, state layers, and focus rings as the rest of the page.

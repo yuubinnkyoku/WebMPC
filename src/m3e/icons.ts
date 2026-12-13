@@ -11,6 +11,7 @@ import "@m3e/icons/outlined/arrow_drop_down";
 import "@m3e/icons/outlined/fiber_manual_record";
 import "@m3e/icons/outlined/graphic_eq";
 import "@m3e/icons/outlined/lock";
+import "@m3e/icons/outlined/mic";
 import "@m3e/icons/outlined/play_arrow";
 import "@m3e/icons/outlined/refresh";
 import "@m3e/icons/outlined/stop";

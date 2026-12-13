@@ -923,6 +923,31 @@ m3e-button-segment {
   letter-spacing: var(--md-sys-typescale-body-medium-tracking);
 }
 
+/* Recording sits beside the import buttons because it produces the same thing:
+   a sample in the library. The picker takes the full width — microphone names
+   are long, and truncating the one being chosen is the opposite of helpful. */
+.mic-recorder {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* The elapsed time counts every 100 ms; tabular figures keep it from jittering
+   and the line keeps its height so the buttons below do not move. */
+.mic-status {
+  min-height: 1.4em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A failure from the panel is stated in the panel. The settings drawer paints
+   above the app's error banner (measured: the drawer container hit-tests on top
+   of it), so a refused microphone permission would be invisible exactly where
+   it was caused. */
+.mic-error {
+  color: var(--md-sys-color-error);
+}
+
 /* The engine state on the empty screen. The verbs live in the app bar on every
    screen; only the state belongs in the invitation. */
 .audio-status-line {

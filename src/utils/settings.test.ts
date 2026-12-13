@@ -3,6 +3,7 @@ import {
   defaultUserSettings,
   normalizeLanguage,
   normalizeMasterGain,
+  normalizeMicDeviceId,
   normalizeUserSettings
 } from "./settings";
 
@@ -31,5 +32,21 @@ describe("settings utilities", () => {
     expect(normalizeUserSettings({ masterGain: 0.5, language: "ja" })).toEqual({ masterGain: 0.5, language: "ja" });
     expect(normalizeUserSettings({ masterGain: Number.POSITIVE_INFINITY })).toEqual(defaultUserSettings);
     expect(normalizeUserSettings(undefined)).toEqual(defaultUserSettings);
+  });
+
+  it("keeps the remembered microphone and drops an empty one", () => {
+    expect(normalizeMicDeviceId("mic-abc")).toBe("mic-abc");
+    expect(normalizeMicDeviceId("")).toBeUndefined();
+    expect(normalizeMicDeviceId("   ")).toBeUndefined();
+    expect(normalizeMicDeviceId(42)).toBeUndefined();
+    expect(normalizeUserSettings({ masterGain: 0.5, micDeviceId: "mic-abc" })).toEqual({
+      masterGain: 0.5,
+      language: "auto",
+      micDeviceId: "mic-abc"
+    });
+    expect(normalizeUserSettings({ masterGain: 0.5, micDeviceId: "" })).toEqual({
+      masterGain: 0.5,
+      language: "auto"
+    });
   });
 });

@@ -1151,6 +1151,57 @@ visible. The four single-pane sizes that were already taller than the window
 (320 × 568 = 779, 360 × 640 = 735, 600 × 600 = 798, 900 × 600 = 656) are
 unchanged.
 
+## Microphone capture (2026-12-13)
+
+A sampler that can only read files is not a sampler on a desk with a microphone
+on it. The capture lives in the sample panel, next to `サンプルを読み込む`,
+because it produces the same thing those buttons do — a sample in the library —
+and the third door must not describe its result differently from the other two:
+it reuses `intakeSampleFile`, `assignSampleToPad`, and `buildImportNotice`, so a
+take that lands on an occupied pad says the previous sound was replaced and
+offers `元に戻す`.
+
+Decisions:
+
+- **The device is a setting, not a per-take question.** `UserSettings` remembers
+  `micDeviceId`; the picker sits above the button instead of inside a browser
+  dialog. `既定のマイク` is always the first option, because that is what an
+  unconfigured browser does anyway.
+- **Processing off.** `echoCancellation`, `noiseSuppression`, and
+  `autoGainControl` are disabled: they subtract the content of a hi-hat and
+  flatten the dynamics of a drum take. The cost is that room noise stays, which
+  is the right trade for a sampler.
+- **The take is a WAV.** MediaRecorder's WebM/Opus (MP4/AAC on Safari) is decoded
+  in an `OfflineAudioContext` and re-encoded as 16-bit PCM, so the library never
+  holds a container the trim, export, and worklet paths were not checked against.
+- **30 s per take, 50 ms minimum.** The first keeps a forgotten recording from
+  becoming a quota problem; the second turns a stray tap into
+  `録音が短すぎるため保存しませんでした` instead of an unplayable 8 ms file.
+- **A vanished device falls back and says so.** `planMicStart` only abandons a
+  saved id once the browser is naming real devices; before permission,
+  `enumerateDevices` reports one input with an empty id, and throwing away a
+  working choice there would make the setting look broken on every fresh session.
+- **Closing the drawer mid-take files the take.** The audio belongs to the user,
+  so an unmounting panel stops the recorder and finishes the import instead of
+  discarding it.
+
+Measured on the production build with Chromium's fake capture device (26 checks,
+no failures): the chosen id reaches `getUserMedia` as `{ exact: 'mic-usb' }` with
+all three processing switches false; a 1.38 s take stores 243 472 B of RIFF/WAVE
+and reports 1 380 ms; the pad reads `マイク 1.wav`; a reload keeps the chosen
+input; a forced `OverconstrainedError` falls back to the default, clears the
+preference, and still stores `マイク 2.wav`; the stored file decodes in the
+engine with no error banner; 390 × 844 and 320 × 568 keep their document size
+(the latter still 779 px tall, as before this feature).
+
+A failure is stated where it happens rather than in the app banner: measured
+with `NotAllowedError`, the app banner was hit-tested *under* the drawer
+container, so a refused permission would have been invisible in the very panel
+that caused it. The microphone block now carries its own `role="alert"` line
+(268 × 69 px at 390 px, on top, cleared on the next attempt), and the banner
+stays for failures raised when the panel is gone — the take that finishes after
+the drawer closes.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
@@ -1170,3 +1221,5 @@ remains is a data-model or product question rather than placement:
 - **A pad in another bank still flashes where it cannot be seen.** A note that plays a pad outside the visible bank produces sound and a status count but no visible mark on the bank control, so it is easy to attribute the sound to the pad in front of you. The note handler now lives with the project, so the fix is a bank-level cue, not a plumbing problem.
 - **A step still cannot be longer than one step.** `lengthSteps` is written as 1 by both the toggle and the recorder and no control sets it, while the scheduler drops the gate entirely for the 64 default one-shot pads. Velocity is shown and can be set in four levels, and it is announced as velocity rather than as the bar's fill. A tie handle and a sustained-pad default are a feature, not a placement decision.
 - **Creating a duplicate project name is silent.** `snackbar.projectExists` is defined and referenced nowhere.
+- **The microphone has no meter and no input gain.** A take is whatever the browser delivered at the level the system set: there is no level meter to set it by, no gain before the WAV, and no mono/stereo choice. The 30 s cap and the 50 ms floor are the only bounds. A meter needs the capture graph to expose its peak, which is a second AudioWorklet, not a placement decision.
+- **Only the microphone states its failures inside the drawer.** `.error-region` hit-tests under `.settings-drawer-container`, so every banner raised while the drawer is open is invisible: the sample import, sample delete, sync, and MIDI-learn paths still rely on it. The choices are a banner above the modal layer (which would then cover the drawer's first card) or an error line owned by each control — a per-panel decision, not a z-index.

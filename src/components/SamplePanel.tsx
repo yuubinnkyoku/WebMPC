@@ -15,6 +15,7 @@ import { buildPadResetPatch, getModifiedPadParameters, snapshotPadParameters } f
 import { getSampleUsage, summarizeSampleLibrary } from "../utils/sampleUsage";
 import { formatSampleName } from "../utils/sampleLoadMessage";
 import { PanelHeader } from "./PanelHeader";
+import { MicRecorder } from "./MicRecorder";
 import { buildImportNotice } from "./sampleImportNotice";
 import { copyPadSound, pastePadSound } from "./padSoundTransfer";
 
@@ -352,6 +353,11 @@ export function SamplePanel({ projectId, pads, samples, onRefresh }: Props) {
               }}
             />
           </div>
+          {/* The microphone is the third way to get a sound into a pad, after the
+              file picker and the drop. It sits with them, not in a separate
+              screen, and the input device is chosen here rather than in a
+              browser dialog nobody opens. */}
+          <MicRecorder projectId={projectId} pad={pad} samples={samples} onRefresh={() => onRefresh()} />
           <SelectField
             label={t("sample.assigned")}
             selectRef={sampleSelect}

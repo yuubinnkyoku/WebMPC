@@ -7,7 +7,7 @@ import { normalizeBank } from "../utils/banks";
 import { prependMidiMessage } from "../utils/midiHistory";
 import type { PadParameter } from "../utils/padDefaults";
 import type { PadSound } from "../utils/padSound";
-import { defaultUserSettings, normalizeMasterGain, normalizeUserSettings, type UserSettings } from "../utils/settings";
+import { defaultUserSettings, normalizeMasterGain, normalizeMicDeviceId, normalizeUserSettings, type UserSettings } from "../utils/settings";
 
 function isPadIndex(value: unknown): boolean {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < 16;
@@ -80,6 +80,7 @@ type AppState = {
   setSync: (sync: SyncViewState) => void;
   setMasterGain: (masterGain: number) => void;
   setLanguage: (language: LanguagePreference) => void;
+  setMicDeviceId: (deviceId?: string) => void;
   flashPad: (bank: Bank, padIndex: number) => void;
   setPadClipboard: (clipboard?: { sound: PadSound; label: string }) => void;
   setError: (error?: AppError) => void;
@@ -120,6 +121,15 @@ export const useAppStore = create<AppState>()(
     set((state) => ({ settings: { ...state.settings, masterGain: normalizeMasterGain(masterGain) } })),
   setLanguage: (language) =>
     set((state) => ({ settings: { ...state.settings, language } })),
+  setMicDeviceId: (deviceId) =>
+    set((state) => {
+      // A merge patch cannot express "no choice any more": the key has to go,
+      // otherwise the normaliser would keep reading a stale device id back.
+      const micDeviceId = normalizeMicDeviceId(deviceId);
+      const settings: UserSettings = { ...state.settings };
+      delete settings.micDeviceId;
+      return { settings: micDeviceId ? { ...settings, micDeviceId } : settings };
+    }),
   setPadClipboard: (clipboard) => set({ padClipboard: clipboard }),
   flashPad: (bank, padIndex) => {
     const key = `${bank}:${padIndex}`;

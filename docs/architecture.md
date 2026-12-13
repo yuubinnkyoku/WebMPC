@@ -137,6 +137,16 @@ The Docker frontend uses `/pb` as its default PocketBase base URL. nginx removes
 
 `src/utils/droppedFiles.ts` classifies a dropped file by name and type only: `.json` is a project candidate (validated by the importer), audio by type or extension, everything else is unsupported and named in the error.
 
+## Microphone capture
+
+`src/services/micRecorder.ts` is the third way a sample enters a project, and it reuses `sampleIntake.ts` after the audio is a file:
+
+- `getUserMedia` runs with `echoCancellation`, `noiseSuppression`, and `autoGainControl` off. A sampler has to keep what the microphone heard; the browser's speech processing removes exactly the sustained noise a hi-hat is made of and rides the level of a drum take.
+- The stream goes to `MediaRecorder` (Opus in WebM on Chrome, AAC in MP4 on Safari, whichever `isTypeSupported` admits first). The container is temporary: `OfflineAudioContext.decodeAudioData` turns it into channel data, and `src/utils/wav.ts` writes 16-bit PCM WAV, so a recording is stored exactly like an imported file and its length comes from the samples rather than from a container header.
+- The decoded length also decides the outcome: under 50 ms is a button press, not a take, and is rejected before any row is written.
+- The chosen device lives in `UserSettings.micDeviceId` (`src/utils/settings.ts`), persisted with the rest of the settings in `webmpc-settings`. `src/utils/micInputs.ts` decides whether that id still exists: before the origin holds permission, `enumerateDevices` reports one input with an empty id and no label, so a saved id is only abandoned once the browser is naming real devices. When it is gone, the default input is opened, the preference is cleared, and the notice says so.
+- Nothing here starts the playback engine: decoding uses an `OfflineAudioContext`, so a recording can be made before `Start audio`, and the pad plays the take once audio is running.
+
 ## PWA Layer
 
 `vite.config.ts` configures Vite PWA with an app manifest rooted at `/` and auto-updating service worker registration. The generated precache includes the public `sample-worklet.js` asset so installed/offline Chrome sessions can still load the AudioWorklet script.

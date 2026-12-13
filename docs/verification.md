@@ -25,6 +25,7 @@ Current automated test coverage includes:
 - project name normalization for local edits and imported bundles
 - project metadata updates based on the stored version, stale-caller version progression, immutable/sync-owned field preservation, and no-op project save detection
 - valid PCM WAV metadata and blob persistence in fake IndexedDB, including RIFF/WAVE markers after reopening
+- 16-bit PCM WAV encoding (header fields, stereo interleaving, clipping, and decoded length), microphone device planning (saved device present, gone, or unlisted before permission), recording-name numbering, DOMException-to-message mapping, and `micDeviceId` normalization
 - missing-parent project, pad, sample, and sync-metadata update rejection; immutable pad position enforcement; cross-project sample assignment rejection; replacement-bundle pad/sample/MIDI mapping validation; cross-project/cross-mapping ID ownership protection; sample Blob size and SHA-256 content matching; and transactional rollback of failed project-bundle replacement writes
 - project, pad assignment, and sample blob persistence after reopening IndexedDB
 - project deletion and sample deletion cleanup paths
@@ -250,6 +251,22 @@ These require Windows Chrome, speakers or headphones, and an MPD218 or another U
    and that the browser did not navigate away from the app.
 8. Select two files in the sample picker at once: confirm both are stored, the first is assigned
    to the selected pad, and the notice states the count.
+
+## Microphone Recording Checks
+
+Run against the production build with Chromium's fake capture device (`--use-fake-device-for-media-stream`) plus a wrapped `enumerateDevices` that adds two named inputs. Measured 2026-12-13:
+
+1. Open `設定とデータ` → sample panel: confirm `入力マイク` lists `既定のマイク` and every audio input, and that the device names appear only after permission (before it, the list holds the default alone and the panel says the browser will ask).
+2. Choose a named input, press `マイクから録音`, and read the console: `getUserMedia` must receive `deviceId: { exact: <chosen id> }` with `echoCancellation`, `noiseSuppression`, and `autoGainControl` all `false` (measured: one call, `mic-usb`).
+3. Confirm the status line counts seconds, that `停止してパッドに置く` ends the take, and that the snackbar names the file. Measured: `録音中 1 / 30 秒` → `「マイク 1.wav」を読み込みました`; the row reads `マイク 1.wav · 1.38s · 237.8 KB · A1 で使用`; the stored blob starts with `RIFF` and is `audio/wav` (243 472 B).
+4. Reload and reopen the panel: confirm the picker still shows the chosen input (measured: `mic-usb` after reload).
+5. Make the chosen input fail with `OverconstrainedError`, then press record: confirm the default input is opened, the picker returns to `既定のマイク`, and the notice reads `保存していたマイクが見つからないため、既定のマイクを使います。`; the take is still stored in order (`マイク 2.wav`).
+6. Press `オーディオを開始`, then play the recorded pad: confirm no error banner appears (the stored WAV decodes in the engine).
+7. At 390 × 844 and 320 × 568 with the drawer open: confirm the document does not exceed the viewport, the block has no horizontal overflow, and the button label is not clipped (measured: 390 × 844 = 390 × 844, 320 × 568 = 320 × 779 as before this feature).
+8. Refuse the microphone (or force `NotAllowedError`): confirm the sentence `マイクの使用が許可されていません…` appears *inside* the panel, under the button, is hit-tested on top of the drawer, and that no app banner is left behind it. Repeat with `NotFoundError`: `マイクが見つかりません…`. Pressing record again clears the sentence while the next attempt runs (measured: 268 × 69 px at 390 px, `errorIsOnTop` true, banner absent, retry recorded `マイク 1.wav`).
+9. Start a take, step to the next pad with the panel's arrows, then stop: confirm the audio lands on the pad that was selected when recording started, and that the panel returns to that pad (measured: take on A1, panel back on A1 with `マイク 1.wav`, A2 still empty).
+
+Automated checks cannot prove what is actually captured: listen to a take from the real microphone you selected.
 
 ## Sample Inventory Checks
 
