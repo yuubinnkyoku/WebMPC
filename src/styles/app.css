@@ -384,14 +384,15 @@ m3e-button-segment {
 /* The pane switch only exists where the two panels cannot share the screen.
    A 390 px window holds a 356 px pad surface and no step row at all: the grid
    began 691 px down a 1 868 px document, so the pattern was a scroll away from
-   the pads that write into it. Below 1 280 px the stage shows one pane at a time
+   the pads that write into it. Below 1 024 px the stage shows one pane at a time
    and both are one tap apart; record, play, and stop stay in the app bar, so
-   switching panes never takes the transport away. From 1 280 px up both panels
-   are on screen, and the switch leaves the tab order with them because it is
-   display:none rather than visibility:hidden. The two breakpoints are the same
-   number because 1 280 px is where the pads and the pattern start sharing the
-   screen: between 900 px and 1 279 px the panels only stack, and a stacked
-   pattern had no step row on screen at 1 024 x 768. */
+   switching panes never takes the transport away. From 1 024 px up both panels
+   are on screen: 396 px of pads leave 580 px of pattern at 1 024, which is sixteen
+   26 px steps after the 64 px label gutter. The breakpoint used to be 1 280,
+   chosen when the stage also carried the sample card; once that moved to the
+   drawer, a 1 265 px window (a 1 280 px window less a scrollbar, or any 1080p
+   screen at 150 %) hid the whole pattern behind a switch and left a 396 px card
+   beside 870 px of nothing. */
 .stage-pane-switch {
   display: flex;
   align-items: center;
@@ -406,13 +407,13 @@ m3e-button-segment {
   font-weight: var(--md-sys-typescale-label-large-weight);
 }
 
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .stage-pane-switch {
     display: none;
   }
 }
 
-@media (max-width: 1279px) {
+@media (max-width: 1023px) {
   /* "13 なし" fits a 64 px gutter at label-medium, and the 32 px it returns to
      the grid is a whole extra step column on a 390 px screen. */
   .sequence-scroll {
@@ -1307,6 +1308,13 @@ m3e-snackbar.snackbar-actionable {
   font-weight: var(--md-sys-typescale-body-small-weight);
   line-height: var(--md-sys-typescale-body-small-line-height);
   letter-spacing: var(--md-sys-typescale-body-small-tracking);
+  /* "MIDI 未設定" is 4 px wider than a 65 px line at an 85 px pad: it wrapped to
+     a second line that the pad's own overflow cut in half, leaving a row of
+     dots under the pad. The label is now "MIDI なし", and the line ellipsises
+     instead of wrapping if a translation is longer still. */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pad.active .pad-note {
@@ -1731,7 +1739,7 @@ m3e-button.recording m3e-icon {
    no desktop height fits that below an 84 px app bar. 32 px still clears the
    24 px minimum for a dense matrix, and only applies where a pointer is the
    likely input; the phone layout below 1 240 px keeps 48 px rows. */
-@media (min-width: 1280px) {
+@media (min-width: 1024px) {
   .stage {
     /* A fixed pad column, not a dvh-derived one: the matrix beside it is the
        part that has to be measurable, and a window 200 px taller used to widen
@@ -1783,6 +1791,48 @@ m3e-button.recording m3e-icon {
      scrolls inside the card only on a window too short for sixteen rows. */
   .sequence-scroll {
     max-height: max(240px, calc(100dvh - 257px));
+  }
+}
+
+/* 1 024-1 279 px: sixteen steps share 580-836 px with the pads, so the column
+   floor drops from 40 px to 24 px — the target-size minimum — and 1fr hands the
+   rest to the cells. At 1 024 the cells measure 26 px, and all sixteen fit
+   without the scroller's own horizontal scroll. */
+@media (min-width: 1024px) and (max-width: 1279px) {
+  .stage {
+    --sequence-step-min: 24px;
+  }
+
+  /* The card's own top is 224 px down a 1 280 px window but 247 px down a
+     1 024 px one, because the status line wraps to two lines there. The 350 px
+     the row formula subtracts was measured for the wider case, so the narrow
+     band left the document 19 px taller than the window at 1 024 x 768 and
+     1 100 x 800: sixteen 26 px rows plus the number row came to 507 px where
+     489 px were left. 400 px is that measured chrome with the wrapped line. */
+  .sequence-cell {
+    min-height: clamp(var(--md-sys-measurement-space300), calc((100dvh - 400px) / 16), var(--md-sys-measurement-space400));
+  }
+}
+
+/* 900-1 023 px still shows one pane at a time, and the two-column stage above
+   had no second column to fill: a 396 px pad card sat at the left of a 900 px
+   row with 470 px of nothing beside it. The pane takes the width here, and the
+   pad card keeps a 520 px cap so four pads do not become 210 px squares. */
+@media (min-width: 900px) and (max-width: 1023px) {
+  .stage {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stage > .stage-pads {
+    justify-self: center;
+    /* 396 px, the width the pads already use, so centring does not enlarge them
+       into a 645 px card on a 600 px window. */
+    width: min(396px, 100%);
+  }
+
+  .stage > .sequence-panel {
+    grid-column: 1;
+    grid-row: 2;
   }
 }
 

@@ -1126,6 +1126,31 @@ space lengthened the document.
 | The card takes the half of the screen the pad is not in | Centred, a 140 px card covered the middle two pad rows at 390 × 844 — it hid the outline it had just added. `dropCardAnchor` (unit-tested) puts the card at the far edge, and the top edge starts below the app bar so the card never sits on the bar. Below 560 px of height the card drops its hint line (140 → 89 px); at 844 × 390 the card and the 35 px outline overlapped by 6 px before this and by 0 after (19 px clear). Measured overlap between card and target outline: 0 px² in all 64 pad/viewport combinations, with both anchors used wherever pads occupy both halves. |
 | An error banner takes its space from the stage, not from the page | The banner is deliberately in flow — round 3 chose that over overlaying the field that failed — but reserving it lengthened the document: 390 × 844 → 861, 1 280 × 900 → 957, so the pattern card's bottom left the screen and the page scrolled. While an error is shown the shell keeps `100dvh` and `.app-body` becomes the scroll container. Measured with an unreadable drop at five sizes: document = viewport at 390 × 844 (844), 768 × 1024 (1 024), 1 280 × 900 (900), 844 × 390 (390) and 360 × 640 (640); the body scrolls internally (390 × 844: 653 / 670; 1 280 × 900: 737 / 793), the 40 px dismiss button stays in view, and the last pad is reachable after one scroll. Dismissing restores the previous model, including the unchanged 779 px at 320 × 568. |
 
+## Stage breakpoint (2026-12-13): the pattern was missing on a 1 280 px window
+
+Reported from a real window: a lone 396 px pad card at the left, the pane switch
+above it, and the right two thirds of the screen empty. The pattern was not
+below the fold — it was `display: none`.
+
+| Decision | Why |
+| --- | --- |
+| The two-pane stage starts at 1 024 px, not 1 280 | 1 280 was chosen when the sample card still shared the stage and needed a second column. Once that moved to the drawer the threshold guarded nothing, but any window a scrollbar or 150 % scaling pulls below 1 280 — a 1 280 px window reports 1 265 with a scrollbar, a 1 920 × 1 080 screen at 150 % reports 1 280 and any DevTools panel drops it again — hid the whole pattern behind a switch and left a 396 px card beside 870 px of nothing. Measured at 1 279 × 761: switch `flex`, `.sequence-panel` `display: none`, stage columns `396px 835px`, document 761 px with 835 px of it empty. |
+| The narrow band gives the steps a 24 px floor and its own row height | 396 px of pads leave 580 px of pattern at 1 024 px: 26 px cells after the 64 px label gutter, all sixteen visible with no horizontal scroll (measured 26 × 24 px). The row formula keeps subtracting 400 px in this band instead of 350 px, because the status line wraps to two lines below ~1 130 px and the card starts at 247 px rather than 224 px: at 1 024 × 768 the old constant left the document 19 px taller than the window (787 vs 768). |
+| One pane at a time still owns its width | Between 900 px and 1 023 px the stage is one column and the pad card is centred at its usual 396 px, instead of sitting at the left of a 900 px row with 470 px of nothing beside it. The card keeps 396 px rather than growing, so the pads keep their 85 px and a 600 px-tall window does not get a taller card than before. |
+
+| A pad with no MIDI note fits its own line | 「MIDI 未設定」 measures 65 px against the 59 px content box of an 85 px pad: it wrapped to a second line the pad's overflow cut in half, leaving a row of dots under `1`. The label is 「MIDI なし」 (48 px) and `.pad-note` now ellipsises instead of wrapping if a longer translation arrives. Measured at 85 px and 77 px pads: 48 and 44 px inside 59 px. |
+
+Measured after the change (production build, Service Worker blocked, 21 sizes ×
+light/dark = 42 configurations, including 844 × 390, 1 024 × 560 and 1 280 × 600):
+0 problems. From 1 024 px up the switch is hidden, both panels are visible, the
+step cells are at least 24 × 24 px, and the document equals the viewport at
+1 024 × 768, 1 024 × 560, 1 100 × 800, 1 200 × 800, 1 265 × 740, 1 279 × 761,
+1 280 × 600, 1 280 × 800, 1 366 × 768, 1 440 × 900, 1 920 × 1 080 and
+2 560 × 1 440. Below 1 024 px the switch is shown and exactly one panel is
+visible. The four single-pane sizes that were already taller than the window
+(320 × 568 = 779, 360 × 640 = 735, 600 × 600 = 798, 900 × 600 = 656) are
+unchanged.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What

@@ -158,8 +158,8 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
     <main className="editor" id="main" tabIndex={-1}>
       {/* A 390 px window holds a 356 px pad surface and nothing else: the step
           grid started 691 px down the page and no step row was on the first
-          screen. Below 900 px the instrument and the pattern take turns, one tap
-          apart, instead of stacking into a 1 868 px document. The switch is
+          screen. Below 1 024 px the instrument and the pattern take turns, one
+          tap apart, instead of stacking into a 1 868 px document. The switch is
           hidden once both fit side by side, so it never adds a control to the
           desktop stage that already shows everything. */}
       <div className="stage-pane-switch">

@@ -589,7 +589,7 @@ export const ja: Record<MessageKey, Message> = {
   "error.pad.projectMismatch": "パッドはこのプロジェクトのものではありません。",
 
   "pad.sample.empty": "なし",
-  "pad.midi.none": "MIDI 未設定",
+  "pad.midi.none": "MIDI なし",
   "pad.midi.number": ({ note }) => `MIDI ${note}`,
   "pad.aria": ({ pad, sample, midi, shortcut, level }) =>
     `パッド ${text(pad)}、${text(sample)}、${text(midi)}${

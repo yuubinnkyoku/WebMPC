@@ -60,7 +60,7 @@ describe("translate", () => {
   it("switches the module-level locale used by services", () => {
     setActiveLocale("ja");
     expect(getActiveLocale()).toBe("ja");
-    expect(t("pad.midi.none")).toBe("MIDI 未設定");
+    expect(t("pad.midi.none")).toBe("MIDI なし");
     setActiveLocale("en");
     expect(t("pad.midi.none")).toBe("No MIDI");
   });
