@@ -33,3 +33,14 @@ export function partitionDroppedFiles(files: File[]): DroppedFilePartition {
   }
   return partition;
 }
+
+/**
+ * Which edge of the screen the drop card moves to.
+ *
+ * The card was centred, so on a phone it covered the middle two pad rows, and
+ * the outline of the pad under the pointer — the thing it exists to show — sat
+ * behind it. It now takes the half of the screen the pad is not in.
+ */
+export function dropCardAnchor(padTop: number, padBottom: number, viewportHeight: number): "top" | "bottom" {
+  return (padTop + padBottom) / 2 < viewportHeight / 2 ? "bottom" : "top";
+}

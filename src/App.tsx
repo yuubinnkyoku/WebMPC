@@ -258,7 +258,7 @@ export default function App() {
   }, [refresh, setError, t]);
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" data-error={error ? "true" : undefined}>
       <a className="skip-link" href="#main">
         {t("app.skipToContent")}
       </a>

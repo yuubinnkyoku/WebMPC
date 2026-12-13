@@ -1112,6 +1112,20 @@ Entry chunk 1 023.82 kB / 248.07 kB gzip (round 26: 1 010.28 / 244.40) with the
 bundle parser split into its own 7.44 kB chunk and the intake pipeline loaded on
 demand from the drop handler.
 
+## Intake affordance follow-up (2026-12-13): show the pad the sentence names
+
+Round 27 taught the app to accept a drop and wrote a sentence about it —
+「音声はポインタの下のパッドへ」 — while the picture showed no pad. Looking at the
+round-27 screenshots to answer "how did the UI change turn out" found the gap, and
+measuring the error state found a second one: the banner that reserves its own
+space lengthened the document.
+
+| Decision | Why |
+| --- | --- |
+| The drop overlay outlines the pad it will fill and names it | The scrim dimmed every pad by 40 % and the card sat in the middle of the pattern grid, so nothing on screen answered "which pad". `useFileDrop` now follows `elementFromPoint` and reports the pad under the pointer; `DropOverlay` draws a 3 px primary outline with a 28 % halo at that pad's measured box, above the scrim, and the card reads 「パッド A6 に読み込む」 with 「離すとこのパッドの音を置き換えます · 元に戻せます」. Measured: for all 16 pads at 390 × 844, 844 × 390, 768 × 1024 and 1 280 × 900 the outline hit-tests back to the same pad (64/64); the outline box equals the pad box exactly (390 × 844: 116, 430, 77 × 104; 1 280 × 900: 33, 431.5, 84.5 square); over the pattern grid the outline disappears and the title reverts to 「ドロップして読み込む」. A real 300 ms WAV dropped on the sixth pad still landed: `A6 = drop-test.wav`, 「「drop-test.wav」を読み込みました」, document 900 px. |
+| The card takes the half of the screen the pad is not in | Centred, a 140 px card covered the middle two pad rows at 390 × 844 — it hid the outline it had just added. `dropCardAnchor` (unit-tested) puts the card at the far edge, and the top edge starts below the app bar so the card never sits on the bar. Below 560 px of height the card drops its hint line (140 → 89 px); at 844 × 390 the card and the 35 px outline overlapped by 6 px before this and by 0 after (19 px clear). Measured overlap between card and target outline: 0 px² in all 64 pad/viewport combinations, with both anchors used wherever pads occupy both halves. |
+| An error banner takes its space from the stage, not from the page | The banner is deliberately in flow — round 3 chose that over overlaying the field that failed — but reserving it lengthened the document: 390 × 844 → 861, 1 280 × 900 → 957, so the pattern card's bottom left the screen and the page scrolled. While an error is shown the shell keeps `100dvh` and `.app-body` becomes the scroll container. Measured with an unreadable drop at five sizes: document = viewport at 390 × 844 (844), 768 × 1024 (1 024), 1 280 × 900 (900), 844 × 390 (390) and 360 × 640 (640); the body scrolls internally (390 × 844: 653 / 670; 1 280 × 900: 737 / 793), the 40 px dismiss button stays in view, and the last pad is reachable after one scroll. Dismissing restores the previous model, including the unchanged 779 px at 320 × 568. |
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What

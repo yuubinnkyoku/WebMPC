@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { toAppError } from "../i18n/translate";
 import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
-import { partitionDroppedFiles } from "../utils/droppedFiles";
+import { dropCardAnchor, partitionDroppedFiles } from "../utils/droppedFiles";
 import { formatSampleName } from "../utils/sampleLoadMessage";
 import { buildImportNotice } from "./sampleImportNotice";
 
@@ -15,11 +15,21 @@ type Args = {
 
 const hasFiles = (event: DragEvent): boolean => Array.from(event.dataTransfer?.types ?? []).includes("Files");
 
+export type DropTarget = {
+  /** `A1`, `B7`… the pad the file will land on. */
+  label: string;
+  /** Where that pad sits on screen, so the overlay can outline it above the scrim. */
+  rect: { x: number; y: number; width: number; height: number };
+  /** Which edge of the screen the card moves to, away from the outlined pad. */
+  anchor: "top" | "bottom";
+};
+
 /** The pad under the pointer, so a drop lands where the file was let go. */
-function padUnderPointer(event: DragEvent): number | undefined {
+function padUnderPointer(event: DragEvent): { index: number; element: HTMLElement } | undefined {
   const target = document.elementFromPoint(event.clientX, event.clientY);
-  const index = target?.closest?.<HTMLElement>("[data-pad-index]")?.dataset.padIndex;
-  return index === undefined ? undefined : Number(index);
+  const element = target?.closest?.<HTMLElement>("[data-pad-index]");
+  const index = element?.dataset.padIndex;
+  return index === undefined || !element ? undefined : { index: Number(index), element };
 }
 
 /**
@@ -33,6 +43,13 @@ function padUnderPointer(event: DragEvent): number | undefined {
  */
 export function useFileDrop({ project, pads, samples, onRefresh }: Args) {
   const [dragging, setDragging] = useState(false);
+  // The overlay said "audio lands on the pad under the pointer" while showing
+  // nothing about which pad that was: at 40 % scrim the surface underneath is
+  // dimmed, and the card sits in the middle of the pattern grid, away from the
+  // pads. The pad under the pointer is outlined above the scrim and named in the
+  // card, so the sentence and the picture agree before the file is let go.
+  const [dropTarget, setDropTarget] = useState<DropTarget | undefined>(undefined);
+  const targetPadIndex = useRef<number | undefined>(undefined);
   const setError = useAppStore((state) => state.setError);
   const showNotice = useAppStore((state) => state.showNotice);
   const selectedPadIndex = useAppStore((state) => state.selectedPadIndex);
@@ -126,31 +143,61 @@ export function useFileDrop({ project, pads, samples, onRefresh }: Args) {
       if (notice) showNotice(notice);
     }
 
+    function clearTarget() {
+      targetPadIndex.current = undefined;
+      setDropTarget(undefined);
+    }
+    /** Follow the pointer, re-rendering only when the pad under it changes. */
+    function trackTarget(event: DragEvent) {
+      const under = padUnderPointer(event);
+      if ((under?.index ?? undefined) === targetPadIndex.current) return;
+      targetPadIndex.current = under?.index;
+      const bank = latest.current.selectedBank;
+      const rect = under?.element.getBoundingClientRect();
+      setDropTarget(
+        under && rect
+          ? {
+              label: `${bank}${under.index + 1}`,
+              rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+              // Put the card on the far side of the pad: a centred card sat on top
+              // of the middle two rows on a phone and hid the very outline it had
+              // just added.
+              anchor: dropCardAnchor(rect.y, rect.bottom, window.innerHeight)
+            }
+          : undefined
+      );
+    }
     function onDragEnter(event: DragEvent) {
       if (!hasFiles(event)) return;
       event.preventDefault();
       depth += 1;
       setDragging(true);
+      trackTarget(event);
     }
     function onDragOver(event: DragEvent) {
       if (!hasFiles(event)) return;
       // Without this the browser takes the drop and opens the file.
       event.preventDefault();
       if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+      trackTarget(event);
     }
     function onDragLeave(event: DragEvent) {
       if (!hasFiles(event)) return;
       depth = Math.max(0, depth - 1);
-      if (depth === 0) setDragging(false);
+      if (depth === 0) {
+        setDragging(false);
+        clearTarget();
+      }
     }
     function onDrop(event: DragEvent) {
       if (!hasFiles(event)) return;
       event.preventDefault();
       depth = 0;
       setDragging(false);
+      clearTarget();
       const files = Array.from(event.dataTransfer?.files ?? []);
       if (files.length === 0) return;
-      const target = padUnderPointer(event);
+      const target = padUnderPointer(event)?.index;
       void readDroppedFiles(files, target);
     }
 
@@ -166,5 +213,5 @@ export function useFileDrop({ project, pads, samples, onRefresh }: Args) {
     };
   }, [setError, setSelectedPadIndex, showNotice]);
 
-  return { dragging };
+  return { dragging, dropTarget };
 }

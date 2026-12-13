@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifyDroppedFile, partitionDroppedFiles } from "./droppedFiles";
+import { classifyDroppedFile, dropCardAnchor, partitionDroppedFiles } from "./droppedFiles";
 
 describe("classifyDroppedFile", () => {
   it("treats a project bundle as a project, whatever the extension case", () => {
@@ -38,5 +38,19 @@ describe("partitionDroppedFiles", () => {
 
   it("returns empty lists for an empty drop", () => {
     expect(partitionDroppedFiles([])).toEqual({ projects: [], audio: [], unsupported: [] });
+  });
+});
+
+describe("dropCardAnchor", () => {
+  it("moves the card to the bottom half when the pad is in the top half", () => {
+    expect(dropCardAnchor(120, 200, 800)).toBe("bottom");
+  });
+
+  it("moves the card to the top half when the pad is in the bottom half", () => {
+    expect(dropCardAnchor(500, 580, 800)).toBe("top");
+  });
+
+  it("picks the top for a pad centred in the viewport, so the card never sits on it", () => {
+    expect(dropCardAnchor(370, 430, 800)).toBe("top");
   });
 });

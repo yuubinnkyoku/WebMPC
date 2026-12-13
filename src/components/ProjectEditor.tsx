@@ -7,6 +7,7 @@ import { useAppStore } from "../store/useAppStore";
 import type { Pad, Project, Sample } from "../types/models";
 import { formatSampleLoadFailureMessage } from "../utils/sampleLoadMessage";
 import { useMediaQuery } from "../utils/useMediaQuery";
+import { DropOverlay } from "./DropOverlay";
 import { PadGrid } from "./PadGrid";
 import { ProjectImportButton } from "./ProjectImportButton";
 import { useFocusContinuity } from "./useFocusContinuity";
@@ -47,7 +48,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
   useMidiInput({ projectId: project?.id ?? "", pads, onRefresh });
   // Files arrive by drop as well as by picker; the window has to answer even
   // before a project exists, or the browser opens the file and leaves the app.
-  const { dragging } = useFileDrop({ project, pads, samples, onRefresh });
+  const { dragging, dropTarget } = useFileDrop({ project, pads, samples, onRefresh });
   const samplesRef = useRef(samples);
   const raisedAudioError = useRef(false);
   const onRefreshRef = useRef(onRefresh);
@@ -148,15 +149,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
             </div>
           </div>
         </m3e-card>
-      {dragging ? (
-        <div className="drop-overlay" aria-hidden="true">
-          <div className="drop-card">
-            <m3e-icon name="upload"></m3e-icon>
-            <strong>{t("drop.title")}</strong>
-            <span>{t("drop.hint")}</span>
-          </div>
-        </div>
-      ) : null}
+      {dragging ? <DropOverlay target={dropTarget} /> : null}
       </main>
     );
   }
@@ -200,15 +193,7 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
           onBpmChange={onBpmChange}
         />
       </section>
-      {dragging ? (
-        <div className="drop-overlay" aria-hidden="true">
-          <div className="drop-card">
-            <m3e-icon name="upload"></m3e-icon>
-            <strong>{t("drop.title")}</strong>
-            <span>{t("drop.hint")}</span>
-          </div>
-        </div>
-      ) : null}
+      {dragging ? <DropOverlay target={dropTarget} /> : null}
     </main>
   );
 }

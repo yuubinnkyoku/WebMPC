@@ -298,6 +298,22 @@ m3e-button-segment {
   min-width: 0;
 }
 
+/* Reserving the banner's space used to lengthen the document: 390 x 844 grew to
+   861 px and 1280 x 900 to 957 px, so the pattern card's bottom left the screen
+   and the page scrolled. The banner keeps its own row and the stage keeps the
+   viewport by scrolling inside the body instead, exactly as far as the banner
+   took. The rule is about the document, not about the stage. */
+.app-shell[data-error="true"] {
+  height: 100dvh;
+  overflow: hidden;
+}
+
+.app-shell[data-error="true"] > .app-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .error-callout span[slot="label"] {
   font-family: var(--md-sys-typescale-title-small-font);
   font-size: var(--md-sys-typescale-title-small-size);
@@ -671,9 +687,44 @@ m3e-button-segment {
   box-shadow: var(--md-sys-elevation-level3);
 }
 
+/* The card moves away from the pad it outlines, so it never hides the pad the
+   drop will land on. The top half starts below the app bar: the overlay covers
+   it, and a card at y=16 would have sat on the bar itself. */
+.drop-overlay[data-anchor="top"] {
+  align-items: start;
+  padding-block-start: calc(var(--app-bar-height) + var(--app-gutter));
+}
+
+.drop-overlay[data-anchor="bottom"] {
+  align-items: end;
+}
+
 .drop-card > span {
   color: var(--md-sys-color-on-surface-variant);
   font-size: var(--md-sys-typescale-body-small-size);
+}
+
+/* The pad the file will land on, drawn above the scrim: without it the card
+   described a target that the 40 % dim made impossible to see. */
+.drop-target-ring {
+  position: fixed;
+  border: 3px solid var(--md-sys-color-primary);
+  border-radius: var(--md-sys-shape-corner-large);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent);
+}
+
+/* A 390 px tall landscape window has no room for a 140 px card above the 35 px
+   pad it outlines: the two overlapped by 6 px. The card keeps the icon and the
+   sentence that names the pad, and drops the hint below that height. */
+@media (max-height: 560px) {
+  .drop-card {
+    gap: 6px;
+    padding: 14px 18px;
+  }
+
+  .drop-card > span {
+    display: none;
+  }
 }
 
 /* Transport in the app bar: the three verbs stay on screen while the pattern
