@@ -285,6 +285,28 @@ m3e-button-segment {
   border-bottom: 1px solid var(--md-sys-color-outline-variant);
 }
 
+/* Below the two-pane layout the bar carries the product name, not the project:
+   the name lives in the stage header. 22 px of "WebMPC" was already 2 px wider
+   than the 88 px the title slot keeps at 360 px, so the brand takes the smaller
+   title scale there. */
+@media (max-width: 1023px) {
+  .app-bar-brand {
+    font-family: var(--md-sys-typescale-title-medium-font);
+    font-size: var(--md-sys-typescale-title-medium-size);
+    font-weight: var(--md-sys-typescale-title-medium-weight);
+    line-height: var(--md-sys-typescale-title-medium-line-height);
+    letter-spacing: var(--md-sys-typescale-title-medium-tracking);
+  }
+}
+
+/* 48 px of title slot is two characters; a clipped "We…" says less than
+   nothing. */
+@media (max-width: 359px) {
+  .app-bar-brand {
+    display: none;
+  }
+}
+
 /* The error reserves its own space and pins below the app bar. Overlaying the
    content hid the field or button that caused the failure. */
 .error-region {
@@ -403,14 +425,34 @@ m3e-button-segment {
   display: flex;
   align-items: center;
   gap: 12px;
-  justify-content: flex-start;
+  justify-content: space-between;
 }
 
-.stage-pane-switch-caption {
-  color: var(--md-sys-color-on-surface-variant);
-  font-family: var(--md-sys-typescale-label-large-font);
-  font-size: var(--md-sys-typescale-label-large-size);
-  font-weight: var(--md-sys-typescale-label-large-weight);
+/* The app bar's title slot is 118 px on a 390 px phone, and a real project name
+   arrived there as "オーディ…". The name sits in this row instead, with the
+   column's whole width and two lines of title-medium: a 19-character name fits
+   at 360 px, and the row grows by 11 px rather than the page by a heading. */
+.stage-project-name {
+  display: -webkit-box;
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  color: var(--md-sys-color-on-surface);
+  font-family: var(--md-sys-typescale-title-medium-font);
+  font-size: var(--md-sys-typescale-title-medium-size);
+  font-weight: var(--md-sys-typescale-title-medium-weight);
+  line-height: var(--md-sys-typescale-title-medium-line-height);
+  letter-spacing: var(--md-sys-typescale-title-medium-tracking);
+}
+
+/* The switch is 180 px of two options; a long name beside it must not take any
+   of that width, or the control stacks its options and the row doubles. */
+.stage-pane-switch > m3e-segmented-button {
+  flex: 0 0 auto;
 }
 
 @media (min-width: 1024px) {
@@ -445,10 +487,12 @@ m3e-button-segment {
      grid, the document reached 1 056 px and the whole page scrolled while a
      finger was programming a step. The grid keeps the card's floor and scrolls
      inside it, the way it already does everywhere else. 456 px is the chrome
-     measured at 390 x 844, tempo row included. The short-landscape rule below
+     measured at 390 x 844, tempo row included; 11 px more is the header row a
+     two-line project name adds (a 40 px switch row becomes 51 px), which would
+     otherwise push the document past the window. The short-landscape rule below
      owns its own bound and keeps it. */
   .stage[data-pane="pattern"] .sequence-scroll {
-    max-height: max(120px, calc(100dvh - 456px));
+    max-height: max(120px, calc(100dvh - 467px));
   }
 }
 
@@ -1107,6 +1151,18 @@ m3e-snackbar.snackbar-actionable {
   --m3e-list-item-leading-space: 8px;
   --m3e-list-item-trailing-space: 8px;
   --m3e-list-item-between-space: 16px;
+}
+
+/* At a 360 px drawer the row left its name 70 px — four Japanese characters a
+   line — because those gaps were sized for a 271 px rail. Trimming them hands
+   the name 40 px (measured 70 → 110 at a 360 px drawer) and the delete target
+   stays 40 × 40 inside its 48 px touch area. */
+@media (max-width: 420px) {
+  .project-row {
+    --m3e-list-item-leading-space: 4px;
+    --m3e-list-item-trailing-space: 4px;
+    --m3e-list-item-between-space: 8px;
+  }
 }
 
 /* Give the name the whole row; the date never competes with it, so a Japanese

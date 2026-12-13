@@ -163,9 +163,13 @@ export function ProjectEditor({ project, pads, samples, onRefresh, onCreateProje
           hidden once both fit side by side, so it never adds a control to the
           desktop stage that already shows everything. */}
       <div className="stage-pane-switch">
-        {/* The control had no visible label, so it read as one string against
-            the card title below it: "パッド パターン パッド". */}
-        <span className="stage-pane-switch-caption">{t("project.paneSwitch")}</span>
+        {/* The caption that used to sit here labelled the switch; the switch
+            already carries that label for assistive tech, and this row is the
+            only place below 1 024 px where the project's name fits. The bar
+            could give it 118 px, which turned "オーディオ素材…" into
+            "オーディ…". Two lines add 11 px to this row, and the pattern pane's
+            scroll bound already accounts for them. */}
+        <h1 className="stage-project-name">{project.name}</h1>
         <SegmentedControl
           label={t("project.paneSwitch")}
           value={stagePane}

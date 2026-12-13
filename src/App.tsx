@@ -13,6 +13,7 @@ import { useAppStore } from "./store/useAppStore";
 import type { Pad, Project, Sample } from "./types/models";
 import { removeBootShell } from "./utils/bootShell";
 import { ProjectRefreshCoordinator } from "./utils/projectSelection";
+import { useMediaQuery } from "./utils/useMediaQuery";
 import { installVisualViewportHandling } from "./utils/visualViewport";
 
 // The three panels below the project list are configuration surfaces: the pad
@@ -78,6 +79,13 @@ export default function App() {
   const refreshCoordinator = useRef(new ProjectRefreshCoordinator());
 
   const currentProject = useMemo(() => projects.find((project) => project.id === currentProjectId), [currentProjectId, projects]);
+  // The app bar's title slot is 118 px wide on a 390 px phone, and the
+  // transport keeps the rest: a real project name arrived as "オーディ…". Below
+  // the two-pane layout the name moves into the stage header, where the whole
+  // column is available, and the bar keeps the product name instead.
+  const narrowBar = useMediaQuery("(max-width: 1023px)");
+  const barTitleIsBrand = !currentProject || narrowBar;
+  const barTitle = currentProject && !narrowBar ? currentProject.name : "WebMPC";
 
   // One live region mounted for the life of the app: remounting it per message
   // (a changing key) hides it from assistive tech, so the region stays and only
@@ -271,7 +279,7 @@ export default function App() {
         </span>
       ) : null}
       <m3e-app-bar className="app-bar" role="banner">
-        <span slot="title">{currentProject ? currentProject.name : "WebMPC"}</span>
+        <span slot="title" className={barTitleIsBrand ? "app-bar-brand" : undefined}>{barTitle}</span>
         {loading ? <m3e-loading-indicator aria-label={t("app.loadingProjects")} /> : null}
         <AppBarTransport
           project={currentProject}

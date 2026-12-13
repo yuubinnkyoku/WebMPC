@@ -1410,6 +1410,40 @@ other.
   `再生すると録音します · 1小節（16分音符） · バンク A · 0 ヒット`, with 0 px document
   overflow at 390 and 1 280 px and no console error.
 
+## A title that fits the bar it is in (2026-12-13)
+
+Asked: 「オーディ…などのUI上の文言が途切れているところを減らして」
+
+The app bar's `title` slot measures 118 px at 390 px and 88 px at 360 px — the
+transport takes the rest of the bar. A project named 「オーディオ素材の…」
+therefore rendered as `オーディ…`, and at 320 px the 48 px slot clipped even
+`WebMPC` to `We…`. The name is user data, so no copy change could shorten it.
+
+- Below 1 024 px — where the stage already shows one pane at a time — the bar
+  carries the product name instead (`WebMPC` at title-medium, 67 px, hidden
+  below 360 px where 48 px is two characters) and the project name becomes the
+  stage's `h1`, in the row that holds the パッド/パターン switch. `flex: 1 1 0`
+  on the name and `flex: 0 0 auto` on the switch keep the switch at 163 × 40 px
+  and the row at 40 px for a one-line name, 51 px for two. The visible 「表示」
+  caption is gone; the switch keeps its accessible name through `aria-label`.
+- From 1 024 px up the name stays in the bar, where the slot is 500 px or more
+  and a 19-character Japanese name fits (measured 0 px overflow at 1 024,
+  1 280 and 1 536 px).
+- The pattern pane's scroll bound gained the 11 px a two-line header costs
+  (456 → 467 px), so 390 × 844 still measures exactly 844 px in both panes.
+- The drawer's project row trimmed its 8/16/8 px item spaces to 4/8/4 below
+  420 px: the name measured 70 → 110 px at a 360 px drawer (four to eight
+  characters a line) with every 48 px target intact.
+
+Measured on the production build in real Chrome, blocking the Service Worker:
+the name box is 183 × 51 px at 390, 153 × 51 at 360, 561 × 26 at 768 and
+1 024 px reports the bar title alone (`新しいプロジェクト`, 0 px overflow); the
+switch never stacks; document height equals the viewport at 390 × 844 (844) and
+412 × 915 (915) in both panes with a 19-character name, and 320 px hides the
+brand while the name still fits 113 × 51. A sweep of 10 widths × 3 panes × 4
+drawer scroll positions found no clipped app copy: what remains is user data
+under a deliberate two-line clamp (pad names, project and sample names).
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
