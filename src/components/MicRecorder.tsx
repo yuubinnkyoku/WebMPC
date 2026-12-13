@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { MessageKey } from "../i18n/messages";
 import { LocalizedError, t, type LocalizedMessage } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { SelectField } from "../m3e/controls";
+import { createMicMeter, type MicMeter } from "../services/micMeter";
 import {
   decodeMicRecording,
   isMicCaptureSupported,
@@ -15,6 +16,7 @@ import {
 import { assignSampleToPad, intakeSampleFile } from "../services/sampleIntake";
 import { useAppStore, type NoticeAction } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
+import { formatDurationMs } from "../utils/format";
 import {
   audioInputs,
   isMissingDeviceError,
@@ -28,6 +30,8 @@ import {
   type InputDevice,
   type MicPermission
 } from "../utils/micInputs";
+import { isAudible } from "../utils/waveform";
+import { MicWaveform } from "./MicWaveform";
 import { buildImportNotice } from "./sampleImportNotice";
 
 type Props = {
@@ -54,6 +58,15 @@ type SaveContext = {
   showNotice: (notice: LocalizedMessage & { action?: NoticeAction }) => void;
 };
 
+/** What a take ended up being, for the strip that proves it was captured. */
+type SavedTake = {
+  name: string;
+  pad: string;
+  durationMs: number;
+  peaks: number[];
+  peak: number;
+};
+
 /**
  * One recording in, one assigned pad out.
  *
@@ -64,8 +77,8 @@ type SaveContext = {
  * the caller: the panel shows it under the button, an unmounted panel has only
  * the app banner left.
  */
-async function saveRecording(recording: Blob, context: SaveContext): Promise<void> {
-  const { blob, durationMs } = await decodeMicRecording(recording);
+async function saveRecording(recording: Blob, context: SaveContext): Promise<SavedTake> {
+  const { blob, durationMs, peaks, peak } = await decodeMicRecording(recording);
   if (durationMs < MIC_MIN_MS) throw new LocalizedError("error.mic.tooShort");
   const base = t("mic.sampleBase");
   const index = nextMicSampleNumber(
@@ -87,6 +100,13 @@ async function saveRecording(recording: Blob, context: SaveContext): Promise<voi
     previousTrim: { startMs: context.pad.startMs, endMs: context.pad.endMs }
   });
   if (notice) context.showNotice(notice);
+  return {
+    name: file.name,
+    pad: `${context.pad.bank}${context.pad.padIndex + 1}`,
+    durationMs,
+    peaks,
+    peak
+  };
 }
 
 async function readInputs(): Promise<InputDevice[]> {
@@ -128,7 +148,17 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
   // say "System default", which is not a choice anyone can make.
   const [permission, setPermission] = useState<MicPermission>("unknown");
   const [justGranted, setJustGranted] = useState(false);
+  // The meter is the panel's own eyes on the input. It exists only while a take
+  // runs: a microphone left open would keep the system's recording light on.
+  const [meter, setMeter] = useState<MicMeter | undefined>(undefined);
+  const [lastTake, setLastTake] = useState<SavedTake | undefined>(undefined);
+  // Silence during a take is the failure a recorder cannot see: the file is
+  // valid, the level is zero, and nothing else on screen would say so.
+  const [noSignal, setNoSignal] = useState(false);
+  const heardRef = useRef(false);
+  const startedAtRef = useRef(0);
   const captureRef = useRef<MicCapture | null>(null);
+  const meterRef = useRef<MicMeter | undefined>(undefined);
   const askingRef = useRef(false);
   // The pad the take was started for. Stepping to the next pad with the panel's
   // arrows while the microphone runs must not move the recording with it.
@@ -187,6 +217,8 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      meterRef.current?.close();
+      meterRef.current = undefined;
       const capture = captureRef.current;
       captureRef.current = null;
       if (!capture) return;
@@ -287,6 +319,31 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
     if (mountedRef.current) setPermission(state === "denied" ? "denied" : "prompt");
   }
 
+  const attachMeter = useCallback((next?: MicMeter) => {
+    meterRef.current?.close();
+    meterRef.current = next;
+    setMeter(next);
+  }, []);
+
+  /**
+   * Watches the live level for the one failure a recorder cannot see.
+   *
+   * A take of silence is still a valid WAV: it is saved, assigned, and looks
+   * exactly like a take of a drum hit until it is played. Saying so two seconds
+   * in — while the user can still move the microphone — is worth more than a
+   * sentence after the fact.
+   */
+  const handleLevel = useCallback((peak: number) => {
+    if (isAudible(peak)) {
+      if (heardRef.current) return;
+      heardRef.current = true;
+      setNoSignal(false);
+      return;
+    }
+    if (heardRef.current) return;
+    if (performance.now() - startedAtRef.current >= 2000) setNoSignal(true);
+  }, []);
+
   async function openCapture(deviceId?: string): Promise<MicCapture> {
     try {
       return await startMicCapture(deviceId);
@@ -309,6 +366,9 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
     setFailure(undefined);
     setStoppedAtLimit(false);
     setElapsedMs(0);
+    setNoSignal(false);
+    heardRef.current = false;
+    startedAtRef.current = performance.now();
     const plan = planMicStart(devices, savedDeviceId);
     if (plan.forgotSavedDevice) setMicDeviceId(undefined);
     setPhase({ kind: "starting" });
@@ -322,6 +382,7 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
       }
       targetRef.current = { pad, previousSample: samples.find((sample) => sample.id === pad.sampleId) };
       captureRef.current = capture;
+      attachMeter(createMicMeter(capture.stream));
       setPermission("granted");
       setJustGranted(false);
       setPhase({ kind: "recording", startedAt: performance.now() });
@@ -347,12 +408,13 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
     if (!capture || finishingRef.current) return;
     finishingRef.current = true;
     captureRef.current = null;
+    attachMeter(undefined);
     setPhase({ kind: "finishing" });
     setFailure(undefined);
     const target = targetRef.current;
     try {
       const recording = await capture.stop();
-      await saveRecording(recording, {
+      const saved = await saveRecording(recording, {
         projectId,
         pad: target?.pad ?? pad,
         previousSample: target?.previousSample,
@@ -360,6 +422,7 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
         onRefresh,
         showNotice
       });
+      if (mountedRef.current) setLastTake(saved);
       // A take that was started on another pad is shown where it went: the
       // panel followed the selection away, and nothing else would say why the
       // pad in front of the user is still empty.
@@ -384,6 +447,13 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
   const inputs = audioInputs(devices);
   const namedCount = inputs.filter((device) => device.label.length > 0).length;
   const recording = phase.kind === "recording";
+  // Before the save the live meter has to say it; after the save the take does.
+  // The saved peak is the authority: it is the audio the pad will play, while the
+  // meter is one reading of a browser that may have refused a second context.
+  const silence =
+    recording
+      ? noSignal
+      : phase.kind !== "finishing" && lastTake !== undefined && !isAudible(lastTake.peak);
   const asking = phase.kind === "asking";
   const busy = asking || phase.kind === "starting" || phase.kind === "finishing";
   // The picker stays live while the browser asks: disabling it would close the
@@ -448,7 +518,33 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
           {recording ? tText("mic.stop") : tText("mic.record")}
         </m3e-button>
       </div>
+      {/* A take is invisible, and both questions asked of it — "is it coming
+          in?" and "did it really save that?" — are answered by seeing the input
+          itself. The live strip is drawn from the open stream; the finished one
+          is drawn from the bytes that were filed, so the two cannot disagree. */}
+      {recording && meter ? (
+        <MicWaveform meter={meter} label={tText("mic.waveformLive")} onLevel={handleLevel} />
+      ) : null}
+      {!recording && phase.kind !== "finishing" && lastTake ? (
+        <>
+          <MicWaveform peaks={lastTake.peaks} label={tText("mic.waveformTake", { name: lastTake.name })} />
+          <p className="supporting-text mic-take">
+            {tText("mic.takeSaved", {
+              name: lastTake.name,
+              pad: lastTake.pad,
+              duration: formatDurationMs(lastTake.durationMs)
+            })}
+          </p>
+        </>
+      ) : null}
       <p className="supporting-text mic-status">{statusText}</p>
+      {silence ? (
+        // Announced when it appears: a screen reader user cannot see the strip
+        // flatten, and this is the one moment the take can still be rescued.
+        <p className="supporting-text mic-warning" role="status">
+          {tText("mic.noSignal")}
+        </p>
+      ) : null}
       {pendingRequest && slowRequest ? <p className="supporting-text">{tText("mic.waiting")}</p> : null}
       {failure ? (
         <p className="supporting-text mic-error" role="alert">
@@ -465,6 +561,10 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
         <p className="supporting-text">{tText("mic.permissionHint")}</p>
       ) : null}
       <p className="supporting-text">{tText("mic.hint")}</p>
+      {/* Two buttons named after recording sit on one screen. The difference is
+          not a detail: one writes pad hits into the pattern, the other files
+          audio into a pad. Saying it here is cheaper than a support answer. */}
+      <p className="supporting-text">{tText("mic.hintSequence")}</p>
     </section>
   );
 }

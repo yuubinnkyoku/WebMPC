@@ -43,7 +43,7 @@ The default interface is Japanese. These steps name the English labels so the li
 17. Arm `Record` while the transport is playing to capture pad, keyboard, and MIDI hits; hits snap to the nearest 16th-note step. While Record is armed the app bar carries a red rule and the stage a ring, so the mode is visible from the pads. A pad with no sample records nothing and says so once.
 18. Click `Clear` to remove every step from the project pattern.
 
-To sample with a microphone instead of a file, open `設定とデータ` and use `入力マイク` → `マイクから録音` in the sample panel. The take is stored as a WAV on the selected pad, the chosen input is remembered, and the same notice and undo apply as for an imported file. Recording needs HTTPS or localhost. The browser asks for microphone permission when you reach for `入力マイク` (or on the first take), because until it answers the picker cannot show any input name. A take stops at 30 seconds.
+To sample with a microphone instead of a file, open `設定とデータ` and use `入力マイク` → `マイクから録音` in the sample panel. The take is stored as a WAV on the selected pad, the chosen input is remembered, and the same notice and undo apply as for an imported file. Recording needs HTTPS or localhost. The browser asks for microphone permission when you reach for `入力マイク` (or on the first take), because until it answers the picker cannot show any input name. A take stops at 30 seconds. A waveform runs under the button while the take is arriving and stays after it is filed, drawn from the bytes that were saved, so a silent input is visible before anything is played.
 
 ## UI And Design System
 

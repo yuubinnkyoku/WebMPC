@@ -954,6 +954,31 @@ m3e-button-segment {
   color: var(--md-sys-color-error);
 }
 
+/* A take that captured silence is not a crash and not a success: it is a take
+   that will play nothing. It reads in the error colour because the user has to
+   act before the recording is worth keeping. */
+.mic-warning {
+  color: var(--md-sys-color-error);
+}
+
+/* The waveform is drawn in the element's own `color`, so the strip follows the
+   theme without a colour literal in the component. Its height is fixed: the
+   strip must not resize while a take is running, or the bars jump. */
+.mic-waveform {
+  display: block;
+  width: 100%;
+  height: 56px;
+  border-radius: var(--md-sys-shape-corner-small);
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-primary);
+}
+
+/* The line under a finished take names what was saved: the strip proves a shape
+   arrived, the caption says which file and where it went. */
+.mic-take {
+  font-variant-numeric: tabular-nums;
+}
+
 /* The engine state on the empty screen. The verbs live in the app bar on every
    screen; only the state belongs in the invitation. */
 .audio-status-line {

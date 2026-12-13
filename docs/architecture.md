@@ -141,6 +141,7 @@ The Docker frontend uses `/pb` as its default PocketBase base URL. nginx removes
 
 `src/services/micRecorder.ts` is the third way a sample enters a project, and it reuses `sampleIntake.ts` after the audio is a file:
 
+- `src/services/micMeter.ts` reads the live input for the waveform: it opens its own `AudioContext` with the take and closes it with the take, because recording has to work before `Start audio` and the playback context must never be created outside a gesture. A refused context only removes the drawing.
 - `getUserMedia` runs with `echoCancellation`, `noiseSuppression`, and `autoGainControl` off. A sampler has to keep what the microphone heard; the browser's speech processing removes exactly the sustained noise a hi-hat is made of and rides the level of a drum take.
 - The stream goes to `MediaRecorder` (Opus in WebM on Chrome, AAC in MP4 on Safari, whichever `isTypeSupported` admits first). The container is temporary: `OfflineAudioContext.decodeAudioData` turns it into channel data, and `src/utils/wav.ts` writes 16-bit PCM WAV, so a recording is stored exactly like an imported file and its length comes from the samples rather than from a container header.
 - The decoded length also decides the outcome: under 50 ms is a button press, not a take, and is rejected before any row is written.

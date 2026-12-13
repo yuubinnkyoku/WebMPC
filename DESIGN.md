@@ -1332,6 +1332,84 @@ release-path test fails if the observed-promise line is removed.
 Not provable here: a real browser's permission bubble, a real grant from the
 address bar's icon, and whether a dismissed prompt re-prompts on the next open.
 
+## The waveform (2026-12-13): seeing that the input arrived
+
+Reported: 「録音出来ているか不安なので波形を表示するようにできる？」 A take is invisible, and
+every microphone failure — muted input, the wrong device, a cable in the wrong
+socket — looks exactly like a quiet room until the pad is played back.
+
+Decisions:
+
+- **Two strips, one shape.** While a take runs the strip is drawn from the open
+  stream (`createMicMeter`, an `AnalyserNode`); once the take is filed the same
+  strip is drawn from the decoded samples of the file that was written
+  (`decodeMicRecording` → `peakBuckets`). The second is not a replay of the first:
+  it is the audio the pad will play, so a save that wrote nothing cannot draw a
+  convincing line.
+- **A meter with its own context.** `src/services/micMeter.ts` opens an
+  `AudioContext` when the take starts and closes it when the take ends. It cannot
+  borrow the playback engine: a microphone has to be recordable before
+  `オーディオを開始`, and the engine's context must never exist without that gesture.
+  Metering is optional — a browser that refuses the extra context still records;
+  the strip simply does not appear.
+- **Peaks, not averages.** One peak per column. Averaging turns a single drum hit
+  into a 2 % line; the loudest sample in each window keeps the hit.
+- **The baseline is the empty state.** A silent take draws the centre line instead
+  of an empty box, so "no audio" and "not drawn yet" cannot be confused.
+- **Silence is named while it can still be fixed.** Two seconds without a level
+  above −40 dBFS shows `音が入っていません。…` under the timer, and the sentence stays
+  after the save. The take is still filed: refusing it would delete the user's own
+  recording on a guess about the room.
+- **The caption names the file, the pad, and the length.**
+  `マイク 1.wav をパッド A1 に置きました（3.48s）。` The strip proves a shape arrived;
+  the line says where it went.
+- **The colour is the element's own `color`.** `.mic-waveform` takes
+  `--md-sys-color-primary` and the canvas reads the computed value once per
+  drawing session; no hex and no per-frame style read.
+
+Measured on the production build with real Chrome and its fake capture device
+(22 checks, no failures): no canvas exists before a take; one `getUserMedia`
+produced the live strip labelled `入力中の波形` at 294 × 56 px with 294 columns and
+bars 1–52 px tall whose ink changed between frames (1 059 → 1 677 px); stopping
+replaced it with `マイク 1.wav の波形` drawn from the saved bytes (ink 2 226 px) and
+the caption `マイク 1.wav をパッド A1 に置きました（3.48s）。` The take reached the pad
+row as `マイク 1.wav`. With 12 s of silence through
+`--use-file-for-fake-audio-capture` (10 checks, no failures): no warning at 1.2 s,
+`音が入っていません。…` at 3.7 s, the strip drew the baseline alone (294 px of ink,
+tallest column 1 px), the take was still filed (`…（4.14s）`) and the sentence
+stayed. 532 → 390 px redrew the saved strip at 268 px with 0 px document overflow
+and no console error. Five unit tests cover the peaks, the scrolling envelope,
+the dB floor, and the meter's lifecycle.
+
+Not provable here: a real microphone's level and a real headset mute switch.
+
+## Two buttons called recording (2026-12-13)
+
+Asked: 「右上の丸い録音ボタンとサイドメニュー内のマイクから録音って何が違うの？」
+
+They are different verbs that had the same Japanese name. The app bar's round
+button is **step recording**: while the transport plays and Record is armed, pad
+hits are quantized into the 16-step pattern. The drawer's button is **audio
+intake**: it captures the microphone into a WAV and assigns it to the selected
+pad, exactly like an imported file. Both are "recording" and neither is the
+other.
+
+- `sequencer.record` now reads `ステップ録音` / `Step record`, and the state words
+  followed: `ステップ録音中`, `ステップ録音待機`, `ステップ録音を停止`,
+  `ステップ録音の待機を解除`. The app bar's accessible name and tooltip say which
+  verb the round button is in every state. The visible pattern-card button never
+  renders in the stage layout (the transport lives in the app bar), so no layout
+  width changed.
+- The microphone panel ends with
+  `右上の録音ボタンは、パッドを叩いてパターンに記録するステップ録音です。マイクは使いません。`
+  next to the take's own explanation, because the two controls are visible at
+  the same time and one of them is what the user is about to press.
+- Measured: the app bar's `m3e-icon-button` carries `aria-label` and `title`
+  `ステップ録音` at rest; armed at 390 px the button read
+  `ステップ録音の待機を解除` and the pattern status line read
+  `再生すると録音します · 1小節（16分音符） · バンク A · 0 ヒット`, with 0 px document
+  overflow at 390 and 1 280 px and no console error.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
@@ -1345,11 +1423,11 @@ remains is a data-model or product question rather than placement:
 - **Nothing records that a backup was ever taken.** Export is fast (3.55 MB in 0.27–0.31 s) and correct, but there is no last-export date, no per-project mark, and two projects are two downloads from a button 2 184 px inside the drawer scroller (0 px² visible at scrollTop 0). The storage block now reports `estimate()` usage and the browser's persistence answer, so a refused `persist()` is at least visible; a backup history is still missing.
 - **The delete dialog is honest about scope but silent about copies.** It names the project and says it cannot be undone; it does not say the project has no other copy, and it offers no export.
 - **The sum is unbounded.** Four pads at default gain already hand the destination a float of 3.56, sixteen at 1.5 reach 10.8 (+20.7 dB over full scale); there is no limiter, no meter, and nothing on screen says so. The new pad bars describe each pad's *setting*, not its output, and the per-step strength bar is velocity, not level. A master meter or a soft clip is an audio-graph change.
-- **Sample editor** now lives in the drawer; it still has no waveform and no trim markers.
+- **Sample editor** now lives in the drawer; it still has no waveform and no trim markers. The microphone strip draws a *take*, live and once filed; the assigned sample in the editor — imported or recorded — is still drawn nowhere, so trimming remains numeric.
 - **No usage meter or large-sample progress**, no library search for 60+ projects, and two projects with the same name share one delete-dialog wording.
 - **The other six parameters still cross a sample change.** The trim is re-fitted and announced now, but gain, pan, pitch, choke and one-shot still travel to the next sample unchanged; the reset is the manual way back, and the panel counts what has moved.
 - **A pad in another bank still flashes where it cannot be seen.** A note that plays a pad outside the visible bank produces sound and a status count but no visible mark on the bank control, so it is easy to attribute the sound to the pad in front of you. The note handler now lives with the project, so the fix is a bank-level cue, not a plumbing problem.
 - **A step still cannot be longer than one step.** `lengthSteps` is written as 1 by both the toggle and the recorder and no control sets it, while the scheduler drops the gate entirely for the 64 default one-shot pads. Velocity is shown and can be set in four levels, and it is announced as velocity rather than as the bar's fill. A tie handle and a sustained-pad default are a feature, not a placement decision.
 - **Creating a duplicate project name is silent.** `snackbar.projectExists` is defined and referenced nowhere.
-- **The microphone has no meter and no input gain.** A take is whatever the browser delivered at the level the system set: there is no level meter to set it by, no gain before the WAV, and no mono/stereo choice. The 30 s cap and the 50 ms floor are the only bounds. A meter needs the capture graph to expose its peak, which is a second AudioWorklet, not a placement decision.
+- **The microphone still has no input gain and no mono/stereo choice.** A take is whatever the browser delivered at the level the system set. The level is now visible while it arrives and the panel says when nothing is, but the level cannot be changed: gain before the WAV and a mono/stereo choice are audio-graph decisions, not placement, and the 30 s cap and the 50 ms floor remain the only bounds.
 - **Only the microphone states its failures inside the drawer.** `.error-region` hit-tests under `.settings-drawer-container`, so every banner raised while the drawer is open is invisible: the sample import, sample delete, sync, and MIDI-learn paths still rely on it. The choices are a banner above the modal layer (which would then cover the drawer's first card) or an error line owned by each control — a per-panel decision, not a z-index.

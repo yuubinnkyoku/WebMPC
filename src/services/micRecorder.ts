@@ -1,5 +1,6 @@
 import { LocalizedError } from "../i18n/translate";
 import type { MicPermission } from "../utils/micInputs";
+import { peakBuckets, peakLevel } from "../utils/waveform";
 import { encodeWav } from "../utils/wav";
 
 export type MicCapture = {
@@ -7,6 +8,13 @@ export type MicCapture = {
   stop: () => Promise<Blob>;
   /** Releases the microphone without producing a file. */
   release: () => void;
+  /**
+   * The live input, for a level meter.
+   *
+   * Read-only by intent: the panel may analyse it, and `stop`/`release` are
+   * still the only ways to let go of the microphone.
+   */
+  stream: MediaStream;
 };
 
 /**
@@ -158,7 +166,8 @@ export async function startMicCapture(deviceId?: string): Promise<MicCapture> {
     release: () => {
       if (recorder.state !== "inactive") recorder.stop();
       stopTracks(stream);
-    }
+    },
+    stream
   };
 }
 
@@ -168,8 +177,29 @@ export async function startMicCapture(deviceId?: string): Promise<MicCapture> {
  * Decoding happens in an `OfflineAudioContext` so the recording works before the
  * user has started the playback engine, and so the recorded length comes from
  * the decoded audio instead of from a container header.
+ *
+ * The decoded peaks come back with it: the panel draws the take it just filed,
+ * so "did anything arrive?" is answered by the same bytes that were saved rather
+ * than by a meter that could disagree with them.
  */
-export async function decodeMicRecording(recording: Blob): Promise<{ blob: Blob; durationMs: number }> {
+export type DecodedRecording = {
+  blob: Blob;
+  durationMs: number;
+  /** One peak per column, ready to draw. */
+  peaks: number[];
+  peak: number;
+};
+
+/**
+ * Columns kept for a finished take.
+ *
+ * The widest place it is drawn is the settings drawer at 3 px per column, which
+ * is under 200 columns; the extra headroom keeps the shape if the strip is ever
+ * drawn larger, and 320 numbers per take cost nothing next to the audio.
+ */
+const PEAK_COLUMNS = 320;
+
+export async function decodeMicRecording(recording: Blob): Promise<DecodedRecording> {
   if (typeof OfflineAudioContext === "undefined") {
     throw new LocalizedError("error.mic.unsupported");
   }
@@ -185,7 +215,9 @@ export async function decodeMicRecording(recording: Blob): Promise<{ blob: Blob;
   const channels = Array.from({ length: buffer.numberOfChannels }, (_, index) => buffer.getChannelData(index));
   return {
     blob: encodeWav({ channels, sampleRate: buffer.sampleRate }),
-    durationMs: Math.round(buffer.duration * 1000)
+    durationMs: Math.round(buffer.duration * 1000),
+    peaks: peakBuckets(channels, PEAK_COLUMNS),
+    peak: peakLevel(channels)
   };
 }
 
