@@ -3,7 +3,7 @@ import type { MessageKey } from "../i18n/messages";
 import { LocalizedError, t, type LocalizedMessage } from "../i18n/translate";
 import { useT } from "../i18n/useT";
 import { SelectField } from "../m3e/controls";
-import { decodeMicRecording, isMicCaptureSupported, startMicCapture, type MicCapture } from "../services/micRecorder";
+import { decodeMicRecording, isMicCaptureSupported, micPermissionState, requestMicPermission, startMicCapture, type MicCapture } from "../services/micRecorder";
 import { assignSampleToPad, intakeSampleFile } from "../services/sampleIntake";
 import { useAppStore, type NoticeAction } from "../store/useAppStore";
 import type { Pad, Sample } from "../types/models";
@@ -11,11 +11,14 @@ import {
   audioInputs,
   isMissingDeviceError,
   micErrorKey,
+  micOpenErrorKey,
   MIC_LIMIT_MS,
   MIC_MIN_MS,
   nextMicSampleNumber,
   planMicStart,
-  type InputDevice
+  shouldAskForMicPermission,
+  type InputDevice,
+  type MicPermission
 } from "../utils/micInputs";
 import { buildImportNotice } from "./sampleImportNotice";
 
@@ -28,6 +31,7 @@ type Props = {
 
 type Phase =
   | { kind: "idle" }
+  | { kind: "asking" }
   | { kind: "starting" }
   | { kind: "recording"; startedAt: number }
   | { kind: "finishing" };
@@ -108,7 +112,13 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
   // The drawer covers the app banner, so a failure from the panel is said in
   // the panel: the message appears under the button that could not work.
   const [failure, setFailure] = useState<MessageKey | undefined>(undefined);
+  // The picker is where a user says which microphone to use, so it is also
+  // where the browser should ask. Until permission exists the list can only
+  // say "System default", which is not a choice anyone can make.
+  const [permission, setPermission] = useState<MicPermission>("unknown");
+  const [justGranted, setJustGranted] = useState(false);
   const captureRef = useRef<MicCapture | null>(null);
+  const askingRef = useRef(false);
   // The pad the take was started for. Stepping to the next pad with the panel's
   // arrows while the microphone runs must not move the recording with it.
   const targetRef = useRef<{ pad: Pad; previousSample?: Sample } | undefined>(undefined);
@@ -132,6 +142,16 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
     return () => {
       cancelled = true;
       media?.removeEventListener?.("devicechange", refresh);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    void micPermissionState().then((state) => {
+      if (!cancelled) setPermission(state);
+    });
+    return () => {
+      cancelled = true;
     };
   }, []);
 
@@ -173,6 +193,45 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
     return () => window.clearInterval(id);
   }, [phase]);
 
+  /**
+   * Asks for microphone permission from the picker.
+   *
+   * The question belongs where the choice is: before the origin holds
+   * permission the picker has no names to show, so "which microphone" cannot
+   * be answered without asking. The stream is released at once so asking never
+   * leaves the system's recording light on; the record button keeps its own
+   * attempt for anyone who never opens the picker.
+   */
+  async function askForAccess() {
+    if (!supported || phase.kind !== "idle" || askingRef.current) return;
+    const namedCount = audioInputs(devices).filter((device) => device.label.length > 0).length;
+    if (!shouldAskForMicPermission(permission, namedCount)) return;
+    askingRef.current = true;
+    setFailure(undefined);
+    setJustGranted(false);
+    setPhase({ kind: "asking" });
+    try {
+      await requestMicPermission();
+      // The answer is what makes the labels readable, so the list is read again
+      // once the browser has stopped asking.
+      const items = await readInputs();
+      if (!mountedRef.current) return;
+      setPermission("granted");
+      setJustGranted(true);
+      setDevices(items);
+    } catch (error) {
+      if (!mountedRef.current) return;
+      const key = micOpenErrorKey(error);
+      // A refusal is remembered: the browser will not ask again, so the panel
+      // says where to unblock it instead of failing on every touch.
+      if (key === "error.mic.permission") setPermission("denied");
+      setFailure(key);
+    } finally {
+      askingRef.current = false;
+      if (mountedRef.current) setPhase({ kind: "idle" });
+    }
+  }
+
   async function openCapture(deviceId?: string): Promise<MicCapture> {
     try {
       return await startMicCapture(deviceId);
@@ -208,6 +267,8 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
       }
       targetRef.current = { pad, previousSample: samples.find((sample) => sample.id === pad.sampleId) };
       captureRef.current = capture;
+      setPermission("granted");
+      setJustGranted(false);
       setPhase({ kind: "recording", startedAt: performance.now() });
       if (plan.forgotSavedDevice) showNotice({ key: "mic.fellBack" });
       // The permission dialog is what makes labels readable; refresh the list so
@@ -216,8 +277,10 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
         if (mountedRef.current) setDevices(items);
       });
     } catch (error) {
+      const key = micOpenErrorKey(error);
       setPhase({ kind: "idle" });
-      setFailure(micErrorKey(error));
+      setFailure(key);
+      if (key === "error.mic.permission") setPermission("denied");
       void readInputs().then((items) => {
         if (mountedRef.current) setDevices(items);
       });
@@ -266,7 +329,11 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
   const inputs = audioInputs(devices);
   const namedCount = inputs.filter((device) => device.label.length > 0).length;
   const recording = phase.kind === "recording";
-  const busy = phase.kind === "starting" || phase.kind === "finishing";
+  const asking = phase.kind === "asking";
+  const busy = asking || phase.kind === "starting" || phase.kind === "finishing";
+  // The picker stays live while the browser asks: disabling it would close the
+  // native menu the user just opened.
+  const pickerLocked = recording || phase.kind === "starting" || phase.kind === "finishing";
   const limitSeconds = Math.round(MIC_LIMIT_MS / 1000);
   const options = [
     { value: "", label: tText("mic.defaultDevice") },
@@ -283,29 +350,38 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
 
   let statusText: string;
   if (!supported) statusText = tText("mic.unsupported");
+  else if (asking) statusText = tText("mic.asking");
   else if (phase.kind === "starting") statusText = tText("mic.starting");
   else if (phase.kind === "finishing") statusText = tText("mic.converting");
   else if (recording) statusText = tText("mic.elapsed", { seconds: Math.floor(elapsedMs / 1000), limit: limitSeconds });
   else if (stoppedAtLimit) statusText = tText("mic.limitReached", { seconds: limitSeconds });
+  else if (justGranted) statusText = tText("mic.ready");
   else statusText = tText("mic.limit", { seconds: limitSeconds });
 
   // The timer changes ten times a second, so only the phase is announced.
   const announcement = recording
     ? tText("mic.recordingAnnounce")
-    : phase.kind === "starting"
-      ? tText("mic.starting")
-      : phase.kind === "finishing"
-        ? tText("mic.converting")
-        : "";
+    : asking
+      ? tText("mic.asking")
+      : phase.kind === "starting"
+        ? tText("mic.starting")
+        : phase.kind === "finishing"
+          ? tText("mic.converting")
+          : "";
 
   return (
     <section className="mic-recorder" aria-label={tText("mic.title")}>
       <SelectField
         label={tText("mic.device")}
         value={savedDeviceId ?? ""}
-        disabled={recording || busy}
+        disabled={pickerLocked}
         options={options}
-        onChange={(value) => setMicDeviceId(value || undefined)}
+        onOpen={() => void askForAccess()}
+        onChange={(value) => {
+          setMicDeviceId(value || undefined);
+          setJustGranted(false);
+          void askForAccess();
+        }}
       />
       <div className="button-row">
         <m3e-button
@@ -326,7 +402,12 @@ export function MicRecorder({ projectId, pad, samples, onRefresh }: Props) {
       <span className="visually-hidden" role="status" aria-live="polite" aria-atomic="true">
         {announcement}
       </span>
-      {supported && namedCount === 0 ? <p className="supporting-text">{tText("mic.permissionHint")}</p> : null}
+      {supported && permission === "denied" && failure !== "error.mic.permission" ? (
+        <p className="supporting-text">{tText("mic.blocked")}</p>
+      ) : null}
+      {supported && permission !== "denied" && namedCount === 0 ? (
+        <p className="supporting-text">{tText("mic.permissionHint")}</p>
+      ) : null}
       <p className="supporting-text">{tText("mic.hint")}</p>
     </section>
   );

@@ -1,4 +1,5 @@
 import { LocalizedError } from "../i18n/translate";
+import type { MicPermission } from "../utils/micInputs";
 import { encodeWav } from "../utils/wav";
 
 export type MicCapture = {
@@ -29,15 +30,14 @@ function pickMimeType(): string | undefined {
 }
 
 /**
- * Opens the microphone and starts recording.
+ * Opens the microphone with the switches a sampler needs left alone.
  *
- * The processing switches are off on purpose. A sampler has to keep what the
- * microphone heard: echo cancellation and noise suppression subtract exactly the
- * sustained noise a hi-hat or a room hit is made of, and auto gain rides the
- * level of a drum take between its loud and quiet strokes.
+ * Echo cancellation, noise suppression and auto gain are off on purpose: they
+ * subtract exactly the sustained noise a hi-hat or a room hit is made of, and
+ * they ride the level of a drum take between its loud and quiet strokes.
  */
-export async function startMicCapture(deviceId?: string): Promise<MicCapture> {
-  const stream = await navigator.mediaDevices.getUserMedia({
+async function openStream(deviceId?: string): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia({
     audio: {
       ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
       echoCancellation: false,
@@ -45,6 +45,43 @@ export async function startMicCapture(deviceId?: string): Promise<MicCapture> {
       autoGainControl: false
     }
   });
+}
+
+/** What the browser currently says about this origin's microphone. */
+export async function micPermissionState(): Promise<MicPermission> {
+  // `PermissionName` in the DOM typings predates the microphone, and Safari has
+  // no entry for it at all, so the query is read structurally and every miss
+  // means "unknown" rather than "denied".
+  const permissions = (navigator as Navigator & {
+    permissions?: { query?: (descriptor: { name: string }) => Promise<{ state?: string }> };
+  }).permissions;
+  if (typeof permissions?.query !== "function") return "unknown";
+  try {
+    const status = await permissions.query({ name: "microphone" });
+    return status.state === "granted" || status.state === "denied" || status.state === "prompt"
+      ? status.state
+      : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+/**
+ * Asks for microphone permission by opening the input once, then releasing it.
+ *
+ * The picker needs this: until the origin holds permission the browser hides
+ * every device name, so "which microphone" cannot be answered without asking.
+ * The stream is closed immediately, because a permission question must not
+ * leave the operating system's recording indicator on.
+ */
+export async function requestMicPermission(): Promise<void> {
+  const stream = await openStream();
+  stopTracks(stream);
+}
+
+/** Opens the microphone and starts recording, keeping the switches as opened. */
+export async function startMicCapture(deviceId?: string): Promise<MicCapture> {
+  const stream = await openStream(deviceId);
 
   const mimeType = pickMimeType();
   let recorder: MediaRecorder;

@@ -80,9 +80,11 @@ type SelectFieldProps = {
   onChange: (value: string) => void;
   disabled?: boolean;
   selectRef?: RefObject<HTMLSelectElement | null>;
+  /** Fired when the user opens the picker, before a value is chosen. */
+  onOpen?: () => void;
 };
 
-export function SelectField({ label, value, options, onChange, disabled, selectRef }: SelectFieldProps) {
+export function SelectField({ label, value, options, onChange, disabled, selectRef, onOpen }: SelectFieldProps) {
   const id = useId();
 
   return (
@@ -93,7 +95,25 @@ export function SelectField({ label, value, options, onChange, disabled, selectR
       <label slot="label" htmlFor={id}>
         {label}
       </label>
-      <select ref={selectRef} id={id} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
+      <select
+        ref={selectRef}
+        id={id}
+        value={value}
+        disabled={disabled}
+        onPointerDown={(event) => {
+          // A right click on a select opens a context menu, not the picker.
+          if (event.button === 0) onOpen?.();
+        }}
+        onKeyDown={(event) => {
+          // The keys a closed native select opens on. Everything else (Tab,
+          // letters, Escape) leaves the picker closed, and asking then would
+          // turn passing through the drawer into a permission prompt.
+          if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown" || event.key === "ArrowUp") {
+            onOpen?.();
+          }
+        }}
+        onChange={(event) => onChange(event.target.value)}
+      >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}

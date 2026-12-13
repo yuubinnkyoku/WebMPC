@@ -159,7 +159,10 @@ export const en = {
   "mic.elapsed": ({ seconds, limit }) => `Recording ${number(seconds)} / ${number(limit)} s`,
   "mic.limit": ({ seconds }) => `Up to ${number(seconds)} s per take.`,
   "mic.limitReached": ({ seconds }) => `Stopped at the ${number(seconds)} s limit.`,
-  "mic.permissionHint": "The browser asks for microphone permission the first time.",
+  "mic.asking": "Asking for microphone permission…",
+  "mic.permissionHint": "Choosing an input microphone asks the browser for permission.",
+  "mic.blocked": "The microphone is blocked for this site. Allow it from the microphone icon in the address bar.",
+  "mic.ready": "The microphone is ready.",
   "mic.hint":
     "Records the microphone as it is — no noise suppression, no automatic gain — and puts it on the selected pad.",
   "mic.unsupported": "This browser cannot record from a microphone.",
@@ -167,6 +170,8 @@ export const en = {
   "mic.sampleBase": "Microphone",
   "error.mic.permission":
     "Microphone permission was denied. Allow the microphone for this site in the browser settings, then try again.",
+  "error.mic.openFailed":
+    "The microphone could not be opened. Check the connection and the browser settings, then try again.",
   "error.mic.notFound": "No microphone was found. Connect one and try again.",
   "error.mic.busy": "The microphone is being used by another app. Close it and try again.",
   "error.mic.deviceMissing": "The chosen microphone could not be opened. Pick another one.",
@@ -651,7 +656,10 @@ export const ja: Record<MessageKey, Message> = {
   "mic.elapsed": ({ seconds, limit }) => `録音中 ${number(seconds)} / ${number(limit)} 秒`,
   "mic.limit": ({ seconds }) => `1回の上限は ${number(seconds)} 秒です。`,
   "mic.limitReached": ({ seconds }) => `${number(seconds)} 秒の上限で停止しました。`,
-  "mic.permissionHint": "初回はブラウザがマイクの使用許可を尋ねます。",
+  "mic.asking": "マイクの使用許可をたずねています…",
+  "mic.permissionHint": "入力マイクを選ぶと、ブラウザが使用の許可をたずねます。",
+  "mic.blocked": "このサイトのマイクがブロックされています。アドレスバーのマイクのアイコンから許可してください。",
+  "mic.ready": "マイクを使えます。",
   "mic.hint":
     "マイクの音をそのまま（ノイズ抑制も自動ゲインもなしで）録り、選択中のパッドに置きます。",
   "mic.unsupported": "このブラウザはマイク録音に対応していません。",
@@ -659,6 +667,8 @@ export const ja: Record<MessageKey, Message> = {
   "mic.sampleBase": "マイク",
   "error.mic.permission":
     "マイクの使用が許可されていません。ブラウザのサイト設定でマイクを許可してから、もう一度お試しください。",
+  "error.mic.openFailed":
+    "マイクを開けませんでした。接続とブラウザの設定を確認してから、もう一度お試しください。",
   "error.mic.notFound": "マイクが見つかりません。接続してからもう一度お試しください。",
   "error.mic.busy": "マイクが他のアプリで使われています。閉じてからもう一度お試しください。",
   "error.mic.deviceMissing": "選んだマイクを開けませんでした。別のマイクを選んでください。",

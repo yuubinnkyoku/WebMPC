@@ -21,6 +21,27 @@ export function audioInputs(devices: readonly InputDevice[]): InputDevice[] {
   return devices.filter((device) => device.kind === "audioinput" && device.deviceId !== "");
 }
 
+/** What the browser says about this origin's microphone permission. */
+export type MicPermission = "granted" | "denied" | "prompt" | "unknown";
+
+/**
+ * Whether reaching for the picker should ask the browser for permission.
+ *
+ * Before the origin holds permission, `enumerateDevices` hands back inputs with
+ * no label and often no id, so the picker can offer only "System default" and
+ * nothing in it tells one microphone from another. Asking when the user reaches
+ * for the picker puts the question where the choice is made. The record button
+ * keeps its own attempt for anyone who never opens the picker.
+ *
+ * A granted origin has nothing left to ask. A denied one is not asked again
+ * either: the browser would refuse without a prompt, so the panel says how to
+ * unblock it instead of failing on every touch.
+ */
+export function shouldAskForMicPermission(permission: MicPermission, namedCount: number): boolean {
+  if (permission === "granted" || permission === "denied") return false;
+  return namedCount === 0;
+}
+
 export type MicStartPlan = {
   /** Device to open, or absent for the browser default. */
   deviceId?: string;
@@ -98,4 +119,16 @@ export function micErrorKey(error: unknown): MessageKey {
       ? String((error as { name?: unknown }).name ?? "")
       : "";
   return MIC_ERROR_KEYS[name] ?? "error.mic.failed";
+}
+
+/**
+ * The sentence for an input that could not be opened.
+ *
+ * `micErrorKey` falls back to "the recording could not be saved", which is true
+ * of the save path and false of the picker: asking for permission and getting
+ * nothing back has not recorded anything, so it must not claim a lost take.
+ */
+export function micOpenErrorKey(error: unknown): MessageKey {
+  const key = micErrorKey(error);
+  return key === "error.mic.failed" ? "error.mic.openFailed" : key;
 }

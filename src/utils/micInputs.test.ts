@@ -4,8 +4,10 @@ import {
   audioInputs,
   isMissingDeviceError,
   micErrorKey,
+  micOpenErrorKey,
   nextMicSampleNumber,
   planMicStart,
+  shouldAskForMicPermission,
   type InputDevice
 } from "./micInputs";
 
@@ -70,6 +72,25 @@ describe("microphone inputs", () => {
     expect(micErrorKey(new Error("decoder gave up"))).toBe("error.mic.failed");
     expect(micErrorKey(new LocalizedError("error.mic.tooShort"))).toBe("error.mic.tooShort");
     expect(micErrorKey(undefined)).toBe("error.mic.failed");
+  });
+
+  it("asks from the picker only while the names are hidden", () => {
+    expect(shouldAskForMicPermission("prompt", 0)).toBe(true);
+    expect(shouldAskForMicPermission("unknown", 0)).toBe(true);
+    expect(shouldAskForMicPermission("prompt", 2)).toBe(false);
+    expect(shouldAskForMicPermission("unknown", 1)).toBe(false);
+  });
+
+  it("does not ask an origin that already answered", () => {
+    expect(shouldAskForMicPermission("granted", 0)).toBe(false);
+    expect(shouldAskForMicPermission("denied", 0)).toBe(false);
+  });
+
+  it("does not call a failed permission question a lost recording", () => {
+    expect(micOpenErrorKey({ name: "NotSupportedError" })).toBe("error.mic.openFailed");
+    expect(micOpenErrorKey(new Error("gum gave up"))).toBe("error.mic.openFailed");
+    expect(micOpenErrorKey({ name: "NotAllowedError" })).toBe("error.mic.permission");
+    expect(micOpenErrorKey(new LocalizedError("error.mic.unsupported"))).toBe("error.mic.unsupported");
   });
 
   it("treats a vanished device as something to re-plan, not as a broken microphone", () => {

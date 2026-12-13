@@ -1227,6 +1227,54 @@ overflow with the field equal to the card's content width; `Tab` reaches
 入力マイク and paints the 2 px border; a take still lands on the selected pad as
 `マイク 1.wav` with no console errors.
 
+## Permission at the picker (2026-12-13): ask where the choice is
+
+Reported: the browser asked for the microphone when `マイクから録音` was pressed.
+That is the wrong moment — before the origin holds permission,
+`enumerateDevices` returns no names, so the picker cannot offer a second
+microphone and the question that matters ("which input?") is unanswerable until
+the record button is pressed for another reason entirely.
+
+Decisions:
+
+- **The picker asks.** `SelectField` gained `onOpen`, fired from a primary
+  pointer down and from the keys that open a closed native select (`Enter`,
+  `Space`, `ArrowDown`, `ArrowUp`). Tab, typing, and Escape do not ask: passing
+  through the drawer must not raise a permission prompt.
+- **The question is one stream, released at once.** `requestMicPermission`
+  opens the default input with the same processing switches as a take and stops
+  its tracks immediately, so asking never leaves the system's recording
+  indicator on. The record button keeps its own attempt for anyone who never
+  touches the picker.
+- **Asked once, and never into a wall.** `micPermissionState` reads the
+  Permissions API structurally (Safari has no `microphone` entry, so a miss is
+  `unknown`, not `denied`). The probe runs only while the state is not `granted`
+  or `denied` and no input has a name. A refusal is remembered: the panel shows
+  `このサイトのマイクがブロックされています…` instead of reopening a prompt the
+  browser will not show again.
+- **After a grant the names are read again.** The answer is what makes labels
+  readable, so the list is refreshed and the status line says `マイクを使えます。`
+- **A failed question is not a lost take.** `micOpenErrorKey` maps an unnamed
+  capture failure to `マイクを開けませんでした…`; `micErrorKey` keeps
+  `録音を保存できませんでした` for the save path, where something really was
+  recorded.
+
+Measured on the production build with real Chrome and its fake capture device,
+permission granted through CDP after mount (12 checks, no failures): at mount
+the Permissions API said `prompt`, the picker held `既定のマイク` alone, and the
+hint said that choosing asks; clicking the picker produced exactly one
+`getUserMedia` (no `deviceId`, all three switches false) *before any record
+click*, which resolved; the options then read `既定のマイク`,
+`Fake Default Audio Input`, `Fake Audio Input 1`, `Fake Audio Input 2`; the
+status read `マイクを使えます。`; `ArrowDown` on the focused picker asked the
+same way; the record button still stored `マイク 1.wav` (two `getUserMedia`
+calls in total); a refusal at 532 px showed the permission sentence inside the
+panel (294 × 69 px, hit-tested on top, no duplicate blocked line); 390 and
+532 px kept 0 px horizontal overflow with a 56 px field.
+
+Not provable here: whether Chrome's permission bubble closes the native menu that
+was open. The next open shows the names either way; a real profile is the check.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What
