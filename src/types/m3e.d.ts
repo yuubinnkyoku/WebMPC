@@ -58,7 +58,7 @@ interface HeadingProps extends CommonProps {
 interface FormFieldProps extends CommonProps {
   variant?: "outlined" | "filled";
   "float-label"?: "auto" | "always" | "never";
-  "hide-subscript"?: boolean | "auto" | "never";
+  "hide-subscript"?: boolean | "auto" | "always" | "never";
   error?: boolean;
 }
 

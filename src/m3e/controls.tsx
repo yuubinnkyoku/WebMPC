@@ -86,7 +86,10 @@ export function SelectField({ label, value, options, onChange, disabled, selectR
   const id = useId();
 
   return (
-    <m3e-form-field variant="outlined" float-label="always" className="select-field">
+    // A select never carries hint or error text in this app, but the field still
+    // reserved the subscript row: 83 px of host around a 56 px box. The focus
+    // ring then framed a 27 px empty band instead of the field.
+    <m3e-form-field variant="outlined" float-label="always" hide-subscript="always" className="select-field">
       <label slot="label" htmlFor={id}>
         {label}
       </label>

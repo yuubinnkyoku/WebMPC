@@ -179,7 +179,7 @@ usability run reproduced it 0 times in 27 runs after the row fix).
 | PWA icons | 192/512 PNG, a full-bleed maskable 512, and a 180 px apple-touch-icon generated from `favicon.svg` | The manifest shipped one SVG parsed as 0x0, and `/apple-touch-icon.png` returned the SPA HTML |
 | Storage durability | `navigator.storage.persist()` after the first project write, import, or restore | IndexedDB is the only copy of a project; nothing asked the browser to keep it |
 | nginx | gzip on for the text bundle, immutable caching for `/assets/`, `no-cache` for `index.html` | The container served 1.0 MB uncompressed and gave hashed assets no cache lifetime |
-| Select fields | The field host carries the focus ring (`.select-field:focus-within`) | The native outline was removed on the select, leaving a 1.41:1 hairline as the only focus cue |
+| Select fields | The component's own 2 px primary border carries focus; `hide-subscript="always"` keeps the host at the 56 px field, and only forced colours add a 3 px `Highlight` ring | The host reserved an empty 27.2 px subscript row, so the outer ring framed a blank band and the field read as a double frame. The focus border measures 5.8:1 (light) and 10.0:1 (dark) on the drawer card |
 | Bank segments | 48 px minimum width | A/B/C/D measured 41.5 px, under the 48 dp target |
 
 Found, not changed here:
@@ -191,7 +191,7 @@ Found, not changed here:
   string, so only they still keep the language they were raised in.
 - `m3e-dialog` exposes no description hook, so the consequence text is not the dialog's `aria-describedby`.
 - `m3e-slider-thumb` overwrites `aria-valuetext`, so the master gain is announced as 0.9 rather than 90 %.
-- The select row inside a form field is 27 px tall; the field host is the tap target.
+- The select row inside a form field is 27 px tall; the 56 px field host is the tap target.
 - No online/offline indicator, and the app still ships as one 228 KB gzip chunk.
 
 ### Round 5 (copy quality, untested viewports and visual consistency)
@@ -1201,6 +1201,31 @@ that caused it. The microphone block now carries its own `role="alert"` line
 (268 × 69 px at 390 px, on top, cleared on the next attempt), and the banner
 stays for failures raised when the panel is gone — the take that finishes after
 the drawer closes.
+
+## Select focus (2026-12-13): the ring framed an empty row
+
+Reported from a screenshot of the open microphone picker: a double frame around
+a blank band. Measured on the production build, the form-field host was 83.2 px
+tall around a 56 px outlined container — the component reserves a 27.2 px
+subscript row even when a select has no hint or error — and
+`.select-field:focus-within` outlined the host, so the ring sat 27 px below the
+field's own bottom border and enclosed nothing.
+
+A select now sets `hide-subscript="always"` (no select in this app carries a
+hint, an error, or a validation message), so the host ends where the field does.
+The custom ring is gone: the component already turns the field's own 1 px
+outline into a 2 px primary border on focus — measured 5.8:1 in light and 10.0:1
+in dark against the drawer card, with hover the same 2 px in
+`on-surface-variant` (4.1:1 / 5.4:1) — which is the Material state and matches
+every text field. Forced colours discard that colour change, so there the host
+takes a 3 px `Highlight` ring; it now hugs the 56 px field.
+
+Measured: the drawer's three selects are 56 px each (content 3 092 px, 82 px
+shorter than with the reserved row); 320 × 568, 360 × 640, 390 × 844,
+408 × 844, 414 × 896, 532 × 900, 768 × 900 and 1 280 × 900 keep 0 px horizontal
+overflow with the field equal to the card's content width; `Tab` reaches
+入力マイク and paints the 2 px border; a take still lands on the selected pad as
+`マイク 1.wav` with no console errors.
 
 ## Open work (structural, belongs to /redesign)
 

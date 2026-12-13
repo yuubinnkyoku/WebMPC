@@ -200,11 +200,17 @@ m3e-form-field select {
   appearance: none;
 }
 
-/* A select fills the field, so the field itself carries the focus ring. */
-m3e-form-field.select-field:focus-within {
-  outline: var(--md-sys-state-focus-indicator-thickness) solid var(--md-sys-color-secondary);
-  outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
-  border-radius: var(--md-sys-shape-corner-extra-small);
+/* The component already answers focus with a 2 px primary outline on the field
+   itself (measured 5.8:1 in light and 10.0:1 in dark against the drawer card),
+   so no second ring is drawn: an outer ring sat 2 px away from the border and
+   read as a double frame. Forced colours drop that colour change, so the ring
+   comes back there, where the host now ends exactly at the field. */
+@media (forced-colors: active) {
+  m3e-form-field.select-field:focus-within {
+    outline: var(--md-sys-state-focus-indicator-thickness) solid Highlight;
+    outline-offset: var(--md-sys-state-focus-indicator-outer-offset);
+    border-radius: var(--md-sys-shape-corner-extra-small);
+  }
 }
 
 /* Bank segments were 41.5 px wide, just under the 48 dp touch target. */
