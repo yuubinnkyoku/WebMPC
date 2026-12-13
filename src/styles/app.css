@@ -820,6 +820,34 @@ m3e-button-segment {
   align-items: center;
   gap: 4px;
   min-width: 0;
+  /* The one labelled control in this strip keeps its width: a squeezed button
+     is what turned "オーディオを開始" into "オーディ…" on a bar that had room
+     for it. The title gives way instead, exactly as it does when the name is
+     longer than the space left. */
+  flex: 0 0 auto;
+}
+
+/* The bar's action label is the only prose in a strip of icons, and the
+   component ellipsises its label box the moment the box is narrower than the
+   text. Reserve the label's own width so the box never comes from a font that
+   answered for Japanese late: six kana at the label size, plus the letterspacing
+   the Japanese scale drops to zero. Measured at 14 px, that is 98 px. */
+.app-bar-transport > m3e-button {
+  flex: 0 0 auto;
+  max-width: none;
+}
+
+.app-bar-action-label {
+  display: inline-block;
+  font-size: var(--md-sys-typescale-label-large-size);
+  /* The reserve is the longest label, so the shorter one ("すべて停止") sits in
+     the middle of it rather than pressed against the icon. */
+  text-align: center;
+  white-space: nowrap;
+}
+
+html[lang="ja"] .app-bar-action-label {
+  min-inline-size: 7em;
 }
 
 /* The verbs keep their dimmed look while the engine is silent, but they are no
@@ -1027,6 +1055,7 @@ m3e-button-segment {
    screen; only the state belongs in the invitation. */
 .audio-status-line {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--md-sys-measurement-space100);
   color: var(--md-sys-color-on-surface-variant);

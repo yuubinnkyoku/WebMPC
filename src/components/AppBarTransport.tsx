@@ -124,7 +124,13 @@ export function AppBarTransport({ project, onBpmChange, onOpenSettings, settings
           {...audioActivation}
         >
           <m3e-icon slot="icon" name={audioReady ? "volume_off" : "volume_up"}></m3e-icon>
-          {audioReady ? t("audio.stopAll") : t("audio.start")}
+          {/* The label carries its own width. A bare text node was measured from
+              whichever font answered for Japanese at that moment: a cold start
+              that resolved the platform font late kept a half-width box and the
+              button rendered "オーディ…" over copy that had room. The span
+              reserves the label's width in em, so the box no longer depends on
+              the font that measured it. */}
+          <span className="app-bar-action-label">{audioReady ? t("audio.stopAll") : t("audio.start")}</span>
         </m3e-button>
       )}
       {/* A disabled transport explained nothing where it stood: the reason sat

@@ -1444,6 +1444,50 @@ brand while the name still fits 113 × 51. A sweep of 10 widths × 3 panes × 4
 drawer scroll positions found no clipped app copy: what remains is user data
 under a deliberate two-line clamp (pad names, project and sample names).
 
+## The bar's one word (2026-12-13)
+
+Asked: 「オーディ…などのUI上の文言が途切れているところを減らして」, then
+「変わってなくない？」 over a screenshot of the オーディオを開始 pill.
+
+The audio button's label was still clipped because the pill's width came from
+the *measured* text. A sweep of 700–1 600 px in this browser never reproduces
+it — there the box is exactly its content — so the failing case is one where the
+platform's Japanese font answers after the layout that sized the button: the box
+keeps half-width metrics (54 px for eight kana) while the text paints at
+1 em a character (112 px), and `m3e-button` ellipsises whatever does not fit
+(`.label` is `nowrap` + `overflow: hidden` + `text-overflow: ellipsis`). Any
+measurement that disagrees with the paint ends in `オーディ…`.
+
+- The label is a span the app owns (`.app-bar-action-label`) whose inline size
+  is reserved at 7 em — 98 px at the label size — under `html[lang="ja"]`. Six
+  kana; the box no longer comes from whichever font measured it. English keeps
+  its own content width.
+- The action is `flex: 0 0 auto` with `max-width: none`, so a short bar
+  ellipsises the project name instead of the verb. The name is user data; the
+  verb is the app's first step.
+- Copy: 「オーディオを開始」 → 「オーディオ開始」 and 「オーディオを再起動」 →
+  「オーディオ再起動」, so the six-kana reserve covers the whole label.
+
+The same sweep found two more clipped labels at 320 px, both in the drawer:
+「コピーした音を貼り付ける」 lost 6 px of text and 「ブラウザに保持を依頼する」
+lost 14 px, in a label box of 130 px. The drawer's panel content is 198 px wide
+at 320 px, so a Japanese label there has to stay under nine characters.
+
+- 「この音をコピー」 / 「コピーした音を貼り付ける」 → 「音をコピー」 /
+  「音を貼り付け」; 「コピー元: パッド A1」 still names the source.
+- 「ブラウザに保持を依頼する」 → 「保持を依頼」, after two lines that say what
+  the browser may do without it.
+- The empty screen's audio line wraps instead of squeezing its button: the same
+  「オーディオを開始」 was clipped to 69 px of a 90 px label there.
+
+Measured on the production build in real Chrome with the Service Worker
+blocked: the bar's label box is 98 px and stays 98 px with `MS Gothic` forced
+after load (before this change the box followed the glyphs), the pill is 166 px
+and the transport 504 px at 721, 1 232 and 1 600 px; the drawer's 「音を貼り付け」
+is 84 px of 84 and 「保持を依頼」 70 of 70 at 320 px. A sweep of 16 widths
+(320–1 600 px) × 3 surfaces × 2 locales found 0 clipped labels and 0 px of
+document overflow.
+
 ## Open work (structural, belongs to /redesign)
 
 The stage layout closed the ordering, depth, and dead-space findings. What

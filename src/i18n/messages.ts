@@ -193,8 +193,8 @@ export const en = {
   "sample.clearSample": "Clear sample",
   "sample.assigned": "Sample for this pad",
   "sample.previousPad": "Previous pad",
-  "sample.copySound": "Copy this sound",
-  "sample.pasteSound": "Paste the copied sound",
+  "sample.copySound": "Copy sound",
+  "sample.pasteSound": "Paste sound",
   "sample.clipboardSource": ({ pad }) => `Copied from pad ${text(pad)}`,
   "sample.nextPad": "Next pad",
   "sample.emptyOption": "None",
@@ -421,7 +421,7 @@ export const en = {
   "settings.storagePersisted": "This browser has agreed to keep the data when space runs low.",
   "settings.storageNotPersisted":
     "This browser may delete the data when space runs low. Export the projects you want to keep.",
-  "settings.storageRequest": "Ask the browser to keep this data",
+  "settings.storageRequest": "Ask to keep data",
   "settings.storageRequested": "Storage is now protected from automatic cleanup.",
   "settings.storageRefused":
     "The browser did not grant protected storage. Keep an exported copy of anything you cannot lose.",
@@ -574,8 +574,8 @@ export const ja: Record<MessageKey, Message> = {
   "error.project.export": "プロジェクトを書き出せませんでした。",
 
   "audio.title": "オーディオ",
-  "audio.start": "オーディオを開始",
-  "audio.restart": "オーディオを再起動",
+  "audio.start": "オーディオ開始",
+  "audio.restart": "オーディオ再起動",
   "audio.stopAll": "すべて停止",
   "audio.status.stopped": "オーディオ停止中",
   "audio.status.worklet": "オーディオ準備完了",
@@ -700,8 +700,8 @@ export const ja: Record<MessageKey, Message> = {
   "sample.clearSample": "サンプルを解除",
   "sample.assigned": "このパッドのサンプル",
   "sample.previousPad": "前のパッド",
-  "sample.copySound": "この音をコピー",
-  "sample.pasteSound": "コピーした音を貼り付ける",
+  "sample.copySound": "音をコピー",
+  "sample.pasteSound": "音を貼り付け",
   "sample.clipboardSource": ({ pad }) => `コピー元: パッド ${text(pad)}`,
   "sample.nextPad": "次のパッド",
   "sample.emptyOption": "未割り当て",
@@ -913,7 +913,7 @@ export const ja: Record<MessageKey, Message> = {
   "settings.storagePersisted": "このブラウザは、空き容量が少なくなってもデータを保持する設定です。",
   "settings.storageNotPersisted":
     "このブラウザは、空き容量が少なくなるとデータを削除する可能性があります。残したいプロジェクトは書き出してください。",
-  "settings.storageRequest": "ブラウザに保持を依頼する",
+  "settings.storageRequest": "保持を依頼",
   "settings.storageRequested": "データが自動削除の対象外になりました。",
   "settings.storageRefused":
     "ブラウザは保持を許可しませんでした。失えないものは書き出した控えを残してください。",
